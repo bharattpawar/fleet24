@@ -23,6 +23,8 @@ export interface RiderSummary {
   approvedBy: string | null;
   createdAt: string;
   user: RiderUser;
+  /** Last reported GPS position; null when the rider never reported one. */
+  lastLocation?: { latitude: number; longitude: number; updatedAt: string; ageSeconds: number } | null;
 }
 
 export interface RiderPagination {

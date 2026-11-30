@@ -6,6 +6,8 @@ import { ConfigModule } from '@nestjs/config';
 import { DatabaseModule } from '../database/database.module';
 import { AdminDashboardController } from './admin-dashboard.controller';
 import { AdminDashboardService } from './admin-dashboard.service';
+import { AdminTeamController } from './admin-team.controller';
+import { AdminTeamService } from './admin-team.service';
 import { AdminManagementController } from './admin-management.controller';
 import { AdminManagementService } from './admin-management.service';
 import { AdminOperationsController } from './admin-operations.controller';
@@ -29,6 +31,7 @@ import { TrackingModule } from '../tracking/tracking.module';
     forwardRef(() => TrackingModule),
   ],
   controllers: [
+    AdminTeamController,
     AdminTransactionsController,
     AdminDashboardController,
     AdminManagementController,
@@ -37,6 +40,7 @@ import { TrackingModule } from '../tracking/tracking.module';
     FinancialSettingsController,
   ],
   providers: [
+    AdminTeamService,
     AdminTransactionsService,
     AdminDashboardService,
     AdminManagementService,

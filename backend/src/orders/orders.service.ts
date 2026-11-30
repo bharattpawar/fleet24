@@ -810,7 +810,11 @@ export class OrdersService {
    * Without this, a customer whose restaurant never responds keeps an active order forever and,
    * because of the one-active-order rule, can never order again.
    */
-  async autoCancelUnacceptedOrders(timeoutMinutes: number, limit = 20): Promise<number> {
+  async autoCancelUnacceptedOrders(
+    timeoutMinutes: number,
+    limit = 20,
+    scope?: { outletId?: string },
+  ): Promise<number> {
     const threshold = new Date(Date.now() - timeoutMinutes * 60_000);
     const stale = await this.db
       .select({ id: schema.orders.id })
@@ -818,6 +822,7 @@ export class OrdersService {
       .where(
         and(
           eq(schema.orders.status, 'placed'),
+          scope?.outletId ? eq(schema.orders.outletId, scope.outletId) : undefined,
           sql`coalesce((
             select max(h.created_at) from ${schema.orderStatusHistory} h
             where h.order_id = ${schema.orders.id} and h.new_status = 'placed'

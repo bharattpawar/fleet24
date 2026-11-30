@@ -8,11 +8,11 @@ import { Header } from './Header';
 vi.mock('@/features/auth/AdminAuthContext', () => ({ useAdminAuth: () => ({ user: { fullName: 'Asha', phone: '+910000000000' }, logout: vi.fn() }) }));
 
 describe('admin navigation', () => {
-  it('puts daily operations first, then directory, then finance', () => {
+  it('puts daily operations first, then directory, finance and admin', () => {
     render(<MemoryRouter initialEntries={['/orders']}><Sidebar /></MemoryRouter>);
     const nav = screen.getByRole('navigation', { name: 'Dashboard' });
     const groups = [...nav.querySelectorAll('.admin-nav-group > p')].map(p => p.textContent);
-    expect(groups).toEqual(['Operations', 'Directory', 'Finance']);
+    expect(groups).toEqual(['Operations', 'Directory', 'Finance', 'Admin']);
     expect(within(nav).getByRole('link', { name: 'Live Orders' })).toHaveAttribute('aria-current', 'page');
   });
 

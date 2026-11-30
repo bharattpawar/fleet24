@@ -17,6 +17,9 @@ import { OrdersManagementScreen } from '@/features/orders/OrdersManagementScreen
 import { LiveDispatchScreen } from '@/features/dispatch/LiveDispatchScreen';
 import { ServiceZonesScreen } from '@/features/service-zones/ServiceZonesScreen';
 import { PromotionsScreen } from '@/features/promotions/PromotionsScreen';
+import { FeedbackScreen } from '@/features/feedback/FeedbackScreen';
+import { TeamScreen } from '@/features/team/TeamScreen';
+import { ActivityLogScreen } from '@/features/team/ActivityLogScreen';
 
 export const router = createBrowserRouter([
   {
@@ -83,6 +86,9 @@ export const router = createBrowserRouter([
       { path: 'finance/settlements', element: <DisbursementsScreen key="settlements" mode="settlements" /> },
       { path: 'finance/payouts', element: <DisbursementsScreen key="payouts" mode="payouts" /> },
       { path: 'finance/settings', element: <FinancialSettingsScreen /> },
+      { path: 'feedback', element: <FeedbackScreen /> },
+      { path: 'team', element: <TeamScreen /> },
+      { path: 'activity', element: <ActivityLogScreen /> },
       // Catch-all inside authenticated dashboard redirects to overview
       {
         path: '*',

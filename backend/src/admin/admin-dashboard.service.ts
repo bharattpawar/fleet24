@@ -21,6 +21,74 @@ export class AdminDashboardService {
    * GET /api/v1/admin/dashboard/overview
    * Consolidated metrics for Customers, Restaurants, Riders, Orders, Deliveries and Financials.
    */
+  /**
+   * Live list of orders that have been in their current status longer than expected
+   * (not accepted, kitchen slow, waiting for pickup, delivery taking too long).
+   * Time in status = when the order entered its current status (status history), falling back
+   * to the last update. Independent of the dashboard period filter: it is always "right now".
+   */
+  async getDelayedOrders(limit = 25) {
+    const thresholds = AdminDashboardService.DELAY_THRESHOLD_MINUTES;
+    const result: any = await this.db.execute(sql`
+      with active as (
+        select o.id, o.order_number, o.status::text as status, o.total_payable, o.placed_at,
+               r.name as restaurant_name, ro.name as outlet_name, ro.phone as outlet_phone,
+               coalesce(
+                 (select max(h.created_at) from ${schema.orderStatusHistory} h
+                   where h.order_id = o.id and h.new_status = o.status),
+                 o.updated_at
+               ) as status_since
+        from ${schema.orders} o
+        join ${schema.restaurantOutlets} ro on ro.id = o.outlet_id
+        join ${schema.restaurants} r on r.id = ro.restaurant_id
+        where o.status in ('placed', 'confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery')
+      )
+      select *, floor(extract(epoch from (now() - status_since)) / 60)::int as minutes_in_status
+      from active
+      where extract(epoch from (now() - status_since)) / 60 > case status
+        when 'placed' then ${thresholds.placed}::int
+        when 'confirmed' then ${thresholds.confirmed}::int
+        when 'preparing' then ${thresholds.preparing}::int
+        when 'ready_for_pickup' then ${thresholds.ready_for_pickup}::int
+        else ${thresholds.out_for_delivery}::int
+      end
+      order by status_since asc
+      limit ${limit}
+    `);
+    const rows: any[] = result?.rows ?? result ?? [];
+    const reasons: Record<string, string> = {
+      placed: 'Restaurant has not accepted',
+      confirmed: 'Accepted but cooking has not started',
+      preparing: 'Kitchen is taking long',
+      ready_for_pickup: 'Food ready, rider has not picked up',
+      out_for_delivery: 'Delivery is taking long',
+    };
+    const items = rows.map((r) => ({
+      orderId: r.id,
+      orderNumber: r.order_number,
+      status: r.status,
+      reason: reasons[r.status] ?? 'Delayed',
+      minutesInStatus: Number(r.minutes_in_status),
+      thresholdMinutes: thresholds[r.status as keyof typeof thresholds] ?? thresholds.out_for_delivery,
+      statusSince: r.status_since,
+      restaurantName: r.restaurant_name,
+      outletName: r.outlet_name,
+      outletPhone: r.outlet_phone,
+      totalPayable: r.total_payable,
+      placedAt: r.placed_at,
+    }));
+    return { total: items.length, thresholds, items };
+  }
+
+  /** Minutes an order may stay in each status before the admin dashboard flags it as delayed. */
+  static readonly DELAY_THRESHOLD_MINUTES = {
+    placed: 5,
+    confirmed: 15,
+    preparing: 35,
+    ready_for_pickup: 15,
+    out_for_delivery: 45,
+  } as const;
+
   async getOverview(filterDto: AdminDashboardFilterDto) {
     const { startDate, endDate, period } = resolveDateRange(
       filterDto.period,

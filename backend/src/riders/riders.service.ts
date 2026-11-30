@@ -407,6 +407,7 @@ export class RidersService {
         with: {
           user: true,
           approver: true,
+          location: true,
         },
         orderBy: [desc(schema.riders.createdAt)],
         limit,
@@ -440,6 +441,15 @@ export class RidersService {
           email: r.user?.email,
           isActive: r.user?.isActive,
         },
+        // Last reported GPS position (for the admin dispatch map); null if never reported.
+        lastLocation: r.location
+          ? {
+              latitude: Number(r.location.latitude),
+              longitude: Number(r.location.longitude),
+              updatedAt: r.location.updatedAt,
+              ageSeconds: Math.max(0, Math.round((Date.now() - new Date(r.location.updatedAt).getTime()) / 1000)),
+            }
+          : null,
       })),
       pagination: {
         page,

@@ -17,17 +17,21 @@ import {
 export const OrdersManagementScreen: React.FC = () => {
   const [params] = useSearchParams();
   const customerId = params.get('customerId') || undefined;
-  return <OrdersList key={customerId ?? 'all'} customerId={customerId} />;
+  const search = params.get('search') || '';
+  return <OrdersList key={`${customerId ?? 'all'}:${search}`} customerId={customerId} initialSearch={search} />;
 };
 
-function OrdersList({ customerId }: { customerId?: string }) {
+function OrdersList({ customerId, initialSearch = '' }: { customerId?: string; initialSearch?: string }) {
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
-  const [searchTerm, setSearchTerm] = useState<string>('');
+  const [searchTerm, setSearchTerm] = useState<string>(initialSearch);
   const [page, setPage] = useState<number>(1);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
 
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ['admin', 'orders', { status: selectedStatus, search: searchTerm, page, customerId }],
+    // Order statuses change every few minutes: keep the list current without manual refresh.
+    refetchInterval: 20000,
+    refetchOnWindowFocus: true,
     queryFn: () =>
       ordersApi.listOrders({
         orderStatus: selectedStatus === 'all' ? undefined : selectedStatus,

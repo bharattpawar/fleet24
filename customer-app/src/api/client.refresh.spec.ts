@@ -1,3 +1,5 @@
+declare const global: any;
+
 jest.mock('./storage', () => {
   const store: Record<string, string | null> = { access: 'expired-access', refresh: 'session.refresh-1' };
   return {

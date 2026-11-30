@@ -100,10 +100,28 @@ export class AdminFinanceService {
    * The sandbox provider only simulates a transfer. In production it would mark riders and
    * restaurants as paid without any money moving, so refuse until a real provider is set.
    */
+  /**
+   * Runs the transfer through the payout provider, or, when the admin already paid outside the
+   * system (bank transfer/UPI), records that payment with its bank reference (UTR) instead.
+   */
+  private async executePayout(
+    manualReference: string | undefined,
+    params: Parameters<IPayoutProvider['processPayout']>[0],
+  ): Promise<PayoutProviderResult> {
+    const reference = manualReference?.trim();
+    if (reference) {
+      this.logger.log(
+        `Recording manual ${params.beneficiaryType} payout ${params.payoutId} with bank reference ${reference}`,
+      );
+      return { success: true, providerTransferId: `manual:${reference}` };
+    }
+    return this.payoutProvider.processPayout(params);
+  }
+
   private assertPayoutsEnabled(): void {
     if (process.env.NODE_ENV === 'production' && this.payoutProvider instanceof SandboxPayoutProvider) {
       throw new ServiceUnavailableException(
-        'Automatic payouts are not connected yet. Pay this amount manually; no payout was recorded.',
+        'Automatic payouts are not connected yet. Pay this amount by bank transfer/UPI, then record it with the bank reference (UTR).',
       );
     }
   }
@@ -669,8 +687,8 @@ export class AdminFinanceService {
    * If successful, records 'rider_payout' debit in financial ledger.
    * If failed, marks payout status as 'failed'.
    */
-  async processRiderPayout(adminUserId: string, payoutId: string) {
-    this.assertPayoutsEnabled();
+  async processRiderPayout(adminUserId: string, payoutId: string, manualReference?: string) {
+    if (!manualReference) this.assertPayoutsEnabled();
     // 1. Lock and validate payout
     const [payout] = await this.db
       .select()
@@ -699,7 +717,7 @@ export class AdminFinanceService {
     // 2. Delegate to payout provider abstraction
     let providerResult: PayoutProviderResult;
     try {
-      providerResult = await this.payoutProvider.processPayout({
+      providerResult = await this.executePayout(manualReference, {
         payoutId: payout.id,
         amount: payout.amount,
         currency: payout.currency,
@@ -1023,8 +1041,8 @@ export class AdminFinanceService {
    * Process an approved restaurant settlement
    * Marks settlement as 'settled' and records debit in financial ledger
    */
-  async processRestaurantSettlement(adminUserId: string, settlementId: string) {
-    this.assertPayoutsEnabled();
+  async processRestaurantSettlement(adminUserId: string, settlementId: string, manualReference?: string) {
+    if (!manualReference) this.assertPayoutsEnabled();
     const [settlement] = await this.db
       .select()
       .from(schema.restaurantSettlements)
@@ -1041,7 +1059,7 @@ export class AdminFinanceService {
     }
 
     // Execute disbursement via provider abstraction
-    const providerResult = await this.payoutProvider.processPayout({
+    const providerResult = await this.executePayout(manualReference, {
       payoutId: settlement.id,
       amount: settlement.netPayableAmount,
       currency: settlement.currency,

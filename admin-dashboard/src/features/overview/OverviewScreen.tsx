@@ -10,6 +10,8 @@ import { RevenueAnalyticsSection } from './components/RevenueAnalyticsSection';
 import { OperationalSnapshot } from './components/OperationalSnapshot';
 import { RecentActivitySection } from './components/RecentActivitySection';
 import { SystemHealthSection } from './components/SystemHealthSection';
+import { DelayedOrdersPanel } from './components/DelayedOrdersPanel';
+import { OpenComplaintsBanner } from './components/OpenComplaintsBanner';
 
 export const OverviewScreen: React.FC = () => {
   const [period, setPeriod] = useState<DashboardPeriod>('last_7_days');
@@ -26,6 +28,9 @@ export const OverviewScreen: React.FC = () => {
     queryKey: ['admin', 'dashboard', 'overview', period],
     queryFn: () => dashboardApi.getOverview(period),
     staleTime: 60 * 1000,
+    // Live operations view: refresh in the background and when the admin returns to the tab.
+    refetchInterval: 30000,
+    refetchOnWindowFocus: true,
   });
 
   // 2. Revenue Analytics Query
@@ -40,6 +45,9 @@ export const OverviewScreen: React.FC = () => {
     queryKey: ['admin', 'dashboard', 'revenue', period],
     queryFn: () => dashboardApi.getRevenueAnalytics(period),
     staleTime: 60 * 1000,
+    // Live operations view: refresh in the background and when the admin returns to the tab.
+    refetchInterval: 30000,
+    refetchOnWindowFocus: true,
   });
 
   // 3. Operational Recent Activity Query
@@ -53,6 +61,9 @@ export const OverviewScreen: React.FC = () => {
     queryKey: ['admin', 'dashboard', 'recent-activity'],
     queryFn: () => dashboardApi.getRecentActivity(10, 'all'),
     staleTime: 30 * 1000,
+    // Live operations view: refresh in the background and when the admin returns to the tab.
+    refetchInterval: 20000,
+    refetchOnWindowFocus: true,
   });
 
   // 4. System Health Liveness Query
@@ -65,6 +76,9 @@ export const OverviewScreen: React.FC = () => {
     queryKey: ['system', 'health'],
     queryFn: () => dashboardApi.getHealth(),
     staleTime: 15 * 1000,
+    // Live operations view: refresh in the background and when the admin returns to the tab.
+    refetchInterval: 30000,
+    refetchOnWindowFocus: true,
   });
 
   // 5. System Database Readiness Query
@@ -77,6 +91,9 @@ export const OverviewScreen: React.FC = () => {
     queryKey: ['system', 'readiness'],
     queryFn: () => dashboardApi.getReadiness(),
     staleTime: 15 * 1000,
+    // Live operations view: refresh in the background and when the admin returns to the tab.
+    refetchInterval: 30000,
+    refetchOnWindowFocus: true,
   });
 
   const handleGlobalRefresh = async () => {
@@ -88,6 +105,14 @@ export const OverviewScreen: React.FC = () => {
       refetchReadiness(),
     ]);
   };
+
+  // Live, independent of the period filter.
+  const delayed = useQuery({
+    queryKey: ['admin', 'dashboard', 'delayed-orders'],
+    queryFn: dashboardApi.getDelayedOrders,
+    refetchInterval: 30000,
+    refetchOnWindowFocus: true,
+  });
 
   const isGlobalRefreshing =
     isOverviewFetching || isRevenueFetching || isActivityFetching;
@@ -104,6 +129,13 @@ export const OverviewScreen: React.FC = () => {
       />
 
       {/* 2. Critical Attention Alerts */}
+      <DelayedOrdersPanel
+        data={delayed.data}
+        isLoading={delayed.isLoading}
+        isError={delayed.isError}
+        onRetry={() => delayed.refetch()}
+      />
+      <OpenComplaintsBanner />
 
       {/* 3. Platform KPI Cards */}
       <KpiCards

@@ -17,3 +17,4 @@ export * from './service-zones';
 export * from './media';
 export * from './eat-list';
 export * from './rider-devices';
+export * from './feedback';

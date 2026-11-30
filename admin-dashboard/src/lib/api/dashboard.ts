@@ -23,6 +23,12 @@ export const dashboardApi = {
     return res.data;
   },
 
+  /** Orders stuck in their current status longer than expected (live, oldest first). */
+  getDelayedOrders: async (): Promise<DelayedOrdersResponse> => {
+    const res = await apiClient.get<DelayedOrdersResponse>('/admin/dashboard/delayed-orders');
+    return res.data;
+  },
+
   getRecentActivity: async (limit: number = 10, type: string = 'all'): Promise<RecentActivityResponse> => {
     const res = await apiClient.get<RecentActivityResponse>('/admin/dashboard/recent-activity', {
       params: { limit, type },
@@ -41,3 +47,24 @@ export const dashboardApi = {
     return res.data?.data || res.data;
   },
 };
+
+export interface DelayedOrder {
+  orderId: string;
+  orderNumber: string;
+  status: 'placed' | 'confirmed' | 'preparing' | 'ready_for_pickup' | 'out_for_delivery';
+  reason: string;
+  minutesInStatus: number;
+  thresholdMinutes: number;
+  statusSince: string;
+  restaurantName: string;
+  outletName: string;
+  outletPhone: string | null;
+  totalPayable: string;
+  placedAt: string | null;
+}
+
+export interface DelayedOrdersResponse {
+  total: number;
+  thresholds: Record<string, number>;
+  items: DelayedOrder[];
+}

@@ -1,7 +1,8 @@
-import { useState, type ChangeEvent } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { disbursementsApi, type Payout, type Settlement } from '@/lib/api/disbursements';
+import { apiErrorMessage, disbursementsApi, type Payout, type Settlement } from '@/lib/api/disbursements';
+import { restaurantsApi } from '@/lib/api/restaurants';
 import { Fields, RecordDrawer, ist, money } from './TransactionsScreen';
 
 const settlementStatuses = ['pending', 'approved', 'processing', 'settled', 'failed'];
@@ -14,6 +15,7 @@ function TransferReference({ value }: { value: string | null }) {
   return <span className="break-all">
     {value}
     {value.startsWith('sbx_xfer_') && <span className="ml-2 rounded bg-amber-100 px-2 py-1 text-xs text-amber-900">Sandbox transfer</span>}
+    {value.startsWith('manual:') && <span className="ml-2 rounded bg-emerald-100 px-2 py-1 text-xs text-emerald-900">Paid manually</span>}
   </span>;
 }
 
@@ -59,8 +61,120 @@ function RiderEarnings({ riderId }: { riderId: string }) {
   </section>;
 }
 
-function SettlementDetails({ record, close }: { record: Settlement; close: () => void }) {
+
+/**
+ * Approve / reject / pay actions for one payout or settlement.
+ * "Record bank payment" is for money already sent by bank transfer/UPI: the bank reference (UTR)
+ * is stored as the transfer reference and the ledger is debited.
+ */
+function DisbursementActions({ kind, record, onDone }: {
+  kind: 'payout' | 'settlement';
+  record: Payout | Settlement;
+  onDone: (updated: Payout | Settlement) => void;
+}) {
+  const queryClient = useQueryClient();
+  const [reference, setReference] = useState('');
+  const [rejectReason, setRejectReason] = useState('');
+  const [rejecting, setRejecting] = useState(false);
+  const [error, setError] = useState('');
+  const mutation = useMutation({
+    mutationFn: async (action: 'approve' | 'reject' | 'record' | 'provider') => {
+      if (kind === 'payout') {
+        if (action === 'approve') return disbursementsApi.approvePayout(record.id);
+        if (action === 'reject') return disbursementsApi.rejectPayout(record.id, rejectReason.trim());
+        return disbursementsApi.processPayout(record.id, action === 'record' ? reference.trim() : undefined);
+      }
+      if (action === 'approve') return disbursementsApi.approveSettlement(record.id);
+      return disbursementsApi.processSettlement(record.id, action === 'record' ? reference.trim() : undefined);
+    },
+    onSuccess: (updated) => {
+      setError('');
+      queryClient.invalidateQueries({ queryKey: ['finance'] });
+      if (updated && typeof updated === 'object' && 'id' in updated) onDone({ ...record, ...updated } as Payout | Settlement);
+    },
+    onError: (err) => setError(apiErrorMessage(err)),
+  });
+  const run = (action: 'approve' | 'reject' | 'record' | 'provider') => {
+    setError('');
+    mutation.mutate(action);
+  };
+  const needsApproval = kind === 'payout' ? record.status === 'requested' : record.status === 'pending';
+  const canPay = record.status === 'approved';
+  if (!needsApproval && !canPay) return null;
+
+  return <section className="space-y-3 rounded-xl border border-[#E3E7EC] bg-[#F5F6F8] p-4">
+    <h3 className="font-bold">Actions</h3>
+    {needsApproval && <div className="flex flex-wrap gap-2">
+      <button className="admin-control bg-[#24533F] text-white" disabled={mutation.isPending} onClick={() => run('approve')}>Approve</button>
+      {kind === 'payout' && <button className="admin-control" disabled={mutation.isPending} onClick={() => setRejecting((v) => !v)}>Reject</button>}
+    </div>}
+    {rejecting && needsApproval && <form className="grid gap-2" onSubmit={(e: FormEvent) => { e.preventDefault(); run('reject'); }}>
+      <label className="grid gap-1 text-sm">Reason (shown to the rider)
+        <textarea className="admin-control" required maxLength={500} value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} />
+      </label>
+      <button className="admin-control" disabled={mutation.isPending || !rejectReason.trim()}>Confirm rejection</button>
+    </form>}
+    {canPay && <>
+      <form className="grid gap-2" onSubmit={(e: FormEvent) => { e.preventDefault(); run('record'); }}>
+        <label className="grid gap-1 text-sm">Paid by bank transfer / UPI? Enter the bank reference (UTR)
+          <input className="admin-control" required maxLength={90} value={reference} onChange={(e) => setReference(e.target.value)} placeholder="e.g. UTR 412345678901" />
+        </label>
+        <button className="admin-control bg-[#24533F] text-white" disabled={mutation.isPending || !reference.trim()}>Record bank payment</button>
+      </form>
+      <div className="text-sm text-slate-600">
+        Or <button className="underline" disabled={mutation.isPending} onClick={() => run('provider')}>send through the payout provider</button> (only works once an automatic payout provider is connected).
+      </div>
+    </>}
+    {mutation.isPending && <p role="status" className="text-sm">Saving…</p>}
+    {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+  </section>;
+}
+
+function GenerateSettlementForm() {
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [restaurantId, setRestaurantId] = useState('');
+  const [start, setStart] = useState('');
+  const [end, setEnd] = useState('');
+  const [message, setMessage] = useState('');
+  const restaurants = useQuery({
+    queryKey: ['finance', 'settlement-restaurants'],
+    queryFn: () => restaurantsApi.listRestaurants({ page: 1, limit: 100, verificationStatus: 'approved' }),
+    enabled: open,
+  });
+  const mutation = useMutation({
+    mutationFn: () => disbursementsApi.generateSettlement({
+      restaurantId,
+      periodStart: new Date(istStart(start)).toISOString(),
+      periodEnd: new Date(istStart(end) + 86399999).toISOString(),
+    }),
+    onSuccess: (settlement) => {
+      queryClient.invalidateQueries({ queryKey: ['finance'] });
+      setMessage(`Settlement created${settlement?.netPayableAmount ? ` · net payable ${money(settlement.netPayableAmount, settlement.currency || 'INR')}` : ''}. Approve it, pay the restaurant, then record the payment.`);
+    },
+    onError: (err) => setMessage(apiErrorMessage(err)),
+  });
+  if (!open) return <button className="admin-control" onClick={() => setOpen(true)}>Generate settlement</button>;
+  return <form className="grid gap-3 rounded-xl border border-[#E3E7EC] p-4 md:grid-cols-4" onSubmit={(e: FormEvent) => { e.preventDefault(); setMessage(''); mutation.mutate(); }}>
+    <label className="grid gap-1 text-sm">Restaurant
+      <select className="admin-control" required value={restaurantId} onChange={(e) => setRestaurantId(e.target.value)}>
+        <option value="">{restaurants.isPending ? 'Loading…' : 'Choose restaurant'}</option>
+        {restaurants.data?.data.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+      </select>
+    </label>
+    <label className="grid gap-1 text-sm">Orders from<input type="date" required className="admin-control" value={start} onChange={(e) => setStart(e.target.value)} /></label>
+    <label className="grid gap-1 text-sm">Orders through<input type="date" required className="admin-control" value={end} onChange={(e) => setEnd(e.target.value)} /></label>
+    <div className="flex items-end gap-2">
+      <button className="admin-control bg-[#24533F] text-white" disabled={mutation.isPending || !restaurantId || !start || !end || start > end}>Generate</button>
+      <button type="button" className="admin-control" onClick={() => setOpen(false)}>Close</button>
+    </div>
+    {message && <p role="status" className="text-sm md:col-span-4">{message}</p>}
+  </form>;
+}
+
+function SettlementDetails({ record, close, onChange }: { record: Settlement; close: () => void; onChange: (r: Settlement) => void }) {
   return <RecordDrawer title="Restaurant settlement" close={close}>
+    <DisbursementActions kind="settlement" record={record} onDone={(r) => onChange(r as Settlement)} />
     <Link className="admin-control inline-flex items-center" to={`/restaurants?record=${record.restaurantId}`}>Open restaurant</Link>
     <Fields fields={[
       ['Restaurant', record.restaurantName], ['Status', <span className="capitalize">{record.status}</span>],
@@ -75,8 +189,9 @@ function SettlementDetails({ record, close }: { record: Settlement; close: () =>
   </RecordDrawer>;
 }
 
-function PayoutDetails({ record, close }: { record: Payout; close: () => void }) {
+function PayoutDetails({ record, close, onChange }: { record: Payout; close: () => void; onChange: (r: Payout) => void }) {
   return <RecordDrawer title="Rider payout" close={close}>
+    <DisbursementActions kind="payout" record={record} onDone={(r) => onChange(r as Payout)} />
     <Link className="admin-control inline-flex items-center" to={`/riders?record=${record.riderId}`}>Open rider profile</Link>
     <Fields fields={[
       ['Rider', record.riderName || record.riderId], ['Status', <span className="capitalize">{record.status}</span>],
@@ -122,6 +237,7 @@ export function DisbursementsScreen({ mode }: { mode: 'settlements' | 'payouts' 
 
   return <div className="mx-auto max-w-7xl space-y-4">
     <div className="admin-panel p-4">
+      {settlements && <div className="mb-3"><GenerateSettlementForm /></div>}
       <p className="mb-3 text-xs text-slate-600">Date filters use {settlements ? 'settlement' : 'payout record'} creation time in IST.</p>
       <div className="flex flex-wrap items-end gap-3">
         <label className="grid gap-1 text-sm">{settlements ? 'Restaurant ID' : 'Rider ID'}
@@ -161,7 +277,7 @@ export function DisbursementsScreen({ mode }: { mode: 'settlements' | 'payouts' 
         <Pagination page={page} totalPages={query.data.pagination.totalPages} onChange={setPage} />
       </div>}
     {selected && ('restaurantId' in selected
-      ? <SettlementDetails record={selected} close={() => setSelected(null)} />
-      : <PayoutDetails record={selected} close={() => setSelected(null)} />)}
+      ? <SettlementDetails record={selected} close={() => setSelected(null)} onChange={setSelected} />
+      : <PayoutDetails record={selected} close={() => setSelected(null)} onChange={setSelected} />)}
   </div>;
 }

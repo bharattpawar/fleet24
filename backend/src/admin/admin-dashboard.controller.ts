@@ -72,5 +72,14 @@ export class AdminDashboardController {
   async getRecentActivity(@Query() queryDto: AdminRecentActivityQueryDto) {
     return this.dashboardService.getRecentActivity(queryDto);
   }
+
+  /**
+   * GET /api/v1/admin/dashboard/delayed-orders
+   * Orders stuck in their current status longer than expected, oldest first (live, no period filter).
+   */
+  @Get('delayed-orders')
+  async getDelayedOrders() {
+    return this.dashboardService.getDelayedOrders();
+  }
 }
 

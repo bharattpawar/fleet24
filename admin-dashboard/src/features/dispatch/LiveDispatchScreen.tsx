@@ -16,6 +16,8 @@ import {
   Navigation
 } from 'lucide-react';
 
+import { DispatchMap } from './DispatchMap';
+
 export const LiveDispatchScreen: React.FC = () => {
   const queryClient = useQueryClient();
   const [view, setView] = useState<'active' | 'unassigned'>('active');
@@ -238,6 +240,12 @@ export const LiveDispatchScreen: React.FC = () => {
             )}
           </div>
 
+          <DispatchMap
+            deliveries={deliveries}
+            idleRiders={availableRiders.data?.data ?? []}
+            selectedId={selectedDelivery?.id ?? null}
+            onSelect={setSelectedDelivery}
+          />
           {/* Coordinate Visualizer Box */}
           <div className="rounded-2xl border border-[#E3E7EC] bg-[#FFFFFF] p-6 min-h-[420px] flex flex-col justify-between relative overflow-hidden">
             {selectedDelivery ? (

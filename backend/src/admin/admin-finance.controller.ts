@@ -18,6 +18,7 @@ import {
   AdminRejectPayoutDto,
   AdminRestaurantSettlementQueryDto,
   GenerateSettlementDto,
+  ProcessDisbursementDto,
 } from './dto/admin-finance.dto';
 
 @Controller('admin/finance')
@@ -139,8 +140,9 @@ export class AdminFinanceController {
   async processRiderPayout(
     @CurrentUser() adminUser: AuthenticatedUserPayload,
     @Param('payoutId', ParseUUIDPipe) payoutId: string,
+    @Body() dto: ProcessDisbursementDto,
   ) {
-    return this.financeService.processRiderPayout(adminUser.userId, payoutId);
+    return this.financeService.processRiderPayout(adminUser.userId, payoutId, dto?.manualReference);
   }
 
   // ==========================================
@@ -188,7 +190,8 @@ export class AdminFinanceController {
   async processRestaurantSettlement(
     @CurrentUser() adminUser: AuthenticatedUserPayload,
     @Param('settlementId', ParseUUIDPipe) settlementId: string,
+    @Body() dto: ProcessDisbursementDto,
   ) {
-    return this.financeService.processRestaurantSettlement(adminUser.userId, settlementId);
+    return this.financeService.processRestaurantSettlement(adminUser.userId, settlementId, dto?.manualReference);
   }
 }

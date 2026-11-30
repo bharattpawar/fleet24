@@ -18,6 +18,7 @@ import { GeoModule } from './geo/geo.module';
 import { ServiceZonesModule } from './service-zones/service-zones.module';
 import { PromotionsModule } from './promotions/promotions.module';
 import { EatListModule } from './eat-list/eat-list.module';
+import { FeedbackModule } from './feedback/feedback.module';
 
 @Module({
   imports: [
@@ -43,6 +44,7 @@ import { EatListModule } from './eat-list/eat-list.module';
     ServiceZonesModule,
     PromotionsModule,
     EatListModule,
+    FeedbackModule,
   ],
 })
 export class AppModule {}

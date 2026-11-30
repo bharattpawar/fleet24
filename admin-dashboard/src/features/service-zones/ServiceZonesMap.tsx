@@ -1,29 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ServiceZone } from '@/lib/api/serviceZones';
 
-declare global {
-  interface Window {
-    google?: any;
-    __fleet24AdminMaps?: Promise<any>;
-  }
-}
-
-const MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
-
-function loadMaps(key: string): Promise<any> {
-  if (window.google?.maps) return Promise.resolve(window.google.maps);
-  if (!window.__fleet24AdminMaps) {
-    window.__fleet24AdminMaps = new Promise((resolve, reject) => {
-      const script = document.createElement('script');
-      script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&v=weekly`;
-      script.async = true;
-      script.onload = () => (window.google?.maps ? resolve(window.google.maps) : reject(new Error('Maps failed to load')));
-      script.onerror = () => reject(new Error('Maps failed to load'));
-      document.head.appendChild(script);
-    });
-  }
-  return window.__fleet24AdminMaps;
-}
+import { MAPS_KEY, loadMaps } from '@/lib/googleMaps';
 
 interface Props {
   zones: ServiceZone[];

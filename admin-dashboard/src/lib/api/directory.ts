@@ -46,5 +46,9 @@ export const directoryApi = {
   customer: async (id: string) =>
     (await apiClient.get<{ customer: Customer; orderSummary: OrderSummary & { cancelledOrders: number } }>(`/admin/customers/${encodeURIComponent(id)}`)).data,
   ledger: async (params: LedgerFilters) =>
-    (await apiClient.get<{ items: LedgerEntry[]; pagination: Pagination }>('/admin/finance/ledger', { params })).data,
+    (await apiClient.get<{ items: LedgerEntry[]; pagination: Pagination }>('/admin/finance/ledger', { params })).data,  /** Blocks sign-in and ordering (sessions stop refreshing within 15 minutes). */
+  blockCustomer: async (id: string, reason: string) =>
+    (await apiClient.patch(`/admin/customers/${encodeURIComponent(id)}/block`, { reason })).data,
+  unblockCustomer: async (id: string) =>
+    (await apiClient.patch(`/admin/customers/${encodeURIComponent(id)}/unblock`)).data,
 };

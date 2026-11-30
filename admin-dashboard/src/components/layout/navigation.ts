@@ -1,6 +1,9 @@
 import {
   Settings, Users, CreditCard, RotateCcw, Bike, ClipboardList, LayoutDashboard, MapPin, Radio, Store, AlertTriangle,
   Map as MapIcon, TicketPercent, ReceiptText, BookOpen, Smartphone, Wallet,
+  MessageSquareWarning,
+  ShieldCheck,
+  History,
 } from 'lucide-react';
 
 /** Daily operations first, then people and places, then money. Each page has a one-line purpose for the header. */
@@ -10,6 +13,7 @@ export const navGroups = [
     { path: '/orders', label: 'Live Orders', icon: ReceiptText, description: 'Every active order and its current stage' },
     { path: '/dispatch', label: 'Dispatch Center', icon: Radio, description: 'Assign riders and watch deliveries move' },
     { path: '/service-areas', label: 'Service Areas', icon: MapIcon, description: 'Where Fleet24 delivers' },
+    { path: '/feedback', label: 'Ratings & Complaints', icon: MessageSquareWarning, description: 'Customer ratings, complaints and the lowest-rated kitchens and riders' },
   ] },
   { label: 'Directory', items: [
     { path: '/restaurants', label: 'Restaurants', icon: Store, description: 'Brands, applications, menus and approvals' },
@@ -27,6 +31,10 @@ export const navGroups = [
     { path: '/coupons', label: 'Coupons', icon: TicketPercent, description: 'Platform offers and their limits' },
     { path: '/finance/ledger', label: 'Ledger', icon: BookOpen, description: 'Every money movement, append-only' },
     { path: '/finance/settings', label: 'Financial Settings', icon: Settings, description: 'Fees, commissions and payout rules' },
+  ] },
+  { label: 'Admin', items: [
+    { path: '/team', label: 'Admin Team', icon: ShieldCheck, description: 'Who can use this dashboard' },
+    { path: '/activity', label: 'Activity Log', icon: History, description: 'Every recorded admin action, newest first' },
   ] },
 ];
 

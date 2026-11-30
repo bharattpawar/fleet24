@@ -1,6 +1,7 @@
 import { appStyles } from '../theme/appStyles';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { ScreenEmptyState } from '../components/ScreenEmptyState';
+import { RateOrderModal } from '../components/RateOrderModal';
 import { useServiceAreas } from '../context/DeliveryLocationContext';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
@@ -63,6 +64,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
   const [isLoading, setIsLoading] = useState(!USE_MOCK_DATA);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [payingOrderId, setPayingOrderId] = useState<string | null>(null);
+  const [ratingOrder, setRatingOrder] = useState<{ id: string; orderNumber: string; restaurantName: string } | null>(null);
 
   const requestVersion = useRef(0);
   const retryLock = useRef(false);
@@ -559,6 +561,18 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
                       </TouchableOpacity>
                     )}
 
+                    {item.status === 'delivered' && (
+                      <TouchableOpacity
+                        style={styles.rateOrderBtn}
+                        activeOpacity={0.85}
+                        accessibilityRole="button"
+                        onPress={() => setRatingOrder({ id: item.id, orderNumber: item.orderNumber, restaurantName: item.restaurantName })}
+                      >
+                        <Ionicons name="star-outline" size={16} color={colors.primary} />
+                        <Text style={styles.rateOrderBtnText}>Rate order / Report a problem</Text>
+                      </TouchableOpacity>
+                    )}
+
                     {isCancellable && (
                       <TouchableOpacity
                         style={styles.cancelTextBtn}
@@ -596,6 +610,13 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
           }
         />
       )}
+      <RateOrderModal
+        visible={!!ratingOrder}
+        orderId={ratingOrder?.id ?? null}
+        orderNumber={ratingOrder?.orderNumber}
+        restaurantName={ratingOrder?.restaurantName}
+        onClose={() => setRatingOrder(null)}
+      />
     </View>
   );
 };
@@ -887,6 +908,22 @@ const styles = appStyles({
   cancelTextBtn: {
     alignItems: 'center',
     paddingVertical: 6,
+  },
+  rateOrderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    paddingVertical: 9,
+    paddingHorizontal: 16,
+    borderRadius: borderRadius.md,
+  },
+  rateOrderBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.primary,
   },
   cancelTextBtnLabel: {
     fontSize: 12.5,

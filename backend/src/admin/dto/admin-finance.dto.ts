@@ -132,3 +132,13 @@ export class GenerateSettlementDto {
   periodEnd!: string;
 }
 
+/**
+ * Optional body for processing a payout/settlement. With manualReference the admin records a
+ * payment already made outside the system (bank transfer/UPI) instead of calling a provider.
+ */
+export class ProcessDisbursementDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(90)
+  manualReference?: string;
+}

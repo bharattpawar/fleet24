@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { apiErrorMessage } from '@/lib/api/disbursements';
 import { Link, useSearchParams } from 'react-router-dom';
 import { directoryApi, type LedgerEntry, type CustomerFilters } from '@/lib/api/directory';
 import { OrderDetailDrawer } from '@/features/orders/components/OrderDetailDrawer';
@@ -37,8 +38,46 @@ function CustomerDrawer({ id, close }: { id: string; close: () => void }) {
         ['Delivered order total', money(detail.orderSummary.totalSpentAmount, 'INR')],
       ]} />
       <Link className="admin-primary" to={`/orders?customerId=${id}`}>View all orders</Link>
+      <CustomerAccessControl id={id} blocked={detail.customer.accountStatus === 'blocked'} />
     </>}
   </RecordDrawer>;
+}
+
+/** Block (with a reason) or unblock a customer account. */
+function CustomerAccessControl({ id, blocked }: { id: string; blocked: boolean }) {
+  const queryClient = useQueryClient();
+  const [reason, setReason] = useState('');
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState('');
+  const mutation = useMutation({
+    mutationFn: () => (blocked ? directoryApi.unblockCustomer(id) : directoryApi.blockCustomer(id, reason.trim())),
+    onSuccess: () => {
+      setError('');
+      setOpen(false);
+      setReason('');
+      queryClient.invalidateQueries({ queryKey: ['admin', 'customer', id] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'customers'] });
+    },
+    onError: (err) => setError(apiErrorMessage(err)),
+  });
+  return <section className="mt-4 space-y-2 border-t border-[#E3E7EC] pt-4">
+    <h3 className="font-bold">Account access</h3>
+    {blocked
+      ? <button className="admin-control" disabled={mutation.isPending} onClick={() => mutation.mutate()}>Unblock customer</button>
+      : !open
+        ? <button className="admin-control text-red-700" onClick={() => setOpen(true)}>Block customer</button>
+        : <form className="grid gap-2" onSubmit={(e: FormEvent) => { e.preventDefault(); mutation.mutate(); }}>
+          <label className="grid gap-1 text-sm">Reason (kept on record)
+            <textarea className="admin-control" required maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+          </label>
+          <p className="text-xs text-slate-600">The customer will be signed out within 15 minutes and cannot place orders.</p>
+          <div className="flex gap-2">
+            <button className="admin-control bg-red-700 text-white" disabled={mutation.isPending || !reason.trim()}>Block</button>
+            <button type="button" className="admin-control" onClick={() => setOpen(false)}>Cancel</button>
+          </div>
+        </form>}
+    {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+  </section>;
 }
 
 export function DirectoryRecordsScreen({ mode }: { mode: 'customers' | 'ledger' }) {

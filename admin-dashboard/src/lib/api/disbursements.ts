@@ -75,4 +75,28 @@ export const disbursementsApi = {
     (await apiClient.get<Balance>(`${finance}/riders/${riderId}/earnings-summary`)).data,
   earnings: async (riderId: string, page: number) =>
     (await apiClient.get<Page<Earning>>(`${finance}/riders/earnings`, { params: { riderId, page } })).data,
+
+  approvePayout: async (payoutId: string) =>
+    (await apiClient.post<Payout>(`${finance}/riders/payouts/${payoutId}/approve`)).data,
+  rejectPayout: async (payoutId: string, rejectionReason: string) =>
+    (await apiClient.post<Payout>(`${finance}/riders/payouts/${payoutId}/reject`, { rejectionReason })).data,
+  /** Without manualReference the payout provider transfers the money; with it, records a payment already made. */
+  processPayout: async (payoutId: string, manualReference?: string) =>
+    (await apiClient.post<Payout>(`${finance}/riders/payouts/${payoutId}/process`, manualReference ? { manualReference } : {})).data,
+
+  generateSettlement: async (body: { restaurantId: string; periodStart: string; periodEnd: string }) =>
+    (await apiClient.post<Settlement>(`${finance}/restaurants/settlements/generate`, body)).data,
+  approveSettlement: async (settlementId: string) =>
+    (await apiClient.post<Settlement>(`${finance}/restaurants/settlements/${settlementId}/approve`)).data,
+  processSettlement: async (settlementId: string, manualReference?: string) =>
+    (await apiClient.post<Settlement>(`${finance}/restaurants/settlements/${settlementId}/process`, manualReference ? { manualReference } : {})).data,
 };
+
+/** Readable message from an API error. */
+export function apiErrorMessage(error: unknown): string {
+  const anyError = error as { response?: { data?: { message?: unknown; error?: { message?: unknown } } }; message?: string };
+  const message = anyError?.response?.data?.message ?? anyError?.response?.data?.error?.message;
+  if (Array.isArray(message)) return message.join(', ');
+  if (typeof message === 'string') return message;
+  return anyError?.message || 'Something went wrong. Please try again.';
+}
