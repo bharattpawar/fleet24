@@ -991,12 +991,16 @@ describe('Cart & Orders Management (Unit Tests)', () => {
       );
     });
 
-    it('Service Outage Handling: rejects checkout safely when Google Routes is unavailable without approving delivery', async () => {
-      jest.spyOn(cartService, 'getCart').mockResolvedValueOnce(validCart);
+    it('Service Outage Handling: checkout continues with a capped straight-line road estimate when Google Routes is unavailable', async () => {
+      jest.spyOn(cartService, 'getCart').mockResolvedValue(validCart);
 
       mockDb.query.customerAddresses.findFirst.mockResolvedValueOnce({
         id: 'addr-nearby',
         userId: customerId,
+        label: 'Home',
+        addressLine1: 'Flat 101, Alpha 1',
+        city: 'Greater Noida',
+        postalCode: '201308',
         latitude: '28.4744000',
         longitude: '77.4912000',
       });
@@ -1019,11 +1023,70 @@ describe('Cart & Orders Management (Unit Tests)', () => {
         errorMessage: 'Google Routes service is currently unreachable',
       });
 
+      let insertedOrderPayload: any = null;
+      mockDb.insert.mockReturnValue({
+        values: jest.fn().mockImplementation((payload) => {
+          if (payload.orderNumber) {
+            insertedOrderPayload = payload;
+          }
+          return {
+            returning: jest.fn().mockResolvedValue([
+              {
+                id: 'order-outage',
+                orderNumber: 'FL-20261114-2222',
+                status: 'pending_payment',
+                totalPayable: '345.00',
+                itemTotal: '300.00',
+                deliveryFee: '30.00',
+                taxAmount: '15.00',
+                discountAmount: '0.00',
+                placedAt: new Date(),
+              },
+            ]),
+          };
+        }),
+      });
+
+      const res = await ordersService.checkout(customerId, { deliveryAddressId: 'addr-nearby' });
+      expect(res.id).toBe('order-outage');
+
+      const snapshot = insertedOrderPayload.deliveryAddressSnapshot;
+      expect(snapshot.routingProvider).toBe('straight_line_estimate');
+      expect(snapshot.durationSeconds).toBeNull();
+      // Estimate = straight line x 1.4, never above the 3000m platform limit
+      expect(snapshot.roadDistanceMeters).toBeGreaterThan(2000);
+      expect(snapshot.roadDistanceMeters).toBeLessThanOrEqual(3000);
+    });
+
+    it('No road route (ZERO_RESULTS): rejects checkout as undeliverable', async () => {
+      jest.spyOn(cartService, 'getCart').mockResolvedValueOnce(validCart);
+
+      mockDb.query.customerAddresses.findFirst.mockResolvedValueOnce({
+        id: 'addr-nearby',
+        userId: customerId,
+        latitude: '28.4744000',
+        longitude: '77.4912000',
+      });
+
+      mockDb.query.restaurantOutlets.findFirst.mockResolvedValueOnce({
+        id: outletId,
+        latitude: outletLat,
+        longitude: outletLon,
+        deliveryRadiusKm: '3.00',
+      });
+
+      mockRoutingService.getRoute.mockResolvedValueOnce({
+        distanceMeters: null,
+        durationSeconds: null,
+        provider: 'google',
+        status: 'ZERO_RESULTS',
+        calculatedAt: new Date(),
+        cached: false,
+      });
+
       await expect(
         ordersService.checkout(customerId, { deliveryAddressId: 'addr-nearby' }),
-      ).rejects.toThrow('Unable to calculate delivery route to your address at this time. Please try again or choose another address.');
-
-      // Must never create unverified order
+      ).rejects.toThrow('This restaurant does not deliver to your selected address.');
       expect(mockDb.insert).not.toHaveBeenCalled();
     });
 

@@ -26,6 +26,12 @@ import { RoutingService } from '../routing/routing.service';
 import { computeTaxes } from '../common/utils/taxes';
 import { PromotionsService } from '../promotions/promotions.service';
 
+/**
+ * Typical ratio of road distance to straight-line distance in Indian cities. Used only when the
+ * routing provider is down, to estimate the delivery distance instead of refusing every checkout.
+ */
+const ROAD_DETOUR_FACTOR = 1.4;
+
 @Injectable()
 export class OrdersService {
   private readonly logger = new Logger(OrdersService.name);
@@ -232,40 +238,70 @@ export class OrdersService {
     }
 
     // Stage 2: Authoritative Google Routes Road-Distance Verification
-    let routeResult;
+    let routeResult: {
+      distanceMeters: number | null;
+      durationSeconds: number | null;
+      provider: string;
+      status: string;
+      errorMessage?: string;
+    };
     try {
       routeResult = await this.routingService.getRoute({
         origin: { latitude: outletLat, longitude: outletLon },
         destination: { latitude: destLat, longitude: destLon },
       });
     } catch (routeErr: unknown) {
-      this.logger.error(
-        `Checkout routing request threw an unexpected error: ${routeErr instanceof Error ? routeErr.message : String(routeErr)}`,
-      );
-      throw new BadRequestException(
-        'Unable to calculate delivery route to your address at this time. Please try again or choose another address.',
-      );
+      routeResult = {
+        distanceMeters: null,
+        durationSeconds: null,
+        provider: 'google',
+        status: 'ERROR',
+        errorMessage: routeErr instanceof Error ? routeErr.message : String(routeErr),
+      };
     }
 
-    if (routeResult.status !== 'OK' || routeResult.distanceMeters === null) {
-      this.logger.error(
-        `Checkout routing failed: status=${routeResult.status}, error=${routeResult.errorMessage}`,
-      );
-      throw new BadRequestException(
-        'Unable to calculate delivery route to your address at this time. Please try again or choose another address.',
-      );
-    }
-
-    if (routeResult.distanceMeters > maxRoadDistanceMeters) {
+    // No road route exists to this point (e.g. across water): genuinely undeliverable.
+    if (routeResult.status === 'ZERO_RESULTS' || routeResult.status === 'OUT_OF_BOUNDS') {
       this.logger.warn(
-        `Checkout rejected (Stage 2 road distance): Address ${address.id} road distance is ${(routeResult.distanceMeters / 1000).toFixed(2)} km from outlet ${outlet.id} (max allowed: ${maxDistanceKm.toFixed(1)} km)`,
+        `Checkout rejected: no road route (status=${routeResult.status}) from outlet ${outlet.id} to address ${address.id}`,
       );
       throw new BadRequestException(
         'This restaurant does not deliver to your selected address. Please choose another delivery address.',
       );
     }
 
-    const validatedDistanceMeters = routeResult.distanceMeters;
+    // Routing provider outage (bad key, quota, timeout, network). Do not block every checkout:
+    // the address already passed the straight-line check above, so estimate the road distance
+    // from it (city road-detour factor), capped at the platform limit, and record the fallback.
+    if (routeResult.status !== 'OK' || routeResult.distanceMeters === null) {
+      const estimatedMeters = Math.min(
+        Math.round(straightLineKm * 1000 * ROAD_DETOUR_FACTOR),
+        maxRoadDistanceMeters,
+      );
+      this.logger.error(
+        `Checkout routing unavailable (status=${routeResult.status}, error=${routeResult.errorMessage}); ` +
+          `using straight-line estimate ${estimatedMeters}m for outlet ${outlet.id} -> address ${address.id}`,
+      );
+      routeResult = {
+        distanceMeters: estimatedMeters,
+        durationSeconds: null,
+        provider: 'straight_line_estimate',
+        status: 'OK',
+      };
+    }
+
+    const roadDistanceMeters = routeResult.distanceMeters as number;
+
+    if (roadDistanceMeters > maxRoadDistanceMeters) {
+      this.logger.warn(
+        `Checkout rejected (Stage 2 road distance): Address ${address.id} road distance is ${(roadDistanceMeters / 1000).toFixed(2)} km from outlet ${outlet.id} (max allowed: ${maxDistanceKm.toFixed(1)} km)`,
+      );
+      throw new BadRequestException(
+        'This restaurant does not deliver to your selected address. Please choose another delivery address.',
+      );
+    }
+
+    const validatedDistanceMeters = roadDistanceMeters;
     const validatedDistanceKm = validatedDistanceMeters / 1000;
 
     // Frozen immutable address & routing snapshot
