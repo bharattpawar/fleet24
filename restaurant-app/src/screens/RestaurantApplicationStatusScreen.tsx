@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, spacing, borderRadius } from '../theme/tokens';
+import { colors } from '../theme/tokens';
+import { PartnerOnboarding, OnboardingSection, OnboardingNotice, OnboardingSubmit, ui } from '../components/onboarding/PartnerOnboarding';
 import { useRestaurantAuth } from '../context/RestaurantAuthContext';
 
 /** How often the waiting screen checks whether admin has approved the restaurant. */
@@ -69,87 +69,28 @@ export const RestaurantApplicationStatusScreen: React.FC<Props> = ({ onEditAppli
   const submitted = myApplication?.submittedAt ? new Date(myApplication.submittedAt) : null;
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <View style={[styles.iconCircle, { backgroundColor: content.bg }]}>
-          <Ionicons name={content.icon} size={36} color={content.tint} />
+    <PartnerOnboarding role="restaurant" reviewing title={status === 'rejected' ? 'A little update.\nA fresh beginning.' : status === 'suspended' ? 'Let’s get your\nkitchen back.' : 'Good things\nare cooking.'}
+      description="Your restaurant journey, one step at a time. Find your latest application update here."
+      onExit={logout}>
+      <OnboardingSection icon="document-text-outline" title="Your application" description="Restaurant partner onboarding">
+        <View>
+          <View style={[ui.statusIcon, { backgroundColor: content.bg }]}><Ionicons name={content.icon} size={31} color={content.tint} /></View>
+          <Text style={ui.statusHeading}>{content.title}</Text>
         </View>
-        <Text style={styles.title}>{content.title}</Text>
-        {myApplication?.restaurantName ? <Text style={styles.restaurantName}>{myApplication.restaurantName}</Text> : null}
-        <Text style={styles.subtitle}>{content.body}</Text>
-
-        {status === 'rejected' && myApplication?.rejectionReason ? (
-          <View style={styles.reasonBox}>
-            <Text style={styles.reasonLabel}>Reason</Text>
-            <Text style={styles.reasonText}>{myApplication.rejectionReason}</Text>
-          </View>
-        ) : null}
-
-        {submitted && !Number.isNaN(submitted.getTime()) ? (
-          <Text style={styles.meta}>Submitted {submitted.toLocaleDateString()}</Text>
-        ) : null}
-
-        {status === 'rejected' ? (
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Edit and submit again"
-            style={styles.primaryBtn}
-            onPress={onEditApplication}
-            activeOpacity={0.85}
-          >
-            <Text style={styles.primaryBtnText}>Edit and submit again</Text>
-          </TouchableOpacity>
-        ) : (
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Check status"
-            style={styles.primaryBtn}
-            onPress={checkNow}
-            disabled={isChecking}
-            activeOpacity={0.85}
-          >
-            {isChecking ? <ActivityIndicator color={colors.textWhite} /> : <Text style={styles.primaryBtnText}>Check status</Text>}
-          </TouchableOpacity>
-        )}
-        {checkError ? <Text style={styles.errorText}>{checkError}</Text> : null}
-
-        <TouchableOpacity accessibilityRole="button" style={styles.linkBtn} onPress={logout}>
-          <Text style={styles.linkText}>Log out</Text>
-        </TouchableOpacity>
-      </ScrollView>
-    </SafeAreaView>
+        {myApplication?.restaurantName ? <Text style={ui.sectionTitle}>{myApplication.restaurantName}</Text> : null}
+        <Text style={ui.body}>{content.body}</Text>
+        {submitted && !Number.isNaN(submitted.getTime()) ? <View style={ui.row}><Text style={ui.rowLabel}>Submitted on</Text><Text style={ui.rowValue}>{submitted.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</Text></View> : null}
+        {status === 'rejected' && myApplication?.rejectionReason ? <OnboardingNotice error>{myApplication.rejectionReason}</OnboardingNotice> : null}
+      </OnboardingSection>
+      {isPending ? <OnboardingSection icon="sparkles-outline" title="What happens next?" description="We’ll take it from here.">
+        <View style={ui.statusStep}><View style={ui.statusStepIcon}><Ionicons name="checkmark" size={17} color={colors.primary} /></View><View style={ui.flex}><Text style={ui.statusStepTitle}>Application received</Text><Text style={ui.statusStepDetail}>Your restaurant details have been submitted.</Text></View></View>
+        <View style={ui.statusStep}><View style={ui.statusStepIcon}><Ionicons name="shield-checkmark-outline" size={17} color={colors.primary} /></View><View style={ui.flex}><Text style={ui.statusStepTitle}>Our team reviews your details</Text><Text style={ui.statusStepDetail}>We check your business and payout information and may contact you.</Text></View></View>
+        <View style={ui.statusStep}><View style={ui.statusStepIcon}><Ionicons name="restaurant-outline" size={17} color={colors.primary} /></View><View style={ui.flex}><Text style={ui.statusStepTitle}>Your kitchen opens</Text><Text style={ui.statusStepDetail}>Once approved, you can add your menu and get ready for orders.</Text></View></View>
+      </OnboardingSection> : null}
+      {checkError ? <OnboardingNotice error>{checkError}</OnboardingNotice> : null}
+      <OnboardingSubmit label={status === 'rejected' ? 'Edit and submit again' : 'Check status'}
+        onPress={status === 'rejected' ? onEditApplication : checkNow} busy={isChecking} />
+      {isPending ? <Text style={ui.submitHint}>This page checks for approval automatically. You can also check manually.</Text> : null}
+    </PartnerOnboarding>
   );
 };
-
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing.xl, maxWidth: 560, width: '100%', alignSelf: 'center' },
-  iconCircle: {
-    alignSelf: 'center',
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: spacing.huge,
-    marginBottom: spacing.lg,
-  },
-  title: { fontSize: 22, fontWeight: '800', color: colors.textPrimary, textAlign: 'center' },
-  restaurantName: { fontSize: 15, fontWeight: '700', color: colors.primary, textAlign: 'center', marginTop: spacing.xs },
-  subtitle: { fontSize: 14, color: colors.textSecondary, textAlign: 'center', marginTop: spacing.sm, lineHeight: 20 },
-  reasonBox: { backgroundColor: colors.rejectedLight, borderRadius: borderRadius.sm, padding: spacing.md, marginTop: spacing.lg },
-  reasonLabel: { fontSize: 12, fontWeight: '700', color: colors.rejectedDark },
-  reasonText: { fontSize: 14, color: colors.textPrimary, marginTop: spacing.xs },
-  meta: { fontSize: 12, color: colors.textMuted, textAlign: 'center', marginTop: spacing.lg },
-  primaryBtn: {
-    backgroundColor: colors.primary,
-    borderRadius: borderRadius.md,
-    paddingVertical: spacing.lg,
-    alignItems: 'center',
-    marginTop: spacing.xxl,
-  },
-  primaryBtnText: { fontSize: 16, fontWeight: '800', color: colors.textWhite },
-  errorText: { fontSize: 12, color: colors.rejected, textAlign: 'center', marginTop: spacing.sm },
-  linkBtn: { alignItems: 'center', paddingVertical: spacing.lg },
-  linkText: { fontSize: 14, fontWeight: '600', color: colors.textSecondary },
-});

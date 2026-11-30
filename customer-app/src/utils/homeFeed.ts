@@ -142,9 +142,15 @@ export const DEFAULT_SHORTCUTS: FeedShortcut[] = [
 
 /** Shown until admin publishes a restaurant toggle. */
 export const DEFAULT_RAIL_TABS: { label: string; filter: RailFilter }[] = [
+  { label: 'All restaurants', filter: 'all' },
   { label: 'MIN Rs. 100 OFF', filter: 'offers100' },
   { label: '10 MINS DELIVERY', filter: 'fast10' },
 ];
+
+/** Keep unrestricted browsing available even when admin configures promotional tabs. */
+export function restaurantTabs(tabs?: { label: string; filter: RailFilter }[]) {
+  return [DEFAULT_RAIL_TABS[0], ...(tabs?.length ? tabs : DEFAULT_RAIL_TABS).filter(tab => tab.filter !== 'all')];
+}
 
 /** Restaurants allowed in veg mode: those that can sell at least one veg dish. */
 export function vegOutlets(outlets: OutletSummary[], vegByOutlet: Record<string, VegFacts>): OutletSummary[] {

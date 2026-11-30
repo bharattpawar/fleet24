@@ -1,8 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,9 +8,9 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, spacing, borderRadius } from '../theme/tokens';
+import { colors } from '../theme/tokens';
+import { PartnerOnboarding, OnboardingSection, OnboardingField, OnboardingNotice, OnboardingSubmit, ui } from '../components/onboarding/PartnerOnboarding';
 import { useRestaurantAuth } from '../context/RestaurantAuthContext';
 import { onboardingApi, PlaceSuggestion } from '../api/onboardingApi';
 import {
@@ -102,45 +100,31 @@ export const RestaurantRegistrationScreen: React.FC<Props> = ({ onCancel, onSubm
     label: string,
     props: React.ComponentProps<typeof TextInput> = {},
   ) => (
-    <View>
-      <Text style={styles.label}>{label}</Text>
-      <TextInput
-        accessibilityLabel={label}
-        style={[styles.input, errors[key] && styles.inputError]}
+      <OnboardingField
+        label={label}
+        error={errors[key]}
         value={String(form[key] ?? '')}
         onChangeText={(text) => update({ [key]: text } as Partial<RestaurantRegistrationForm>)}
-        placeholderTextColor={colors.textMuted}
-        autoCorrect={false}
+        editable={!isSubmitting}
         {...props}
       />
-      {errors[key] ? <Text style={styles.errorText}>{errors[key]}</Text> : null}
-    </View>
   );
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView ref={scrollRef} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <View style={styles.header}>
-            <View style={styles.headerIcon}>
-              <Ionicons name="storefront" size={26} color={colors.primary} />
-            </View>
-            <Text style={styles.title}>{onCancel ? 'Update your application' : 'Register your restaurant'}</Text>
-            <Text style={styles.subtitle}>
-              Fleet24 checks these details before your restaurant goes live, usually within 2–3 working days. Keep your FSSAI licence, PAN and a cancelled cheque handy: our team may ask to see them.
-            </Text>
+    <PartnerOnboarding role="restaurant" title={onCancel ? 'Let’s get the details right.' : 'Your kitchen.\nA new beginning.'}
+      description="Bring your food to more people. Tell us about your restaurant and we’ll help you get ready for your first order."
+      onExit={onCancel ?? logout} exitLabel={onCancel ? 'Back' : 'Log out'} disabled={isSubmitting} scrollRef={scrollRef}>
+          <View style={styles.formIntro}>
+            <Text style={styles.formEyebrow}>LET’S BUILD YOUR RESTAURANT PROFILE</Text>
+            <Text style={styles.formTitle}>{onCancel ? 'Update your application' : 'Register your restaurant'}</Text>
+            <Text style={ui.body}>A few details now. Great food on the way.</Text>
           </View>
+          <OnboardingNotice icon="document-text-outline">Keep your FSSAI licence, PAN and bank details handy. Our team reviews your application before your kitchen goes live.</OnboardingNotice>
+          {serverError ? <OnboardingNotice error>{serverError}</OnboardingNotice> : null}
 
-          {serverError ? (
-            <View style={styles.serverError}>
-              <Ionicons name="alert-circle" size={16} color={colors.rejected} />
-              <Text style={styles.serverErrorText}>{serverError}</Text>
-            </View>
-          ) : null}
-
-          <Section title="Restaurant">
+          <OnboardingSection number="01" icon="storefront-outline" title="Meet your restaurant" description="The name and flavours your customers will discover.">
             {field('restaurantName', 'Restaurant name', { placeholder: 'As customers will see it', autoCapitalize: 'words', maxLength: 100 })}
-            <Text style={styles.label}>Cuisines (up to {MAX_CUISINES})</Text>
+            <View style={styles.cuisineLabel}><Text style={ui.label}>Cuisines</Text><Text style={styles.cuisineCount}>{form.cuisines.length}/{MAX_CUISINES} selected</Text></View>
             <View style={styles.chips}>
               {CUISINE_OPTIONS.map((cuisine) => {
                 const selected = form.cuisines.includes(cuisine);
@@ -151,19 +135,20 @@ export const RestaurantRegistrationScreen: React.FC<Props> = ({ onCancel, onSubm
                     accessibilityLabel={`Cuisine ${cuisine}`}
                     accessibilityState={{ selected }}
                     style={[styles.chip, selected && styles.chipSelected]}
+                    disabled={isSubmitting}
                     onPress={() => update({ cuisines: toggleCuisine(form.cuisines, cuisine) })}
                     activeOpacity={0.85}
                   >
-                    <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{cuisine}</Text>
+                    {selected ? <Ionicons name="checkmark" size={13} color={colors.primary} /> : null}<Text style={[styles.chipText, selected && styles.chipTextSelected]}>{cuisine}</Text>
                   </TouchableOpacity>
                 );
               })}
             </View>
             {errors.cuisines ? <Text style={styles.errorText}>{errors.cuisines}</Text> : null}
             {field('contactPhone', 'Outlet phone number', { placeholder: '10-digit mobile', keyboardType: 'phone-pad', maxLength: 13 })}
-          </Section>
+          </OnboardingSection>
 
-          <Section title="Outlet address">
+          <OnboardingSection number="02" icon="location-outline" title="Put your kitchen on the map" description="Choose a search result to pin the exact pickup location.">
             <OutletAddressSearch
               address={form.outletAddress}
               hasPin={form.latitude !== null && form.longitude !== null}
@@ -171,21 +156,21 @@ export const RestaurantRegistrationScreen: React.FC<Props> = ({ onCancel, onSubm
               onPick={(place) => update({ outletAddress: place.formattedAddress, latitude: place.latitude, longitude: place.longitude })}
               onEditAddress={(outletAddress) => update({ outletAddress })}
             />
-          </Section>
+          </OnboardingSection>
 
-          <Section title="Owner">
+          <OnboardingSection number="03" icon="person-outline" title="The person behind the food" description="Who should our team get in touch with?">
             {field('ownerName', 'Owner full name', { autoCapitalize: 'words', maxLength: 100 })}
             {field('ownerEmail', 'Email (optional)', { keyboardType: 'email-address', autoCapitalize: 'none', maxLength: 255 })}
-          </Section>
+          </OnboardingSection>
 
-          <Section title="Licences">
+          <OnboardingSection number="04" icon="shield-checkmark-outline" title="A little paperwork" description="Your business details, ready for verification.">
             {field('fssaiNumber', 'FSSAI licence number', { placeholder: '14 digits', keyboardType: 'number-pad', maxLength: 17 })}
             {field('fssaiExpiry', 'FSSAI valid until (optional)', { placeholder: 'YYYY-MM-DD', maxLength: 10 })}
             {field('panNumber', 'PAN (business or owner)', { placeholder: 'ABCDE1234F', autoCapitalize: 'characters', maxLength: 10 })}
             {field('gstin', 'GSTIN (if registered)', { placeholder: '15 characters', autoCapitalize: 'characters', maxLength: 15 })}
-          </Section>
+          </OnboardingSection>
 
-          <Section title="Bank account for payouts">
+          <OnboardingSection number="05" icon="wallet-outline" title="Where your payouts go" description="Double-check these details before you submit.">
             {field('bankAccountHolder', 'Account holder name', { autoCapitalize: 'words', maxLength: 100 })}
             {field('bankAccountNumber', 'Account number', {
               placeholder: previous ? `Re-enter (was ${previous.bankAccountNumberMasked})` : '9 to 18 digits',
@@ -194,39 +179,13 @@ export const RestaurantRegistrationScreen: React.FC<Props> = ({ onCancel, onSubm
             })}
             {field('bankAccountNumberConfirm', 'Confirm account number', { keyboardType: 'number-pad', maxLength: 22 })}
             {field('bankIfsc', 'IFSC', { placeholder: 'HDFC0001234', autoCapitalize: 'characters', maxLength: 11 })}
-          </Section>
+          </OnboardingSection>
 
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Submit for review"
-            style={[styles.primaryBtn, isSubmitting && styles.btnDisabled]}
-            onPress={submit}
-            disabled={isSubmitting}
-            activeOpacity={0.85}
-          >
-            {isSubmitting ? <ActivityIndicator color={colors.textWhite} /> : <Text style={styles.primaryBtnText}>Submit for review</Text>}
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            accessibilityRole="button"
-            style={styles.linkBtn}
-            onPress={onCancel ?? logout}
-            disabled={isSubmitting}
-          >
-            <Text style={styles.linkText}>{onCancel ? 'Back' : 'Log out'}</Text>
-          </TouchableOpacity>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+          <OnboardingSubmit label="Submit for review" busy={isSubmitting} onPress={submit} />
+          <Text style={ui.submitHint}>Our team will review your details before you can start accepting orders.</Text>
+    </PartnerOnboarding>
   );
 };
-
-const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
-  <View style={styles.section}>
-    <Text style={styles.sectionTitle}>{title}</Text>
-    {children}
-  </View>
-);
 
 interface AddressSearchProps {
   address: string;
@@ -340,97 +299,27 @@ const OutletAddressSearch: React.FC<AddressSearchProps> = ({ address, hasPin, er
 };
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
-  flex: { flex: 1 },
-  content: { padding: spacing.xl, paddingBottom: spacing.huge, maxWidth: 640, width: '100%', alignSelf: 'center' },
-  header: { alignItems: 'center', marginBottom: spacing.lg },
-  headerIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.md,
-  },
-  title: { fontSize: 22, fontWeight: '800', color: colors.textPrimary, textAlign: 'center' },
-  subtitle: { fontSize: 14, color: colors.textSecondary, textAlign: 'center', marginTop: spacing.sm, lineHeight: 20 },
-  section: {
-    backgroundColor: colors.surface,
-    borderRadius: borderRadius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.lg,
-    marginTop: spacing.lg,
-  },
-  sectionTitle: { fontSize: 16, fontWeight: '800', color: colors.textPrimary },
-  label: { fontSize: 13, fontWeight: '700', color: colors.textPrimary, marginTop: spacing.md, marginBottom: spacing.xs },
-  input: {
-    backgroundColor: colors.background,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: borderRadius.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
-    fontSize: 16,
-    color: colors.textPrimary,
-  },
-  multiline: { minHeight: 72, textAlignVertical: 'top', marginTop: spacing.sm },
-  inputError: { borderColor: colors.rejected },
-  errorText: { fontSize: 12, color: colors.rejected, marginTop: spacing.xs },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  chip: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.background,
-  },
-  chipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipText: { fontSize: 13, fontWeight: '600', color: colors.textPrimary },
-  chipTextSelected: { color: colors.textWhite },
-  searchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    backgroundColor: colors.background,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: borderRadius.sm,
-    paddingHorizontal: spacing.md,
-  },
-  searchInput: { flex: 1, paddingVertical: spacing.md, fontSize: 16, color: colors.textPrimary },
-  suggestion: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm,
-    paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderLight,
-  },
-  suggestionTitle: { fontSize: 14, fontWeight: '700', color: colors.textPrimary },
-  suggestionSub: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
-  pinRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: spacing.md },
-  pinText: { fontSize: 12, color: colors.textGreen, flex: 1 },
-  serverError: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    backgroundColor: colors.rejectedLight,
-    borderRadius: borderRadius.sm,
-    padding: spacing.md,
-  },
-  serverErrorText: { flex: 1, fontSize: 13, color: colors.rejectedDark },
-  primaryBtn: {
-    backgroundColor: colors.primary,
-    borderRadius: borderRadius.md,
-    paddingVertical: spacing.lg,
-    alignItems: 'center',
-    marginTop: spacing.xxl,
-  },
-  btnDisabled: { opacity: 0.7 },
-  primaryBtnText: { fontSize: 16, fontWeight: '800', color: colors.textWhite },
-  linkBtn: { alignItems: 'center', paddingVertical: spacing.lg },
-  linkText: { fontSize: 14, fontWeight: '600', color: colors.textSecondary },
+  formIntro: { gap: 7, paddingHorizontal: 4, paddingTop: 4, paddingBottom: 4 },
+  formEyebrow: { fontFamily: 'StartupBold', fontSize: 9, letterSpacing: 1.2, color: '#647A54' },
+  formTitle: { fontFamily: 'StartupBold', fontSize: 26, lineHeight: 33, letterSpacing: -0.7, color: colors.primary },
+  label: { ...ui.label, marginBottom: 8 },
+  input: ui.input,
+  inputError: ui.inputError,
+  errorText: ui.errorText,
+  flex: { flex: 1, minWidth: 0 },
+  multiline: { minHeight: 85, textAlignVertical: 'top', marginTop: 12 },
+  cuisineLabel: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  cuisineCount: { fontFamily: 'StartupRegular', fontSize: 11, color: '#6B7B60' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: { minHeight: 44, paddingHorizontal: 13, paddingVertical: 10, borderRadius: 13, borderWidth: 1, borderColor: '#E1E7DA', backgroundColor: '#FAFCF7', flexDirection: 'row', alignItems: 'center', gap: 5 },
+  chipSelected: { backgroundColor: '#E7F0D5', borderColor: '#7C9E64' },
+  chipText: { fontFamily: 'StartupRegular', fontSize: 12, color: '#4D6042' },
+  chipTextSelected: { fontFamily: 'StartupBold', color: colors.primary },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#FAFCF7', borderWidth: 1, borderColor: '#DDE5D7', borderRadius: 13, paddingHorizontal: 13 },
+  searchInput: { flex: 1, minWidth: 0, minHeight: 52, paddingVertical: 13, fontFamily: 'StartupRegular', fontSize: 14, color: colors.textPrimary },
+  suggestion: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#E9EEDF' },
+  suggestionTitle: { fontFamily: 'StartupBold', fontSize: 13, color: colors.primary },
+  suggestionSub: { fontFamily: 'StartupRegular', fontSize: 12, color: '#65765A', marginTop: 3, lineHeight: 18 },
+  pinRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 14, backgroundColor: '#EDF4E5', padding: 10, borderRadius: 11 },
+  pinText: { fontFamily: 'StartupRegular', fontSize: 12, lineHeight: 18, color: colors.primary, flex: 1 },
 });

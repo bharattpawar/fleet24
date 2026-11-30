@@ -14,6 +14,7 @@ export const colors = {
   primaryDark: '#193B2C',      // Deep Pine (Headers & pressed states)
   primaryPressed: '#142E23',   // Deepest Pine for active press
   primaryLight: '#E2EFDF',     // Soft Sage
+  limeAccent: '#D9F078',       // Fleet24 highlight on dark partner surfaces
 
   // Accents & Indicators
   accent: '#D99058',           // Warm Terracotta (attention, timers, pickup)

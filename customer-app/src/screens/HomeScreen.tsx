@@ -17,8 +17,8 @@ import {
   CardFacts, CuisineCircles, CuratedRow, DealRail, OfferFilterPills, RestaurantListItem, SearchResults,
 } from '../components/home/HomeSections';
 import {
-  DEFAULT_RAIL_TABS, DEFAULT_SHORTCUTS, FeedAction, FeedSection, FeedShortcut, VegFacts,
-  cuisineLine, railOutlets, searchHints, vegOutlets, comingSoonFeature, ComingSoonFeature,
+  DEFAULT_SHORTCUTS, FeedAction, FeedSection, FeedShortcut, VegFacts,
+  cuisineLine, railOutlets, restaurantTabs, searchHints, vegOutlets, comingSoonFeature, ComingSoonFeature,
 } from '../utils/homeFeed';
 import { useFavorites } from '../hooks/useFavorites';
 import { useHomeSearch } from '../hooks/useHomeSearch';
@@ -147,7 +147,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const banners = sections.filter(s => s.kind === 'banner');
   const tileSections = sections.filter(s => s.kind === 'tiles');
   const railSection = sections.find(s => s.kind === 'rail');
-  const railTabs = railSection?.tabs?.length ? railSection.tabs : DEFAULT_RAIL_TABS;
+  const railTabs = restaurantTabs(railSection?.tabs);
   const activeRailTab = Math.min(railTab, railTabs.length - 1);
   const categorySections = sections.filter(s => s.kind === 'category');
   const categories = cuisineCategories(categoriesByOutlet);
@@ -319,7 +319,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
           <View style={styles.railBlock} onLayout={e => { railY.current = e.nativeEvent.layout.y; }}>
             {railSection?.title ? <Text style={styles.blockTitle}>{railSection.title}</Text> : null}
-            <OfferFilterPills tabs={railTabs} active={activeRailTab} onChange={setRailTab} />
+            <OfferFilterPills tabs={railTabs} active={activeRailTab} onChange={index => {
+              setRailTab(index);
+              if (railTabs[index].filter === 'all') { clearFilters(); setOpenOnly(false); }
+            }} />
             {!railOutlets(baseOutlets, railTabs[activeRailTab].filter).length && <Text style={styles.railNotice}>{RAIL_EMPTY[railTabs[activeRailTab].filter]} Explore kitchens near you.</Text>}
             <DealRail
               outlets={filteredRail.length ? filteredRail : fallbackRail.slice(0, 10)}

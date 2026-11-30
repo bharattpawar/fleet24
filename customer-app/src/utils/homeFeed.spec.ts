@@ -1,4 +1,4 @@
-import { railOutlets, searchHints, targetAction, outletPhoto, DEFAULT_SEARCH_HINT, FeedSection, vegOutlets, cuisineLine, comingSoonFeature, FeedShortcut } from './homeFeed';
+import { railOutlets, restaurantTabs, searchHints, targetAction, outletPhoto, DEFAULT_SEARCH_HINT, FeedSection, vegOutlets, cuisineLine, comingSoonFeature, FeedShortcut } from './homeFeed';
 import type { OutletSummary } from '../components/RestaurantCard';
 
 const outlet = (id: string, extra: Partial<OutletSummary> = {}): OutletSummary => ({
@@ -7,6 +7,11 @@ const outlet = (id: string, extra: Partial<OutletSummary> = {}): OutletSummary =
 });
 
 describe('home feed helpers', () => {
+  it('defaults to all restaurants and keeps admin promotional tabs available', () => {
+    expect(restaurantTabs().map(tab => tab.filter)).toEqual(['all', 'offers100', 'fast10']);
+    expect(restaurantTabs([{ label: 'Quick delivery', filter: 'fast10' }]).map(tab => tab.filter)).toEqual(['all', 'fast10']);
+    expect(restaurantTabs([{ label: 'Everything', filter: 'all' }])).toEqual([{ label: 'All restaurants', filter: 'all' }]);
+  });
   it.each([
     ['INSTANT', 'fast', 'instant'],
     ['Dine Out', 'food', 'dineout'],
