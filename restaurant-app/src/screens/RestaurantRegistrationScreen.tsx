@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
@@ -23,6 +22,7 @@ import {
   type RestaurantFormErrors,
   type RestaurantRegistrationForm,
 } from '../utils/restaurantOnboarding';
+import { appStyles } from '../theme/appStyles';
 
 interface Props {
   /** Re-applying after a rejection: go back to the status screen without submitting. */
@@ -298,7 +298,7 @@ const OutletAddressSearch: React.FC<AddressSearchProps> = ({ address, hasPin, er
   );
 };
 
-const styles = StyleSheet.create({
+const styles = appStyles({
   formIntro: { gap: 7, paddingHorizontal: 4, paddingTop: 4, paddingBottom: 4 },
   formEyebrow: { fontFamily: 'StartupBold', fontSize: 9, letterSpacing: 1.2, color: '#647A54' },
   formTitle: { fontFamily: 'StartupBold', fontSize: 26, lineHeight: 33, letterSpacing: -0.7, color: colors.primary },

@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  StyleSheet,
   Text,
   TouchableOpacity,
   View,
@@ -17,6 +16,7 @@ import {
   type RiderFormErrors,
   type RiderRegistrationForm,
 } from '../utils/riderOnboarding';
+import { appStyles } from '../theme/appStyles';
 
 interface Props {
   /** Pre-filled details when re-applying after a rejection. */
@@ -113,7 +113,7 @@ export const RiderRegistrationScreen: React.FC<Props> = ({ initial, onCancel, on
   );
 };
 
-const styles = StyleSheet.create({
+const styles = appStyles({
   intro: { gap: 7, paddingHorizontal: 4, paddingVertical: 4 },
   eyebrow: { fontFamily: 'StartupBold', fontSize: 9, letterSpacing: 1.2, color: '#647A54' },
   title: { fontFamily: 'StartupBold', fontSize: 26, lineHeight: 33, letterSpacing: -0.7, color: colors.primary },
