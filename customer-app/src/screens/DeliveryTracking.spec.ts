@@ -65,9 +65,22 @@ describe('Customer App Live Tracking & WebSocket Integration', () => {
         expect.objectContaining({
           transports: ['websocket'],
           reconnection: true,
-          auth: { token: 'mock-customer-jwt' },
+          auth: expect.any(Function),
         }),
       );
+    });
+
+    it('reads the latest access token on every (re)connect attempt', async () => {
+      (authStorage.getAccessToken as jest.Mock).mockResolvedValueOnce('mock-customer-jwt');
+      await getTrackingSocket();
+
+      const { io } = require('socket.io-client');
+      const options = (io as jest.Mock).mock.calls[(io as jest.Mock).mock.calls.length - 1][1];
+
+      // Simulate a reconnect after the access token was refreshed.
+      (authStorage.getAccessToken as jest.Mock).mockResolvedValueOnce('refreshed-customer-jwt');
+      const payload = await new Promise((resolve) => options.auth(resolve));
+      expect(payload).toEqual({ token: 'refreshed-customer-jwt' });
     });
 
     it('reuses existing socket instance if already connected', async () => {

@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
-import { Alert } from 'react-native';
+import { Alert, AppState } from 'react-native';
 import { authStorage } from '../api/storage';
 import { ApiError, refreshSession } from '../api/client';
 import { riderApi, RiderProfile, ActiveDeliveryDetails, DeliveryOfferItem, AvailableDeliveryOrder } from '../api/riderApi';
@@ -40,6 +40,9 @@ interface RiderAuthContextType {
 
 const RiderAuthContext = createContext<RiderAuthContextType | undefined>(undefined);
 
+/** How often an online, idle rider checks for offers when socket/push might have missed one. */
+const OFFER_POLL_INTERVAL_MS = 15000;
+
 export const RiderAuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [isMockSession, setIsMockSession] = useState<boolean>(false);
@@ -63,6 +66,7 @@ export const RiderAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   activeDeliveryRef.current = activeDelivery;
 
   const isOnline = profile?.availabilityStatus === 'available' || profile?.availabilityStatus === 'busy';
+  const hasActiveDeliveryForPolling = !!activeDelivery;
 
   // Keep locationService aware of mock and delivery state
   useEffect(() => {
@@ -247,6 +251,35 @@ export const RiderAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setIsSocketConnected(true);
     }
   }, [isAuthenticated, isMockSession, refreshActiveDelivery]);
+
+  // Fallback offer delivery: poll for offers while online and idle, so a dropped socket or a
+  // missing push token never makes the rider silently miss orders. Also recover on foreground.
+  const isApproved = profile?.verificationStatus === 'approved';
+  useEffect(() => {
+    if (!isAuthenticated || isMockSession || !isApproved) return;
+
+    const tick = () => {
+      if (AppState.currentState !== 'active') return;
+      if (!activeDeliveryRef.current) {
+        checkForPendingOffers();
+      }
+    };
+
+    const shouldPoll = isOnline && !hasActiveDeliveryForPolling;
+    const interval = shouldPoll ? setInterval(tick, OFFER_POLL_INTERVAL_MS) : null;
+
+    const appStateSub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      riderSocket.connect();
+      refreshActiveDelivery();
+      checkForPendingOffers();
+    });
+
+    return () => {
+      if (interval) clearInterval(interval);
+      appStateSub.remove();
+    };
+  }, [isAuthenticated, isMockSession, isApproved, isOnline, hasActiveDeliveryForPolling, checkForPendingOffers, refreshActiveDelivery]);
 
   // Location Tracking Lifecycle (independent of socket to prevent reconnect churn)
   const hasActiveDelivery = !!activeDelivery;

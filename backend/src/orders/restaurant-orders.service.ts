@@ -4,6 +4,7 @@ import {
   NotFoundException,
   BadRequestException,
   ForbiddenException,
+  ConflictException,
   Logger,
   forwardRef,
 } from '@nestjs/common';
@@ -287,8 +288,16 @@ export class RestaurantOrdersService {
           status: dto.status,
           updatedAt: new Date(),
         })
-        .where(eq(schema.orders.id, orderId))
+        // Compare-and-set on the status we validated: if the customer cancelled (or the
+        // auto-cancel worker fired) in between, do not resurrect the order.
+        .where(and(eq(schema.orders.id, orderId), eq(schema.orders.status, order.status)))
         .returning();
+
+      if (!updatedOrder) {
+        throw new ConflictException(
+          'This order was just updated (for example cancelled by the customer). Refresh and try again.',
+        );
+      }
 
       // 7. Insert status audit trail entry
       await tx.insert(schema.orderStatusHistory).values({

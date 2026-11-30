@@ -335,6 +335,24 @@ describe('AdminFinanceService', () => {
     });
   });
 
+  describe('sandbox payout guard', () => {
+    const originalEnv = process.env.NODE_ENV;
+    afterEach(() => {
+      process.env.NODE_ENV = originalEnv;
+    });
+
+    it('refuses simulated rider payouts and restaurant settlements in production', async () => {
+      process.env.NODE_ENV = 'production';
+      await expect(service.processRiderPayout('admin-1', 'payout-1')).rejects.toThrow(
+        'Automatic payouts are not connected yet',
+      );
+      await expect(service.processRestaurantSettlement('admin-1', 'settlement-1')).rejects.toThrow(
+        'Automatic payouts are not connected yet',
+      );
+      expect(mockDb.update).not.toHaveBeenCalled();
+    });
+  });
+
   describe('processRiderPayout', () => {
     it('should transition to processed and debit ledger upon provider success', async () => {
       mockDb.select.mockReturnValue({

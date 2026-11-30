@@ -47,29 +47,114 @@ export class ApiError extends Error {
   }
 }
 
+/** Endpoints that issue or exchange tokens: a 401 from them must never trigger a refresh. */
+const NO_REFRESH_ENDPOINTS = ['/auth/refresh', '/auth/otp/', '/auth/google', '/auth/logout'];
+
+type RefreshResult = { kind: 'ok'; accessToken: string } | { kind: 'rejected' } | { kind: 'network' };
+
+let refreshInFlight: Promise<RefreshResult> | null = null;
+const sessionExpiredListeners = new Set<() => void>();
+
+/** Called when the server rejects the refresh token, i.e. the user really has to log in again. */
+export function onSessionExpired(listener: () => void): () => void {
+  sessionExpiredListeners.add(listener);
+  return () => {
+    sessionExpiredListeners.delete(listener);
+  };
+}
+
+/**
+ * Exchanges the refresh token for a new access token.
+ * Single-flight: the server rotates refresh tokens and revokes the old one, so parallel
+ * refreshes with the same token would make all but the first fail and log the user out.
+ */
+export function refreshAccessToken(): Promise<RefreshResult> {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async (): Promise<RefreshResult> => {
+    const refreshToken = await authStorage.getRefreshToken();
+    if (!refreshToken) return { kind: 'rejected' };
+    let res: Response;
+    try {
+      res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken }),
+      });
+    } catch {
+      return { kind: 'network' };
+    }
+    if (res.status === 400 || res.status === 401 || res.status === 403) {
+      await authStorage.clearTokens();
+      sessionExpiredListeners.forEach((listener) => {
+        try {
+          listener();
+        } catch {
+          // listener errors must not break the request flow
+        }
+      });
+      return { kind: 'rejected' };
+    }
+    if (!res.ok) return { kind: 'network' };
+    try {
+      const body = await res.json();
+      const tokens = body?.data?.tokens || body?.tokens;
+      if (!tokens?.accessToken) return { kind: 'network' };
+      await authStorage.setTokens(tokens.accessToken, tokens.refreshToken || refreshToken);
+      return { kind: 'ok', accessToken: tokens.accessToken };
+    } catch {
+      return { kind: 'network' };
+    }
+  })().finally(() => {
+    refreshInFlight = null;
+  });
+  return refreshInFlight;
+}
+
+async function readJson(response: Response): Promise<any> {
+  try {
+    return (await response.json()) ?? {};
+  } catch {
+    // Empty body or non-JSON (e.g. an HTML error page from a proxy).
+    return { message: `Unexpected response from server (HTTP ${response.status})` };
+  }
+}
+
 export async function apiRequest<T>(
   endpoint: string,
   options: RequestInit = {},
 ): Promise<T> {
   const url = `${API_BASE_URL}${endpoint}`;
-  const accessToken = await authStorage.getAccessToken();
 
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...(options.headers as Record<string, string>),
+  const send = async (accessToken: string | null) => {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...(options.headers as Record<string, string>),
+    };
+    if (accessToken) {
+      headers['Authorization'] = `Bearer ${accessToken}`;
+    }
+    return fetch(url, { ...options, headers });
   };
 
-  if (accessToken) {
-    headers['Authorization'] = `Bearer ${accessToken}`;
-  }
-
   try {
-    const response = await fetch(url, {
-      ...options,
-      headers,
-    });
+    const accessToken = await authStorage.getAccessToken();
+    let response = await send(accessToken);
 
-    const data = await response.json();
+    // Access tokens live 15 minutes: refresh once and retry instead of failing the request.
+    if (
+      response.status === 401 &&
+      accessToken &&
+      !NO_REFRESH_ENDPOINTS.some((path) => endpoint.startsWith(path))
+    ) {
+      const refreshed = await refreshAccessToken();
+      if (refreshed.kind === 'ok') {
+        response = await send(refreshed.accessToken);
+      } else if (refreshed.kind === 'network') {
+        throw new ApiError('Network error. Please check your connection and try again.', 0);
+      }
+    }
+
+    const data = await readJson(response);
 
     if (!response.ok) {
       const msg = typeof data.message === 'string'

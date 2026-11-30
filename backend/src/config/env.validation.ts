@@ -138,6 +138,19 @@ export class EnvironmentVariables {
   @IsNumber()
   @IsOptional()
   ROUTING_CACHE_MAX_ENTRIES: number = 2000;
+
+  /**
+   * Minutes a paid order may wait in 'placed' before it is auto-cancelled and refunded because
+   * the restaurant never accepted it (default 10). Set 0 to disable.
+   */
+  @IsNumber()
+  @IsOptional()
+  RESTAURANT_ACCEPT_TIMEOUT_MINUTES: number = 10;
+
+  /** PostgreSQL connection pool size (default 10). Keep it under the database/pooler limit. */
+  @IsNumber()
+  @IsOptional()
+  DB_POOL_MAX: number = 10;
 }
 
 export function validate(config: Record<string, unknown>) {

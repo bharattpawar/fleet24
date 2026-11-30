@@ -40,7 +40,9 @@ import * as schema from './schema';
         const pool = new Pool({
           connectionString: databaseUrl,
           ssl: isRemote ? { rejectUnauthorized: false } : undefined,
-          max: 20,
+          // Keep below the Supabase pooler's per-database client limit (session mode on small plans
+          // allows ~15). Override with DB_POOL_MAX when the plan or pooler mode allows more.
+          max: Number(configService.get('DB_POOL_MAX')) > 0 ? Number(configService.get('DB_POOL_MAX')) : 10,
           idleTimeoutMillis: 30000,
           connectionTimeoutMillis: 10000,
         });

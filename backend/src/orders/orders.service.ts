@@ -766,12 +766,64 @@ export class OrdersService {
       );
     }
 
+    return this.performCancellation(order, dto.reason || 'Cancelled by customer', customerId);
+  }
+
+  /**
+   * Auto-cancels (and refunds) paid orders the restaurant has not accepted within the timeout.
+   * Without this, a customer whose restaurant never responds keeps an active order forever and,
+   * because of the one-active-order rule, can never order again.
+   */
+  async autoCancelUnacceptedOrders(timeoutMinutes: number, limit = 20): Promise<number> {
+    const threshold = new Date(Date.now() - timeoutMinutes * 60_000);
+    const stale = await this.db
+      .select({ id: schema.orders.id })
+      .from(schema.orders)
+      .where(
+        and(
+          eq(schema.orders.status, 'placed'),
+          sql`coalesce((
+            select max(h.created_at) from ${schema.orderStatusHistory} h
+            where h.order_id = ${schema.orders.id} and h.new_status = 'placed'
+          ), ${schema.orders.placedAt}) <= ${threshold}`,
+        ),
+      )
+      .limit(limit);
+
+    let cancelled = 0;
+    for (const { id } of stale) {
+      const order = await this.db.query.orders.findFirst({ where: eq(schema.orders.id, id) });
+      if (!order || order.status !== 'placed') continue;
+      try {
+        await this.performCancellation(
+          order,
+          `Restaurant did not accept the order within ${timeoutMinutes} minutes`,
+          null,
+        );
+        cancelled += 1;
+        this.logger.warn(`Auto-cancelled unaccepted order ${order.orderNumber} after ${timeoutMinutes} minutes.`);
+      } catch (err: any) {
+        // ConflictException: the restaurant accepted it at the same moment. Nothing to do.
+        if (!(err instanceof ConflictException)) {
+          this.logger.error(`Auto-cancel failed for order ${order.orderNumber}: ${err?.message || err}`);
+        }
+      }
+    }
+    return cancelled;
+  }
+
+  private async performCancellation(
+    order: typeof schema.orders.$inferSelect,
+    reason: string,
+    actorUserId: string | null,
+  ) {
+    const orderId = order.id;
     const result = await this.db.transaction(async (tx) => {
       const [cancelledOrder] = await tx
         .update(schema.orders)
         .set({
           status: 'cancelled',
-          cancellationReason: dto.reason || 'Cancelled by customer',
+          cancellationReason: reason,
           cancelledAt: new Date(),
           updatedAt: new Date(),
         })
@@ -786,15 +838,15 @@ export class OrdersService {
         orderId: order.id,
         previousStatus: order.status,
         newStatus: 'cancelled',
-        changedByUserId: customerId,
-        reason: dto.reason || 'Cancelled by customer',
+        changedByUserId: actorUserId,
+        reason,
       });
 
       // Cleanup associated delivery and release rider capacity slot if assigned/accepted
       await this.riderOffersService.cleanupDeliveryForCancelledOrder(
         order.id,
-        customerId,
-        dto.reason || 'Cancelled by customer',
+        actorUserId,
+        reason,
         tx,
       );
 
@@ -825,7 +877,7 @@ export class OrdersService {
         await this.paymentsService.initiateOrderRefund(
           orderId,
           result.cancellationReason || 'Customer requested order cancellation',
-          customerId,
+          actorUserId ?? undefined,
         );
       } catch (refundErr: any) {
         const msg = refundErr instanceof Error ? refundErr.message : String(refundErr);

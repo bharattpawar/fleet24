@@ -25,28 +25,45 @@ export class ApiError extends Error {
   }
 }
 
+let refreshInFlight: Promise<string | null> | null = null;
+
+/**
+ * Exchanges the refresh token for a new access token and returns it (null on failure).
+ * Single-flight: the server rotates refresh tokens and revokes the old one, so two parallel
+ * refreshes with the same token would fail the second one. Every caller shares one request.
+ */
+export function refreshAccessToken(): Promise<string | null> {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    const refreshToken = await authStorage.getRefreshToken();
+    if (!refreshToken) return null;
+    try {
+      const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken }),
+      });
+      if (!res.ok) return null;
+      const body = await res.json();
+      const tokens = body?.data?.tokens || body?.tokens;
+      if (!tokens?.accessToken) return null;
+      await authStorage.setTokens(tokens.accessToken, tokens.refreshToken || refreshToken);
+      return tokens.accessToken as string;
+    } catch {
+      return null;
+    }
+  })().finally(() => {
+    refreshInFlight = null;
+  });
+  return refreshInFlight;
+}
+
 /**
  * Exchanges the refresh token for a new session. Needed right after registering, because the
  * rider role is added on the server and the current access token was issued without it.
  */
 export async function refreshSession(): Promise<boolean> {
-  const refreshToken = await authStorage.getRefreshToken();
-  if (!refreshToken) return false;
-  try {
-    const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken }),
-    });
-    if (!res.ok) return false;
-    const body = await res.json();
-    const tokens = body?.data?.tokens || body?.tokens;
-    if (!tokens?.accessToken) return false;
-    await authStorage.setTokens(tokens.accessToken, tokens.refreshToken || refreshToken);
-    return true;
-  } catch {
-    return false;
-  }
+  return (await refreshAccessToken()) !== null;
 }
 
 export async function apiRequest<T>(
@@ -84,37 +101,25 @@ export async function apiRequest<T>(
     if (!response.ok) {
       // Automatic token refresh retry on 401 Unauthorized
       if (response.status === 401 && !endpoint.includes('/auth/')) {
-        const refreshToken = await authStorage.getRefreshToken();
-        if (refreshToken) {
-          try {
-            const refreshRes = await fetch(`${API_BASE_URL}/auth/refresh`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ refreshToken }),
-            });
-            if (refreshRes.ok) {
-              const refreshData = await refreshRes.json();
-              const newTokens = refreshData.data?.tokens || refreshData.tokens;
-              if (newTokens?.accessToken) {
-                await authStorage.setTokens(newTokens.accessToken, newTokens.refreshToken || refreshToken);
-                const retryHeaders = {
-                  ...headers,
-                  Authorization: `Bearer ${newTokens.accessToken}`,
-                };
-                const retryRes = await fetch(url, { ...options, headers: retryHeaders });
-                const retryText = await retryRes.text();
-                const retryData = retryText ? JSON.parse(retryText) : null;
-                if (retryRes.ok) {
-                  if (retryData && typeof retryData === 'object' && 'data' in retryData && 'statusCode' in retryData) {
-                    return retryData.data as T;
-                  }
-                  return retryData as T;
-                }
+        try {
+          const newAccessToken = await refreshAccessToken();
+          if (newAccessToken) {
+            const retryHeaders = {
+              ...headers,
+              Authorization: `Bearer ${newAccessToken}`,
+            };
+            const retryRes = await fetch(url, { ...options, headers: retryHeaders });
+            const retryText = await retryRes.text();
+            const retryData = retryText ? JSON.parse(retryText) : null;
+            if (retryRes.ok) {
+              if (retryData && typeof retryData === 'object' && 'data' in retryData && 'statusCode' in retryData) {
+                return retryData.data as T;
               }
+              return retryData as T;
             }
-          } catch (refreshErr) {
-            console.warn('[Auth] Token refresh retry failed:', refreshErr);
           }
+        } catch (refreshErr) {
+          console.warn('[Auth] Token refresh retry failed:', refreshErr);
         }
       }
 

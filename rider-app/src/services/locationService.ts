@@ -34,6 +34,12 @@ class RiderLocationService {
   private lastSentCoords: { latitude: number; longitude: number } | null = null;
   private offlinePendingLocation: RiderLocationUpdate | null = null;
 
+  // Timer-driven presence heartbeat. The OS only reports a new fix after movement, so a rider
+  // waiting in one place would otherwise stop reporting and be treated as stale by dispatch
+  // (the backend ignores riders whose last location is older than 5 minutes).
+  private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  private static readonly HEARTBEAT_INTERVAL_MS = 45000;
+
   public setMockMode(enabled: boolean) {
     const mockMode = __DEV__ && enabled;
     if (mockMode === this.isMockMode) return;
@@ -430,6 +436,7 @@ class RiderLocationService {
         { enableHighAccuracy: false, timeout: 15000, maximumAge: 10000 }
       );
 
+      this.startHeartbeat();
       return true;
     }
 
@@ -462,7 +469,8 @@ class RiderLocationService {
         {
           accuracy: this.isDelivering ? Location.Accuracy.High : Location.Accuracy.Balanced,
           timeInterval: this.isDelivering ? 5000 : 10000,
-          distanceInterval: this.isDelivering ? 5 : 15,
+          // 0 while idle: keep receiving time-based fixes even when the rider is not moving.
+          distanceInterval: this.isDelivering ? 5 : 0,
         },
         (loc) => {
           const update: RiderLocationUpdate = {
@@ -493,6 +501,7 @@ class RiderLocationService {
       });
     }
 
+    this.startHeartbeat();
     return true;
   }
 
@@ -520,9 +529,10 @@ class RiderLocationService {
       const taskOptions: Location.LocationTaskOptions = {
         accuracy: this.isDelivering ? Location.Accuracy.High : Location.Accuracy.Balanced,
         timeInterval: this.isDelivering ? 5000 : 12000,
-        distanceInterval: this.isDelivering ? 5 : 15,
+        // 0 while idle: keep receiving time-based fixes even when the rider is not moving.
+        distanceInterval: this.isDelivering ? 5 : 0,
         deferredUpdatesInterval: this.isDelivering ? 5000 : 15000,
-        deferredUpdatesDistance: this.isDelivering ? 5 : 15,
+        deferredUpdatesDistance: this.isDelivering ? 5 : 0,
         showsBackgroundLocationIndicator: true,
         foregroundService: {
           notificationTitle: this.isDelivering
@@ -564,7 +574,37 @@ class RiderLocationService {
     await this.throttledSendToBackend(update);
   }
 
+  private startHeartbeat(): void {
+    this.stopHeartbeat();
+    this.heartbeatTimer = setInterval(() => {
+      void this.sendHeartbeat();
+    }, RiderLocationService.HEARTBEAT_INTERVAL_MS);
+  }
+
+  private stopHeartbeat(): void {
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
+  }
+
+  /** Takes a fresh fix and reports it when nothing has been sent recently. */
+  private async sendHeartbeat(): Promise<void> {
+    if (!this.isTracking || this.isMockMode) return;
+    if (Date.now() - this.lastSentAtMs < RiderLocationService.HEARTBEAT_INTERVAL_MS - 5000) return;
+    try {
+      // Never trigger a permission prompt from a background timer.
+      if (!this.isWebEnvironment() && (await this.getPermissionStatus()) !== 'granted') return;
+      // getCurrentPosition() stores the fix and sends it through throttledSendToBackend,
+      // whose 30s heartbeat rule lets it through.
+      await this.getCurrentPosition();
+    } catch (err: any) {
+      console.warn('[LocationService] Heartbeat failed:', err?.message || err);
+    }
+  }
+
   public stopTracking(): void {
+    this.stopHeartbeat();
     if (this.webWatchId !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
       navigator.geolocation.clearWatch(this.webWatchId);
       this.webWatchId = null;

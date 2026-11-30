@@ -806,7 +806,7 @@ export class RiderOffersService {
    */
   async cleanupDeliveryForCancelledOrder(
     orderId: string,
-    cancelledByUserId: string,
+    cancelledByUserId: string | null,
     reason: string,
     tx: any,
   ): Promise<{ deliveryId?: string; previousStatus?: string; releasedRiderId?: string }> {

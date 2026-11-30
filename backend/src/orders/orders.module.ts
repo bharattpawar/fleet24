@@ -2,6 +2,7 @@ import { Module, forwardRef } from '@nestjs/common';
 import { CartService } from './cart.service';
 import { CartController } from './cart.controller';
 import { OrdersService } from './orders.service';
+import { OrderAcceptanceTimeoutWorker } from './order-acceptance-timeout.worker';
 import { OrdersController } from './orders.controller';
 import { RestaurantOrdersService } from './restaurant-orders.service';
 import { RestaurantOrdersController } from './restaurant-orders.controller';
@@ -26,7 +27,7 @@ import { PromotionsModule } from '../promotions/promotions.module';
     forwardRef(() => AdminDashboardModule),
   ],
   controllers: [CartController, OrdersController, RestaurantOrdersController],
-  providers: [CartService, OrdersService, RestaurantOrdersService],
+  providers: [CartService, OrdersService, RestaurantOrdersService, OrderAcceptanceTimeoutWorker],
   exports: [CartService, OrdersService, RestaurantOrdersService],
 })
 export class OrdersModule {}

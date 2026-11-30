@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { authStorage } from '../api/storage';
-import { apiRequest } from '../api/client';
+import { ApiError, apiRequest, onSessionExpired } from '../api/client';
 import { USE_MOCK_DATA, MOCK_USER_PROFILE } from '../api/mockData';
 
 export interface UserProfile {
@@ -43,12 +43,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUser(MOCK_USER_PROFILE);
       return;
     }
-    try {
-      const profile = await apiRequest<UserProfile>('/auth/me');
-      setUser(profile);
-    } catch {
-      setUser(null);
-      await authStorage.clearTokens();
+    // apiRequest refreshes an expired access token by itself. Only a real auth rejection signs
+    // the user out; a network or server error must keep the saved session.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        const profile = await apiRequest<UserProfile>('/auth/me');
+        setUser(profile);
+        return;
+      } catch (err) {
+        const status = err instanceof ApiError ? err.statusCode : 0;
+        if (status === 401 || status === 403) {
+          setUser(null);
+          await authStorage.clearTokens();
+          return;
+        }
+        if (attempt < 2) {
+          await new Promise((resolve) => setTimeout(resolve, 2000 * (attempt + 1)));
+        }
+      }
     }
   };
 
@@ -66,6 +78,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setIsLoading(false);
     };
     init();
+    // The refresh token was rejected (expired, revoked, logged out elsewhere): sign out.
+    return onSessionExpired(() => setUser(null));
   }, []);
 
   const requestOtp = async (phone: string) => {

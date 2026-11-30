@@ -1,5 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { eq } from 'drizzle-orm';
+import { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { DRIZZLE_CONNECTION } from '../database/database.constants';
+import * as schema from '../database/schema';
 
 export interface RiderNotificationPayload {
   riderId: string;
@@ -21,10 +25,15 @@ export interface RegisteredDeviceToken {
 export class NotificationService {
   private readonly logger = new Logger(NotificationService.name);
 
-  // In-memory thread-safe registry of authenticated rider device push tokens
+  // Read-through cache. The database (rider_device_tokens) is the source of truth, so tokens
+  // survive backend restarts/redeploys and work across multiple backend instances.
   private readonly deviceTokens = new Map<string, RegisteredDeviceToken>();
 
-  constructor(private readonly configService: ConfigService) {}
+  constructor(
+    private readonly configService: ConfigService,
+    @Inject(DRIZZLE_CONNECTION)
+    private readonly db: NodePgDatabase<typeof schema>,
+  ) {}
 
   /**
    * Associate an authenticated rider with a device push token.
@@ -34,11 +43,15 @@ export class NotificationService {
     token: string,
     platform: 'android' | 'ios' | 'web' = 'android',
   ): Promise<{ success: boolean; riderId: string }> {
-    this.deviceTokens.set(riderId, {
-      token,
-      platform,
-      updatedAt: new Date(),
-    });
+    const updatedAt = new Date();
+    await this.db
+      .insert(schema.riderDeviceTokens)
+      .values({ riderId, token, platform, updatedAt })
+      .onConflictDoUpdate({
+        target: schema.riderDeviceTokens.riderId,
+        set: { token, platform, updatedAt },
+      });
+    this.deviceTokens.set(riderId, { token, platform, updatedAt });
     this.logger.log(
       `[PushNotification] Registered device token for rider ${riderId} (platform: ${platform}, token: ${token.substring(0, 14)}...)`,
     );
@@ -49,8 +62,12 @@ export class NotificationService {
    * Invalidate and unregister a rider's device push token upon logout.
    */
   async unregisterDeviceToken(riderId: string): Promise<{ success: boolean }> {
-    const existed = this.deviceTokens.delete(riderId);
-    if (existed) {
+    this.deviceTokens.delete(riderId);
+    const removed = await this.db
+      .delete(schema.riderDeviceTokens)
+      .where(eq(schema.riderDeviceTokens.riderId, riderId))
+      .returning({ riderId: schema.riderDeviceTokens.riderId });
+    if (removed.length > 0) {
       this.logger.log(`[PushNotification] Unregistered device token for rider ${riderId}`);
     }
     return { success: true };
@@ -59,8 +76,27 @@ export class NotificationService {
   /**
    * Retrieve active device token for a rider.
    */
-  getDeviceToken(riderId: string): RegisteredDeviceToken | undefined {
-    return this.deviceTokens.get(riderId);
+  async getDeviceToken(riderId: string): Promise<RegisteredDeviceToken | undefined> {
+    const cached = this.deviceTokens.get(riderId);
+    if (cached) return cached;
+    try {
+      const [row] = await this.db
+        .select()
+        .from(schema.riderDeviceTokens)
+        .where(eq(schema.riderDeviceTokens.riderId, riderId))
+        .limit(1);
+      if (!row) return undefined;
+      const device: RegisteredDeviceToken = {
+        token: row.token,
+        platform: row.platform as RegisteredDeviceToken['platform'],
+        updatedAt: row.updatedAt,
+      };
+      this.deviceTokens.set(riderId, device);
+      return device;
+    } catch (err: any) {
+      this.logger.warn(`[PushNotification] Could not load device token for rider ${riderId}: ${err?.message || err}`);
+      return undefined;
+    }
   }
 
   /**
@@ -72,7 +108,7 @@ export class NotificationService {
       `[Notification] To Rider ${payload.riderId} | ${payload.type.toUpperCase()} | "${payload.title}": ${payload.body}`,
     );
 
-    const device = this.deviceTokens.get(payload.riderId);
+    const device = await this.getDeviceToken(payload.riderId);
     if (!device?.token) {
       this.logger.debug(
         `[Notification] No registered push device token for rider ${payload.riderId}. Skipping external push dispatch.`,

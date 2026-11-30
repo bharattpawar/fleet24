@@ -6,6 +6,7 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { eq, and, sql, desc, gte, lte, inArray } from 'drizzle-orm';
@@ -93,6 +94,18 @@ export class AdminFinanceService {
    */
   setPayoutProvider(provider: IPayoutProvider) {
     this.payoutProvider = provider;
+  }
+
+  /**
+   * The sandbox provider only simulates a transfer. In production it would mark riders and
+   * restaurants as paid without any money moving, so refuse until a real provider is set.
+   */
+  private assertPayoutsEnabled(): void {
+    if (process.env.NODE_ENV === 'production' && this.payoutProvider instanceof SandboxPayoutProvider) {
+      throw new ServiceUnavailableException(
+        'Automatic payouts are not connected yet. Pay this amount manually; no payout was recorded.',
+      );
+    }
   }
 
   // ==========================================
@@ -657,6 +670,7 @@ export class AdminFinanceService {
    * If failed, marks payout status as 'failed'.
    */
   async processRiderPayout(adminUserId: string, payoutId: string) {
+    this.assertPayoutsEnabled();
     // 1. Lock and validate payout
     const [payout] = await this.db
       .select()
@@ -1010,6 +1024,7 @@ export class AdminFinanceService {
    * Marks settlement as 'settled' and records debit in financial ledger
    */
   async processRestaurantSettlement(adminUserId: string, settlementId: string) {
+    this.assertPayoutsEnabled();
     const [settlement] = await this.db
       .select()
       .from(schema.restaurantSettlements)

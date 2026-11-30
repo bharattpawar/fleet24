@@ -1,6 +1,6 @@
 import { io, Socket } from 'socket.io-client';
 import { authStorage } from './storage';
-import { SOCKET_URL } from './client';
+import { SOCKET_URL, refreshAccessToken } from './client';
 
 export const WS_BASE_URL = SOCKET_URL;
 
@@ -118,24 +118,40 @@ export async function getTrackingSocket(): Promise<Socket | null> {
     reconnectionDelay: 1000,
     reconnectionDelayMax: 5000,
     timeout: 10000,
-    auth: {
-      token,
+    // Read the token on every (re)connect attempt so reconnects after the 15-minute access token
+    // expiry use the latest token rather than the one captured at first connect.
+    auth: (cb) => {
+      authStorage
+        .getAccessToken()
+        .then((latest) => cb({ token: latest || undefined }))
+        .catch(() => cb({}));
     },
-    extraHeaders: {
-      Authorization: `Bearer ${token}`,
-    },
   });
 
-  socketInstance.on('connect', () => {
+  const socket = socketInstance;
+  let authRecoveries = 0;
+
+  socket.on('connect', () => {
+    isConnecting = false;
+    authRecoveries = 0;
+  });
+
+  socket.on('connect_error', () => {
     isConnecting = false;
   });
 
-  socketInstance.on('connect_error', () => {
+  socket.on('disconnect', (reason) => {
     isConnecting = false;
-  });
-
-  socketInstance.on('disconnect', () => {
-    isConnecting = false;
+    // The server disconnects sockets with an expired token, and socket.io never auto-reconnects
+    // after a server-side disconnect: refresh the session, then reconnect.
+    if (reason !== 'io server disconnect' || authRecoveries >= 3) return;
+    authRecoveries += 1;
+    void refreshAccessToken().then((result) => {
+      if (result.kind === 'rejected') return;
+      setTimeout(() => {
+        if (socketInstance === socket && !socket.connected) socket.connect();
+      }, 1000 * authRecoveries);
+    });
   });
 
   return socketInstance;
