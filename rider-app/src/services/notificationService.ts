@@ -32,7 +32,8 @@ class RiderNotificationService {
           shouldShowAlert: !isDuplicateForeground,
           shouldPlaySound: !isDuplicateForeground,
           shouldSetBadge: false,
-          shouldPresentBanner: !isDuplicateForeground,
+          shouldShowBanner: !isDuplicateForeground,
+          shouldShowList: !isDuplicateForeground,
           priority: Notifications.AndroidNotificationPriority.HIGH,
         };
       },

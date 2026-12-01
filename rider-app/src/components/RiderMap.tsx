@@ -13,7 +13,7 @@ import { RiderLocationUpdate } from '../api/riderApi';
 import { GpsStatus } from '../services/locationService';
 import { appStyles } from '../theme/appStyles';
 
-interface RiderMapProps {
+export interface RiderMapProps {
   riderLocation?: RiderLocationUpdate | null;
   outletLocation?: { latitude: number; longitude: number; name?: string } | null;
   customerLocation?: { latitude?: number; longitude?: number; address?: string; addressLine1?: string; street?: string } | null;

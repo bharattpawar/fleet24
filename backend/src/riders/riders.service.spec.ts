@@ -43,6 +43,7 @@ describe('RidersService', () => {
   beforeEach(async () => {
     mockDb = {
       query: {
+        deliveries: { findMany: jest.fn().mockResolvedValue([]) },
         riders: {
           findFirst: jest.fn(),
           findMany: jest.fn(),
@@ -424,6 +425,26 @@ describe('RidersService', () => {
   });
 
   describe('updateLocation', () => {
+    it('does not refresh freshness when an old GPS fix is received just now', async () => {
+      mockDb.query.riders.findFirst.mockResolvedValue({ ...mockRiderRecord, verificationStatus: 'approved', availabilityStatus: 'available' });
+      const saved = { riderId: mockRiderRecord.id, latitude: '28.48', longitude: '77.5', accuracy: null, heading: null, speed: null,
+        capturedAt: new Date(Date.now() - 400000), updatedAt: new Date() };
+      mockDb.insert.mockReturnValue({ values: jest.fn().mockReturnValue({ onConflictDoUpdate: jest.fn().mockReturnValue({ returning: jest.fn().mockResolvedValue([saved]) }) }) });
+      const result = await service.updateLocation('user-uuid-1', { latitude: 28.48, longitude: 77.5, capturedAt: saved.capturedAt.toISOString() });
+      expect(result.freshness).toBe('stale');
+      expect(result.ageSeconds).toBeGreaterThanOrEqual(400);
+    });
+
+    it('returns the stored location when the atomic upsert ignores an older packet', async () => {
+      mockDb.query.riders.findFirst.mockResolvedValue({ ...mockRiderRecord, verificationStatus: 'approved', availabilityStatus: 'available' });
+      const stored = { riderId: mockRiderRecord.id, latitude: '28.49', longitude: '77.51', accuracy: null, heading: null, speed: null, capturedAt: new Date(), updatedAt: new Date() };
+      mockDb.query.riderLocations.findFirst.mockResolvedValue(stored);
+      const conflict = jest.fn().mockReturnValue({ returning: jest.fn().mockResolvedValue([]) });
+      mockDb.insert.mockReturnValue({ values: jest.fn().mockReturnValue({ onConflictDoUpdate: conflict }) });
+      const result = await service.updateLocation('user-uuid-1', { latitude: 28.48, longitude: 77.5, capturedAt: new Date(Date.now() - 10000).toISOString() });
+      expect(conflict.mock.calls[0][0].setWhere).toBeDefined();
+      expect(result.latitude).toBe(28.49);
+    });
     const validLocationDto = {
       latitude: 28.4744,
       longitude: 77.504,
@@ -631,7 +652,8 @@ describe('RidersService', () => {
       const res = await service.getLocation('user-uuid-1');
       expect(res.riderId).toBe(mockRiderRecord.id);
       expect(res.freshness).toBe('fresh');
-      expect(res.ageSeconds).toBeGreaterThanOrEqual(59);
+      // GPS was captured now even though this fixture's receipt timestamp is older.
+      expect(res.ageSeconds).toBeLessThan(5);
     });
 
     it('should return location and mark freshness as stale if older than 300 seconds', async () => {

@@ -33,7 +33,7 @@ interface RiderAuthContextType {
   acceptActiveOffer: () => Promise<void>;
   rejectActiveOffer: (reason?: string) => Promise<void>;
   availableOrders: AvailableDeliveryOrder[];
-  availableOrdersError: boolean;
+  availableOrdersError: string | null;
   refreshAvailableOrders: () => Promise<AvailableDeliveryOrder[]>;
   claimOrder: (orderId: string) => Promise<boolean>;
 }
@@ -51,7 +51,7 @@ export const RiderAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [needsRegistration, setNeedsRegistration] = useState<boolean>(false);
   const [activeDelivery, setActiveDelivery] = useState<ActiveDeliveryDetails | null>(null);
   const [activeOffer, setActiveOffer] = useState<DeliveryOfferItem | null>(null);
-  const [availableOrdersError, setAvailableOrdersError] = useState(false);
+  const [availableOrdersError, setAvailableOrdersError] = useState<string | null>(null);
   const [availableOrders, setAvailableOrders] = useState<AvailableDeliveryOrder[]>([]);
   const [isSocketConnected, setIsSocketConnected] = useState<boolean>(false);
 
@@ -270,6 +270,7 @@ export const RiderAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     const appStateSub = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return;
+      if (isOnline || activeDeliveryRef.current) void riderLocationService.startTracking();
       riderSocket.connect();
       refreshActiveDelivery();
       checkForPendingOffers();
@@ -591,10 +592,10 @@ export const RiderAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     try {
       const list = await riderApi.getAvailableOrders();
       setAvailableOrders(list || []);
-      setAvailableOrdersError(false);
+      setAvailableOrdersError(null);
       return list || [];
     } catch (e) {
-      setAvailableOrdersError(true);
+      setAvailableOrdersError(e instanceof Error ? e.message : 'Could not load orders. Try again.');
       console.warn('Failed to load available orders:', e);
       return [];
     }

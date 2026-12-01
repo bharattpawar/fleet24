@@ -205,6 +205,7 @@ export const RiderHomeScreen: React.FC<RiderHomeScreenProps> = ({ onNavigateToTa
   };
 
   const handleRecenter = async () => {
+    if (isOnline || activeDelivery) await riderLocationService.startTracking();
     const loc = await riderLocationService.getCurrentPosition();
     if (loc) {
       setCurrentLocation(loc);
@@ -378,7 +379,7 @@ export const RiderHomeScreen: React.FC<RiderHomeScreenProps> = ({ onNavigateToTa
               icon={!isOnline ? 'pause-circle-outline' : availableOrdersError ? 'cloud-offline-outline' : 'bicycle-outline'}
               title={!isOnline ? 'Offers paused' : poolLoading ? 'Checking for orders…' : availableOrdersError ? 'Couldn’t load orders' : 'Waiting for orders'}
               message={!isOnline ? 'Nearby orders appear here once you go online.' : poolLoading ? 'Looking for available deliveries.' :
-                availableOrdersError ? 'Check your connection and try again.' : 'Stay online — new deliveries near you will show up here.'}
+                availableOrdersError || 'Stay online — new deliveries near you will show up here.'}
               actionLabel={isOnline && availableOrdersError ? 'Try again' : undefined}
               onAction={handleRefresh}
             />

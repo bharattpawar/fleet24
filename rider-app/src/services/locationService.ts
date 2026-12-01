@@ -3,7 +3,7 @@ import { firstZoneCenter } from '../utils/serviceZones';
 import { Platform, Alert } from 'react-native';
 import * as Location from 'expo-location';
 import { riderApi, RiderLocationUpdate } from '../api/riderApi';
-import { FLEET24_RIDER_BACKGROUND_LOCATION } from './backgroundLocationTask';
+import { FLEET24_RIDER_BACKGROUND_LOCATION } from './locationConstants';
 
 export type LocationPermissionStatus = 'undetermined' | 'granted' | 'denied';
 
@@ -33,6 +33,9 @@ class RiderLocationService {
   private lastSentAtMs: number = 0;
   private lastSentCoords: { latitude: number; longitude: number } | null = null;
   private offlinePendingLocation: RiderLocationUpdate | null = null;
+  private sendingLocation = false;
+  private sessionVersion = 0;
+  private trackingStart: Promise<boolean> | null = null;
 
   // Timer-driven presence heartbeat. The OS only reports a new fix after movement, so a rider
   // waiting in one place would otherwise stop reporting and be treated as stale by dispatch
@@ -233,6 +236,7 @@ class RiderLocationService {
    * NEVER returns hardcoded fake coordinates as live GPS.
    */
   public async getCurrentPosition(): Promise<RiderLocationUpdate | null> {
+    const version = this.sessionVersion;
     // 1. Explicit Mock Mode check
     if (this.isMockMode) {
       const zones = await loadServiceZones().catch(() => []);
@@ -274,10 +278,7 @@ class RiderLocationService {
             speed: pos.coords.speed ?? null,
             capturedAt: new Date(pos.timestamp).toISOString(),
           };
-          this.lastLocation = update;
-          this.lastAcquiredMs = Date.now();
-          this.setStatus('active');
-          this.notifyListeners(update);
+          if (version !== this.sessionVersion || !this.acceptLocation(update)) { resolve(null); return; }
           this.throttledSendToBackend(update);
           resolve(update);
         };
@@ -333,21 +334,26 @@ class RiderLocationService {
         return null;
       }
 
+      if (version !== this.sessionVersion) return null;
       this.setStatus('acquiring');
 
       let position: Location.LocationObject | null = null;
+      let gpsTimeout: ReturnType<typeof setTimeout> | undefined;
       try {
-        // Fast balanced attempt with timeout
+        // Cold satellite fixes can take longer than 5 seconds, especially with network location off.
         position = await Promise.race([
-          Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
-          new Promise<null>((_, reject) => setTimeout(() => reject(new Error('GPS timeout')), 5000)),
+          Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
+          new Promise<null>((_, reject) => { gpsTimeout = setTimeout(() => reject(new Error('GPS timeout')), 15000); }),
         ]);
       } catch {
         // Fallback to cached last known position on mobile device
-        position = await Location.getLastKnownPositionAsync();
+        position = await Location.getLastKnownPositionAsync({ maxAge: 60000, requiredAccuracy: 100 });
+      } finally {
+        if (gpsTimeout) clearTimeout(gpsTimeout);
       }
 
-      if (!position) {
+      if (version !== this.sessionVersion) return null;
+      if (!position || Date.now() - position.timestamp > 60000) {
         this.setStatus('error');
         return null;
       }
@@ -361,10 +367,7 @@ class RiderLocationService {
         capturedAt: new Date(position.timestamp).toISOString(),
       };
 
-      this.lastLocation = update;
-      this.lastAcquiredMs = Date.now();
-      this.setStatus('active');
-      this.notifyListeners(update);
+      if (!this.acceptLocation(update)) return null;
       this.throttledSendToBackend(update);
 
       return update;
@@ -379,6 +382,15 @@ class RiderLocationService {
    * Start live foreground location watching.
    */
   public async startTracking(onUpdate?: (loc: RiderLocationUpdate) => void): Promise<boolean> {
+    if (this.trackingStart) return this.trackingStart;
+    const pending = this.startTrackingInternal(onUpdate);
+    this.trackingStart = pending;
+    try { return await pending; }
+    finally { if (this.trackingStart === pending) this.trackingStart = null; }
+  }
+
+  private async startTrackingInternal(onUpdate?: (loc: RiderLocationUpdate) => void): Promise<boolean> {
+    const version = this.sessionVersion;
     if (this.isTracking) return true;
 
     // Explicit Mock Mode
@@ -416,11 +428,8 @@ class RiderLocationService {
             capturedAt: new Date(pos.timestamp).toISOString(),
           };
 
-          this.lastLocation = update;
-          this.lastAcquiredMs = Date.now();
-          this.setStatus('active');
+          if (!this.acceptLocation(update)) return;
           if (onUpdate) onUpdate(update);
-          this.notifyListeners(update);
           this.throttledSendToBackend(update);
         },
         (err) => {
@@ -456,6 +465,7 @@ class RiderLocationService {
       return false;
     }
 
+    if (version !== this.sessionVersion) return false;
     this.isTracking = true;
     this.setStatus('acquiring');
 
@@ -465,7 +475,7 @@ class RiderLocationService {
     });
 
     try {
-      this.subscription = await Location.watchPositionAsync(
+      const subscription = await Location.watchPositionAsync(
         {
           accuracy: this.isDelivering ? Location.Accuracy.High : Location.Accuracy.Balanced,
           timeInterval: this.isDelivering ? 5000 : 10000,
@@ -473,6 +483,7 @@ class RiderLocationService {
           distanceInterval: this.isDelivering ? 5 : 0,
         },
         (loc) => {
+          if (version !== this.sessionVersion || !this.isTracking) return;
           const update: RiderLocationUpdate = {
             latitude: loc.coords.latitude,
             longitude: loc.coords.longitude,
@@ -482,16 +493,19 @@ class RiderLocationService {
             capturedAt: new Date(loc.timestamp).toISOString(),
           };
 
-          this.lastLocation = update;
-          this.lastAcquiredMs = Date.now();
-          this.setStatus('active');
+          if (!this.acceptLocation(update)) return;
           if (onUpdate) onUpdate(update);
-          this.notifyListeners(update);
           this.throttledSendToBackend(update);
         }
       );
+      if (version !== this.sessionVersion || !this.isTracking) { subscription.remove(); return false; }
+      this.subscription = subscription;
     } catch (e) {
       console.warn('[LocationService] Error starting watchPositionAsync:', e);
+      this.sessionVersion++;
+      this.isTracking = false;
+      this.setStatus('error');
+      return false;
     }
 
     // Launch native background tracking with Android foreground service
@@ -509,6 +523,7 @@ class RiderLocationService {
    * Start or reconfigure native background location updates with Android foreground service notification.
    */
   public async startNativeBackgroundTracking(): Promise<boolean> {
+    const version = this.sessionVersion;
     if (this.isMockMode || this.isWebEnvironment() || Platform.OS === 'web') {
       return true;
     }
@@ -519,9 +534,11 @@ class RiderLocationService {
         const req = await this.requestBackgroundPermission();
         if (req.status !== 'granted') {
           console.warn('[LocationService] Background location permission denied by user.');
+          return false;
         }
       }
 
+      if (version !== this.sessionVersion || !this.isTracking) return false;
       const hasStarted = await Location.hasStartedLocationUpdatesAsync(
         FLEET24_RIDER_BACKGROUND_LOCATION
       );
@@ -553,6 +570,7 @@ class RiderLocationService {
         await Location.stopLocationUpdatesAsync(FLEET24_RIDER_BACKGROUND_LOCATION);
       }
 
+      if (version !== this.sessionVersion || !this.isTracking) return false;
       await Location.startLocationUpdatesAsync(FLEET24_RIDER_BACKGROUND_LOCATION, taskOptions);
       return true;
     } catch (err: any) {
@@ -566,12 +584,24 @@ class RiderLocationService {
    */
   public async handleBackgroundLocation(update: RiderLocationUpdate): Promise<void> {
     if (this.isMockMode) return; // Strict: Never send simulated coordinates in Live Mode
+    if (!this.acceptLocation(update)) return;
+    await this.throttledSendToBackend(update);
+  }
+
+  private acceptLocation(update: RiderLocationUpdate): boolean {
+    if (!Number.isFinite(update.latitude) || !Number.isFinite(update.longitude) || Math.abs(update.latitude) > 90 || Math.abs(update.longitude) > 180) return false;
+    const captured = Date.parse(update.capturedAt || '');
+    if (!Number.isFinite(captured) || Date.now() - captured > 60000 || captured > Date.now() + 60000) {
+      this.setStatus('stale');
+      return false;
+    }
+    if (captured < Date.parse(this.lastLocation?.capturedAt || '')) return false;
 
     this.lastLocation = update;
-    this.lastAcquiredMs = Date.now();
+    this.lastAcquiredMs = captured;
     this.setStatus('active');
     this.notifyListeners(update);
-    await this.throttledSendToBackend(update);
+    return true;
   }
 
   private startHeartbeat(): void {
@@ -593,6 +623,10 @@ class RiderLocationService {
     if (!this.isTracking || this.isMockMode) return;
     if (Date.now() - this.lastSentAtMs < RiderLocationService.HEARTBEAT_INTERVAL_MS - 5000) return;
     try {
+      if (this.offlinePendingLocation && Date.now() - Date.parse(this.offlinePendingLocation.capturedAt || '') <= 60000) {
+        await this.throttledSendToBackend(this.offlinePendingLocation);
+        return;
+      }
       // Never trigger a permission prompt from a background timer.
       if (!this.isWebEnvironment() && (await this.getPermissionStatus()) !== 'granted') return;
       // getCurrentPosition() stores the fix and sends it through throttledSendToBackend,
@@ -604,6 +638,10 @@ class RiderLocationService {
   }
 
   public stopTracking(): void {
+    this.sessionVersion++;
+    this.lastSentAtMs = 0;
+    this.lastSentCoords = null;
+    this.offlinePendingLocation = null;
     this.stopHeartbeat();
     if (this.webWatchId !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
       navigator.geolocation.clearWatch(this.webWatchId);
@@ -690,6 +728,14 @@ class RiderLocationService {
    */
   private async throttledSendToBackend(update: RiderLocationUpdate): Promise<void> {
     if (this.isMockMode) return;
+    if (!Number.isFinite(update.latitude) || !Number.isFinite(update.longitude) ||
+      Math.abs(update.latitude) > 90 || Math.abs(update.longitude) > 180) return;
+    const capturedMs = Date.parse(update.capturedAt || '');
+    if (!Number.isFinite(capturedMs) || Date.now() - capturedMs > 60000 || capturedMs > Date.now() + 60000) return;
+
+    // Foreground and headless callbacks can overlap. Retain only the latest fix while a send runs.
+    this.offlinePendingLocation = update;
+    if (this.sendingLocation) return;
 
     const now = Date.now();
     const elapsedMs = now - this.lastSentAtMs;
@@ -726,19 +772,23 @@ class RiderLocationService {
 
     if (!shouldSend) return;
 
-    this.lastSentAtMs = now;
-    this.lastSentCoords = {
-      latitude: update.latitude,
-      longitude: update.longitude,
-    };
-
+    this.sendingLocation = true;
+    const version = this.sessionVersion;
     try {
-      await riderApi.updateLocation(update);
-      this.offlinePendingLocation = null;
+      // Android may report -1 when heading/speed are unavailable; the API accepts null, not -1.
+      await riderApi.updateLocation({ ...update,
+        heading: update.heading != null && update.heading >= 0 && update.heading <= 360 ? update.heading : null,
+        speed: update.speed != null && update.speed >= 0 ? update.speed : null,
+      });
+      if (version !== this.sessionVersion) return;
+      this.lastSentAtMs = now;
+      this.lastSentCoords = { latitude: update.latitude, longitude: update.longitude };
+      if (this.offlinePendingLocation === update) this.offlinePendingLocation = null;
     } catch (err: any) {
       // Temporary network failure: cache latest valid location to retry on reconnection
-      this.offlinePendingLocation = update;
       console.warn('[LocationService] Location update failed (cached offline):', err?.message || err);
+    } finally {
+      this.sendingLocation = false;
     }
   }
 

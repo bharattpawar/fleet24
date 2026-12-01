@@ -4,6 +4,7 @@ import * as dotenv from 'dotenv';
 import * as schema from '../../database/schema';
 import { eq } from 'drizzle-orm';
 import { calculateRiderProximity } from '../../common/utils/geo';
+import { RidersService } from '../riders.service';
 
 dotenv.config();
 
@@ -157,6 +158,19 @@ describe('Phase 5.1 Critical Rider & Delivery Database Integration Tests', () =>
       await db.delete(schema.users).where(eq(schema.users.id, testCustomerId));
     }
     await pool.end();
+  });
+
+  it('keeps the newest GPS fix when delayed foreground/background requests arrive out of order', async () => {
+    const publisher = { publishLocationUpdate: jest.fn() };
+    const service = new RidersService(db as any, publisher as any);
+    const capturedAt = new Date();
+    await service.updateLocation(testRiderUserId, { latitude: 28.48, longitude: 77.5, capturedAt: capturedAt.toISOString(), heading: null as any, speed: null as any });
+    const result = await service.updateLocation(testRiderUserId, { latitude: 28.47, longitude: 77.49, capturedAt: new Date(capturedAt.getTime() - 10000).toISOString() });
+    expect(result.latitude).toBe(28.48);
+    const [stored] = await db.select().from(schema.riderLocations).where(eq(schema.riderLocations.riderId, testRiderId));
+    expect(Number(stored?.latitude)).toBe(28.48);
+    expect(stored?.heading).toBeNull();
+    expect(stored?.speed).toBeNull();
   });
 
   describe('Scenario 1: Distance Separation (Rider Proximity vs Delivery Trip Distance)', () => {

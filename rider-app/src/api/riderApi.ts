@@ -270,10 +270,15 @@ export const riderApi = {
    * Post GPS location telemetry (POST /api/v1/riders/location)
    */
   async updateLocation(payload: RiderLocationUpdate): Promise<any> {
-    return apiRequest('/riders/location', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+      return await apiRequest('/riders/location', {
+        method: 'POST', body: JSON.stringify(payload), signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
   },
 
   /**

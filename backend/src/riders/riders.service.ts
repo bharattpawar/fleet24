@@ -691,9 +691,9 @@ export class RidersService {
         riderId: rider.id,
         latitude: String(dto.latitude),
         longitude: String(dto.longitude),
-        accuracy: dto.accuracy !== undefined ? String(dto.accuracy) : null,
-        heading: dto.heading !== undefined ? String(dto.heading) : null,
-        speed: dto.speed !== undefined ? String(dto.speed) : null,
+        accuracy: dto.accuracy != null ? String(dto.accuracy) : null,
+        heading: dto.heading != null ? String(dto.heading) : null,
+        speed: dto.speed != null ? String(dto.speed) : null,
         capturedAt: capturedAtDate,
         updatedAt: now,
       })
@@ -702,16 +702,20 @@ export class RidersService {
         set: {
           latitude: String(dto.latitude),
           longitude: String(dto.longitude),
-          accuracy: dto.accuracy !== undefined ? String(dto.accuracy) : null,
-          heading: dto.heading !== undefined ? String(dto.heading) : null,
-          speed: dto.speed !== undefined ? String(dto.speed) : null,
+          accuracy: dto.accuracy != null ? String(dto.accuracy) : null,
+          heading: dto.heading != null ? String(dto.heading) : null,
+          speed: dto.speed != null ? String(dto.speed) : null,
           capturedAt: capturedAtDate,
           updatedAt: now,
         },
+        // Foreground/background uploads may arrive out of order. Older fixes must not move
+        // the live marker backwards or refresh dispatch presence for an outdated reading.
+        setWhere: sql`coalesce(${schema.riderLocations.capturedAt}, ${schema.riderLocations.updatedAt}) <= ${(capturedAtDate || now).toISOString()}::timestamptz`,
       })
       .returning();
 
-    const { freshness, ageSeconds } = this.calculateLocationFreshness(savedLocation.updatedAt);
+    if (!savedLocation) return this.getLocation(userId);
+    const { freshness, ageSeconds } = this.calculateLocationFreshness(savedLocation.capturedAt || savedLocation.updatedAt);
 
     // 7. Real-Time Tracking: Broadcast updated coordinates to customers of this rider's active deliveries
     // Only broadcast if the reading is fresh (<= 300 seconds)
@@ -787,7 +791,7 @@ export class RidersService {
       throw new NotFoundException('No location recorded for this rider');
     }
 
-    const { freshness, ageSeconds } = this.calculateLocationFreshness(location.updatedAt);
+    const { freshness, ageSeconds } = this.calculateLocationFreshness(location.capturedAt || location.updatedAt);
 
     return {
       riderId: location.riderId,

@@ -3,7 +3,7 @@ import * as TaskManager from 'expo-task-manager';
 import * as Location from 'expo-location';
 import { riderLocationService } from './locationService';
 
-export const FLEET24_RIDER_BACKGROUND_LOCATION = 'FLEET24_RIDER_BACKGROUND_LOCATION';
+import { FLEET24_RIDER_BACKGROUND_LOCATION } from './locationConstants';
 
 /**
  * Register background location task at module scope before application startup.

@@ -1,17 +1,16 @@
-// Production builds must call the real backend. Without EXPO_PUBLIC_API_URL the app falls back to
-// http://localhost:4000, which does not exist on a customer's phone, so fail the build instead.
-function assertProductionApiUrl() {
-  if (process.env.EAS_BUILD_PROFILE !== 'production') return;
-  const url = (process.env.EXPO_PUBLIC_API_URL || '').trim();
-  if (!/^https:\/\//i.test(url) || /localhost|127\.0\.0\.1|10\.0\.2\.2/i.test(url)) {
-    throw new Error(
-      'EXPO_PUBLIC_API_URL must be the https production API (e.g. https://api.yourdomain.com/api/v1) ' +
-        'for production builds. Set it in eas.json build.production.env or as an EAS environment variable.',
-    );
-  }
-}
-
+// A production binary must never point at a laptop or emulator backend.
 module.exports = ({ config }) => {
-  assertProductionApiUrl();
-  return config;
+  if (process.env.EAS_BUILD_PROFILE === 'production') {
+    const url = (process.env.EXPO_PUBLIC_API_URL || '').trim();
+    if (!/^https:\/\//i.test(url) || /localhost|127\.0\.0\.1|10\.0\.2\.2/i.test(url)) {
+      throw new Error('EXPO_PUBLIC_API_URL must be the https production API. Set it in the EAS environment.');
+    }
+    if (!process.env.GOOGLE_MAPS_ANDROID_API_KEY?.trim()) {
+      throw new Error('GOOGLE_MAPS_ANDROID_API_KEY is required for the production rider map.');
+    }
+  }
+  return { ...config, plugins: [
+    ...(config.plugins || []),
+    ['react-native-maps', { androidGoogleMapsApiKey: process.env.GOOGLE_MAPS_ANDROID_API_KEY }],
+  ] };
 };
