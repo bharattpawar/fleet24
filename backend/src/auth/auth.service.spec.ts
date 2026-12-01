@@ -76,6 +76,21 @@ describe('AuthService (Unit Tests)', () => {
   });
 
   describe('normalizePhoneNumber', () => {
+    it('uses the configured fixed OTP for development requests', async () => {
+      mockConfigService.get.mockImplementation((key: string, fallback?: any) =>
+        key === 'NODE_ENV' ? 'development' : key === 'DEV_FIXED_OTP' ? '123456' : fallback);
+      expect(service.generateSecureOtp()).toBe('123456');
+      await service.requestOtp('9876543210');
+      expect(mockSmsProvider.sendOtp).toHaveBeenCalledWith('+919876543210', '123456');
+      expect(mockDb.insert().values).toHaveBeenCalledWith(expect.objectContaining({ otpHash: service.hashValue('123456') }));
+    });
+
+    it.each(['production', 'test'])('never reads the fixed OTP setting in %s', (env) => {
+      mockConfigService.get.mockImplementation((key: string, fallback?: any) =>
+        key === 'NODE_ENV' ? env : key === 'DEV_FIXED_OTP' ? '123456' : fallback);
+      expect(service.generateSecureOtp()).toMatch(/^[1-9]\d{5}$/);
+      expect(mockConfigService.get).not.toHaveBeenCalledWith('DEV_FIXED_OTP');
+    });
     it('should format 10-digit Indian numbers with +91', () => {
       expect(service.normalizePhoneNumber('9876543210')).toBe('+919876543210');
       expect(service.normalizePhoneNumber('+919876543210')).toBe('+919876543210');

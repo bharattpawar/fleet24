@@ -62,6 +62,10 @@ export class AuthService {
    * Generates a cryptographically secure 6-digit numeric OTP
    */
   generateSecureOtp(): string {
+    if (this.configService.get<string>('NODE_ENV') === 'development') {
+      const fixedOtp = this.configService.get<string>('DEV_FIXED_OTP');
+      if (fixedOtp && /^\d{6}$/.test(fixedOtp)) return fixedOtp;
+    }
     const randomInt = crypto.randomInt(100000, 1000000);
     return randomInt.toString();
   }
