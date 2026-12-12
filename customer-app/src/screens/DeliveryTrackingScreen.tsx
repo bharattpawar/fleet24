@@ -10,6 +10,7 @@ import {
   Alert,
   AppState,
   AppStateStatus,
+  Linking,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -376,12 +377,15 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
   const isCancelled = deliveryStatus === 'cancelled' || ['cancelled', 'rejected'].includes(data.orderStatus);
   const canConfirm =
     data.canConfirmDelivery ?? (deliveryStatus === 'picked_up' || deliveryStatus === 'arrived_customer');
+  const deliveryHeadline = isCancelled ? 'This order was cancelled' : isFinished ? 'Enjoy your meal' :
+    deliveryStatus === 'arrived_customer' ? 'Your rider is at the doorstep' : deliveryStatus === 'picked_up' ? 'Your food is on its way' :
+    deliveryStatus === 'at_restaurant' ? 'Your rider is at the kitchen' : rider ? 'Your rider is heading to pickup' : 'Finding your delivery partner';
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       {/* 1. Header */}
       <View style={styles.pageHeader}>
-        <ScreenHeader title={`Order #${orderNumber}`} subtitle={isFinished ? 'Your delivery is complete' : isCancelled ? 'This delivery was cancelled' : 'From the kitchen to your doorstep'} onBack={onBack}>
+        <ScreenHeader title={deliveryHeadline} subtitle={`#${orderNumber} / ${restaurant.name}`} onBack={onBack}>
           <View style={styles.wsStatusRow}>
             <View
               style={[
@@ -398,6 +402,15 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
             <Text style={styles.wsStatusText}>
               {isWsConnected ? 'Live delivery updates' : isReconnecting ? 'Reconnecting to live updates…' : 'Checking for delivery updates'}
             </Text>
+          </View>
+          <View style={styles.trackingActions}>
+            {restaurant.phone ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Call restaurant" style={styles.trackingAction}
+              onPress={() => { void Linking.openURL(`tel:${restaurant.phone}`).catch(() => Alert.alert('Unable to call', 'Please try calling the restaurant from your phone.')); }}>
+              <Ionicons name="call-outline" size={17} color={colors.primary} /><Text style={styles.trackingActionText}>Call restaurant</Text>
+            </TouchableOpacity> : null}
+            <TouchableOpacity accessibilityRole="button" onPress={onViewOrders} style={styles.trackingAction}>
+              <Ionicons name="receipt-outline" size={17} color={colors.primary} /><Text style={styles.trackingActionText}>Order details</Text>
+            </TouchableOpacity>
           </View>
         </ScreenHeader>
       </View>
@@ -431,7 +444,7 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
               </Text>
               {lastLocationTime && (
                 <Text style={styles.locationFreshnessText}>
-                  {isStaleLocation ? 'GPS updating...' : `GPS refreshed ${new Date(lastLocationTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`}
+                  {`${isStaleLocation ? 'Last known location' : 'GPS updated'} · ${new Date(lastLocationTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`}
                 </Text>
               )}
             </View>
@@ -452,8 +465,8 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
           <Text style={styles.timelineHeading}>Delivery Progress</Text>
 
           {[
-            { label: 'Rider Assigned', desc: 'Partner accepted the assignment' },
-            { label: 'Order Confirmed', desc: 'Partner is on the way to kitchen' },
+            { label: 'Rider Assigned', desc: 'A delivery partner has been assigned' },
+            { label: 'Heading to Kitchen', desc: 'Your partner accepted the pickup' },
             { label: 'At Restaurant', desc: 'Partner arrived at food counter' },
             { label: 'Order Picked Up', desc: 'Food is out for doorstep delivery' },
             { label: 'Arrived at Doorstep', desc: 'Rider is at your delivery address' },
@@ -510,6 +523,9 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
 };
 
 const styles = appStyles({
+  trackingActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 18 },
+  trackingAction: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 44, backgroundColor: '#F2F7EC', paddingHorizontal: 13, borderRadius: 14 },
+  trackingActionText: { color: colors.primary, fontSize: 12, fontWeight: '700' },
   pageHeader: { padding: 16, paddingBottom: 0 },
   container: {
     flex: 1,

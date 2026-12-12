@@ -13,6 +13,7 @@ import {
   BadRequestException,
   ParseUUIDPipe,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { ConfigService } from '@nestjs/config';
 import { randomBytes } from 'crypto';
 import { Request, Response } from 'express';
@@ -87,18 +88,23 @@ export class PaymentsController {
    * Public to Razorpay servers, secured by HMAC-SHA256 signature against exact raw request body
    */
   @Post('payments/webhook')
+  @Throttle({ default: { limit: 300, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   async handleWebhook(
     @Req() req: Request,
     @Headers('x-razorpay-signature') signature: string,
+    @Headers('x-razorpay-event-id') eventId?: string,
   ) {
     if (!signature) {
       throw new BadRequestException('Missing x-razorpay-signature header.');
     }
 
     // Access raw body captured by NestFactory.create({ rawBody: true })
-    const rawBody = (req as any).rawBody || Buffer.from(JSON.stringify(req.body));
-    return this.paymentsService.handleWebhook(rawBody, signature);
+    const rawBody = (req as any).rawBody || (req.body && Object.keys(req.body).length > 0 ? Buffer.from(JSON.stringify(req.body)) : null);
+    if (!rawBody || (Buffer.isBuffer(rawBody) && rawBody.length === 0)) {
+      throw new BadRequestException('Missing raw webhook request body.');
+    }
+    return this.paymentsService.handleWebhook(rawBody, signature, eventId);
   }
 
   /**
@@ -135,17 +141,25 @@ export class PaymentsController {
         .send('<html><body><h3>Payment session not initialized for this order.</h3></body></html>');
     }
 
+    if (!details.keyId) {
+      return res
+        .status(503)
+        .type('html')
+        .send('<html><body><h3>Payment gateway is not configured. Please try again later.</h3></body></html>');
+    }
+
     const returnUrl = this.resolveReturnUrl(req.query.returnUrl);
     const nonce = randomBytes(16).toString('base64');
 
     res.setHeader(
       'Content-Security-Policy',
-      `script-src 'nonce-${nonce}' https://checkout.razorpay.com https://*.razorpay.com; object-src 'none'; base-uri 'none'`,
+      `script-src 'nonce-${nonce}' https://checkout.razorpay.com https://*.razorpay.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`,
     );
 
     const checkoutConfig = {
       key: details.keyId,
       amount: String(details.amountInPaise),
+      currency: payment.currency || 'INR',
       orderId: order.id,
       orderNumber: order.orderNumber,
       providerOrderId: payment.providerOrderId,
@@ -188,10 +202,11 @@ export class PaymentsController {
   <script nonce="${nonce}">
     var config = ${toInlineScriptLiteral(checkoutConfig)};
     function openRazorpay() {
+      var lastFailure = '';
       var options = {
         "key": config.key,
         "amount": config.amount,
-        "currency": "INR",
+        "currency": config.currency || "INR",
         "name": "Fleet24",
         "description": "Order #" + config.orderNumber,
         "order_id": config.providerOrderId,
@@ -204,7 +219,11 @@ export class PaymentsController {
         "modal": {
           "ondismiss": function() {
             var sep = config.returnUrl.indexOf('?') === -1 ? '?' : '&';
-            window.location.href = config.returnUrl + sep + "status=cancelled&orderId=" + encodeURIComponent(config.orderId);
+            if (lastFailure) {
+              window.location.href = config.returnUrl + sep + "status=failed&orderId=" + encodeURIComponent(config.orderId) + "&reason=" + encodeURIComponent(lastFailure);
+            } else {
+              window.location.href = config.returnUrl + sep + "status=cancelled&orderId=" + encodeURIComponent(config.orderId);
+            }
           }
         },
         "theme": {
@@ -212,6 +231,10 @@ export class PaymentsController {
         }
       };
       var rzp = new Razorpay(options);
+      rzp.on('payment.failed', function(response) {
+        var err = response && response.error;
+        lastFailure = (err && (err.description || err.reason)) || 'Payment failed';
+      });
       rzp.open();
     }
     document.getElementById('payBtn').addEventListener('click', openRazorpay);

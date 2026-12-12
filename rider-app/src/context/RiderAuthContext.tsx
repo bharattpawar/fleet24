@@ -538,8 +538,10 @@ export const RiderAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     } catch {
       // Ignore network errors on logout
     }
+    if (!isMockSession) {
+      await riderNotificationService.unregisterPushNotifications().catch(() => {});
+    }
     await authStorage.clear();
-    await riderNotificationService.unregisterPushNotifications().catch(() => {});
     riderSocket.disconnect();
     riderLocationService.stopTracking();
     setIsAuthenticated(false);

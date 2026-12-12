@@ -15,7 +15,6 @@ import { PromotionsService } from '../promotions/promotions.service';
 describe('Cart & Orders Management (Unit Tests)', () => {
   let cartService: CartService;
   let ordersService: OrdersService;
-  let routingService: RoutingService;
   let mockDb: any;
   let mockFinancialSettingsService: any;
   let mockPromotionsService: any;
@@ -189,7 +188,6 @@ describe('Cart & Orders Management (Unit Tests)', () => {
 
     cartService = module.get<CartService>(CartService);
     ordersService = module.get<OrdersService>(OrdersService);
-    routingService = module.get<RoutingService>(RoutingService);
   });
 
   describe('CartService', () => {
@@ -1783,7 +1781,7 @@ describe('Cart & Orders Management (Unit Tests)', () => {
       'delivered',
       'cancelled',
       'rejected',
-    ])('allows checkout when prior order is in terminal status %s', async (terminalStatus) => {
+    ])('allows checkout when prior order is in terminal status %s', async () => {
       // No active order found
       mockActiveOrdersInTx = [];
 

@@ -188,6 +188,25 @@ describe('PaymentsService - Step 1 Verification', () => {
       expect(mockDb.transaction).not.toHaveBeenCalled();
       expect(mockTrackingPublisher.publishOrderCreated).not.toHaveBeenCalled();
     });
+
+    it('records payment failed when Razorpay reports payment status failed', async () => {
+      const whereMock = jest.fn().mockResolvedValue([]);
+      const setMock = jest.fn().mockReturnValue({ where: whereMock });
+      mockDb.update = jest.fn().mockReturnValue({ set: setMock });
+      (service as any).razorpayClient.payments = {
+        fetch: jest.fn().mockResolvedValue({
+          id: 'pay_test',
+          amount: 10000,
+          currency: 'INR',
+          order_id: 'order_test',
+          status: 'failed',
+        }),
+      };
+
+      await expect(service.verifyPayment('customer', dto)).rejects.toThrow('Payment failed at Razorpay');
+      expect(setMock).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed', providerPaymentId: 'pay_test' }));
+      expect(mockTrackingPublisher.publishOrderCreated).not.toHaveBeenCalled();
+    });
   });
 
   describe('Amount Conversion to Paise', () => {

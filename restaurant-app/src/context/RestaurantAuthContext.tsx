@@ -6,6 +6,7 @@ import { setAuthFailureListener, resetAuthFailureState, attemptTokenRefresh } fr
 import { onboardingApi, MyApplication } from '../api/onboardingApi';
 import type { ApplicationStatus } from '../utils/restaurantOnboarding';
 import { disconnectRestaurantSocket } from '../api/restaurantSocket';
+import { restaurantNotificationService } from '../services/restaurantNotificationService';
 import { StaffUser, OperatingOutlet } from '../types';
 import { resolvePermissions, RestaurantPermissions } from '../utils/permissions';
 
@@ -45,13 +46,13 @@ export const RestaurantAuthProvider: React.FC<{ children: React.ReactNode }> = (
    * Centralized complete logout cleanup
    */
   const logout = useCallback(async () => {
+    await restaurantNotificationService.unregisterPushNotifications().catch(() => {});
     try {
       await authStorage.clear();
     } catch {
       // Storage clear failure non-blocking
     }
     disconnectRestaurantSocket();
-    resetAuthFailureState();
     setIsAuthenticated(false);
     setStaffUser(null);
     setOutlets([]);
@@ -189,6 +190,12 @@ export const RestaurantAuthProvider: React.FC<{ children: React.ReactNode }> = (
       setAuthFailureListener(null);
     };
   }, [initAuth, logout]);
+
+  useEffect(() => {
+    if (isAuthenticated && applicationStatus === 'approved' && staffUser?.id) {
+      restaurantNotificationService.registerForPushNotifications().catch(() => {});
+    }
+  }, [isAuthenticated, applicationStatus, staffUser?.id]);
 
   const setActiveOutlet = async (outlet: OperatingOutlet) => {
     setActiveOutletState(outlet);

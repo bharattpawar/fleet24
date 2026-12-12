@@ -78,4 +78,28 @@ describe('PaymentsController hosted checkout page', () => {
     expect(res.redirectCode).toBe(303);
     expect(res.redirectUrl.startsWith('fleet24://payment-callback?orderId=order-1')).toBe(true);
   });
+
+  it('returns 503 when Razorpay keyId is not configured', async () => {
+    const paymentsService = {
+      getOrderForCheckout: jest.fn().mockResolvedValue({
+        order: { id: 'order-1', orderNumber: 'F24-1001', totalPayable: '249.00', status: 'pending_payment' },
+        payment: { providerOrderId: 'order_RZP_1', currency: 'INR' },
+        keyId: '',
+        amountInPaise: 24900,
+      }),
+    };
+    const configService = { get: jest.fn() };
+    const controller = new PaymentsController(paymentsService as any, {} as any, configService as any);
+    const res = makeRes();
+    await controller.renderCheckout('order-1', { query: {} } as any, res);
+    expect(res.status).toHaveBeenCalledWith(503);
+  });
+
+  it('wires payment.failed handler and currency into checkout script', async () => {
+    const controller = makeController('development');
+    const res = makeRes();
+    await controller.renderCheckout('order-1', { query: {} } as any, res);
+    expect(res.body).toContain("rzp.on('payment.failed'");
+    expect(res.body).toContain('status=failed&orderId=');
+  });
 });

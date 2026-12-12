@@ -1,6 +1,7 @@
 import {
   Injectable,
   Inject,
+  Optional,
   NotFoundException,
   BadRequestException,
   ConflictException,
@@ -19,6 +20,86 @@ import {
 import { RiderAssignmentService } from '../riders/rider-assignment.service';
 import { PaymentsService } from '../payments/payments.service';
 import { TrackingPublisherService } from '../tracking/tracking-publisher.service';
+import { NotificationService } from '../riders/notification.service';
+
+export interface AdminCoordinatePoint {
+  latitude: number;
+  longitude: number;
+}
+
+export interface AdminActiveDeliveryItem {
+  id: string;
+  deliveryId: string;
+  orderId: string;
+  orderNumber: string;
+  orderStatus: string;
+  deliveryStatus: string;
+  createdAt: Date | string;
+  assignedAt: Date | string | null;
+  offerExpiresAt: Date | string | null;
+  pickedUpAt: Date | string | null;
+  deliveryAgeMinutes: number;
+  restaurant: {
+    name: string;
+    outletName: string;
+    address: string;
+  };
+  rider: {
+    id: string;
+    fullName: string | null;
+    name: string;
+    phone: string | null;
+    vehicleType: string;
+    vehicleNumber: string | null;
+    isOnline: boolean;
+  } | null;
+  location: {
+    latitude: number;
+    longitude: number;
+    updatedAt: Date | string;
+    freshness: 'fresh' | 'stale';
+    ageSeconds: number | null;
+    locationAgeSeconds: number | null;
+    isFresh: boolean;
+  } | null;
+  restaurantLocation: AdminCoordinatePoint | null;
+  customerLocation: {
+    latitude: number;
+    longitude: number;
+    address?: string;
+  } | null;
+}
+
+export interface AdminActiveDeliveriesResponse {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  data: AdminActiveDeliveryItem[];
+}
+
+function toValidCoordinate(latitude: unknown, longitude: unknown): AdminCoordinatePoint | null {
+  if (latitude === null || latitude === undefined || latitude === '') return null;
+  if (longitude === null || longitude === undefined || longitude === '') return null;
+  const lat = Number(latitude);
+  const lng = Number(longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (lat === 0 && lng === 0) return null;
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+  return { latitude: lat, longitude: lng };
+}
+
+function formatAddressSnapshot(snapshot: unknown): string | undefined {
+  if (!snapshot || typeof snapshot !== 'object') return undefined;
+  const s = snapshot as Record<string, unknown>;
+  if (typeof s.formattedAddress === 'string' && s.formattedAddress.trim()) {
+    return s.formattedAddress.trim();
+  }
+  const parts = [s.addressLine1, s.addressLine2, s.landmark, s.city, s.postalCode]
+    .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+    .map((v) => v.trim());
+  return parts.length ? parts.join(', ') : undefined;
+}
 
 @Injectable()
 export class AdminOperationsService {
@@ -30,6 +111,8 @@ export class AdminOperationsService {
     private readonly riderAssignmentService: RiderAssignmentService,
     private readonly paymentsService: PaymentsService,
     private readonly trackingPublisher: TrackingPublisherService,
+    @Optional()
+    private readonly notificationService?: NotificationService,
   ) {}
 
   // =========================================================================
@@ -489,7 +572,7 @@ export class AdminOperationsService {
   /**
    * Monitor active in-flight deliveries across the system with GPS freshness.
    */
-  async getActiveDeliveries(query: AdminActiveDeliveriesQueryDto) {
+  async getActiveDeliveries(query: AdminActiveDeliveriesQueryDto): Promise<AdminActiveDeliveriesResponse> {
     const page = query.page || 1;
     const limit = query.limit || 20;
     const offset = (page - 1) * limit;
@@ -534,10 +617,19 @@ export class AdminOperationsService {
         orderId: schema.orders.id,
         orderNumber: schema.orders.orderNumber,
         orderStatus: schema.orders.status,
+        deliveryLatitude: schema.orders.deliveryLatitude,
+        deliveryLongitude: schema.orders.deliveryLongitude,
+        deliveryAddressSnapshot: schema.orders.deliveryAddressSnapshot,
         restaurantName: schema.restaurants.name,
         outletName: schema.restaurantOutlets.name,
+        outletAddress: schema.restaurantOutlets.address,
+        outletLatitude: schema.restaurantOutlets.latitude,
+        outletLongitude: schema.restaurantOutlets.longitude,
         riderId: schema.riders.id,
         riderName: schema.riders.fullName,
+        riderVehicleType: schema.riders.vehicleType,
+        riderVehicleNumber: schema.riders.vehicleNumber,
+        riderIsOnline: schema.riders.isOnline,
         riderPhone: schema.users.phone,
         riderLatitude: schema.riderLocations.latitude,
         riderLongitude: schema.riderLocations.longitude,
@@ -568,43 +660,71 @@ export class AdminOperationsService {
     const total = countRow?.count || 0;
     const now = Date.now();
 
-    const data = rows.map((r: any) => {
-      let isFresh = false;
-      let locationAgeSeconds: number | null = null;
+    const data: AdminActiveDeliveryItem[] = rows.map((r: any) => {
+      const riderCoord = toValidCoordinate(r.riderLatitude, r.riderLongitude);
+      const restaurantLocation = toValidCoordinate(r.outletLatitude, r.outletLongitude);
+      const customerCoord = toValidCoordinate(r.deliveryLatitude, r.deliveryLongitude);
+      const customerAddress = formatAddressSnapshot(r.deliveryAddressSnapshot);
 
-      if (r.riderLocationUpdatedAt) {
-        locationAgeSeconds = Math.max(0, Math.floor((now - new Date(r.riderLocationUpdatedAt).getTime()) / 1000));
-        isFresh = locationAgeSeconds <= 60; // 60 seconds freshness window
+      let location: AdminActiveDeliveryItem['location'] = null;
+      if (riderCoord) {
+        const rawTimestamp = r.riderLocationUpdatedAt ?? r.riderLocationCapturedAt;
+        const parsedMs = rawTimestamp ? new Date(rawTimestamp).getTime() : Number.NaN;
+        const ageSeconds = Number.isFinite(parsedMs)
+          ? Math.max(0, Math.floor((now - parsedMs) / 1000))
+          : null;
+        const isFresh = ageSeconds !== null && ageSeconds <= 60; // 60 seconds freshness window
+        location = {
+          latitude: riderCoord.latitude,
+          longitude: riderCoord.longitude,
+          updatedAt: rawTimestamp || new Date(now).toISOString(),
+          freshness: isFresh ? 'fresh' : 'stale',
+          ageSeconds,
+          locationAgeSeconds: ageSeconds,
+          isFresh,
+        };
       }
 
+      const createdAtMs = r.createdAt ? new Date(r.createdAt).getTime() : Number.NaN;
+      const deliveryAgeMinutes = Number.isFinite(createdAtMs)
+        ? Math.max(0, Math.floor((now - createdAtMs) / 60000))
+        : 0;
+
       return {
+        id: r.deliveryId,
         deliveryId: r.deliveryId,
         orderId: r.orderId,
         orderNumber: r.orderNumber,
         orderStatus: r.orderStatus,
         deliveryStatus: r.deliveryStatus,
-        assignedAt: r.assignedAt,
-        offerExpiresAt: r.offerExpiresAt,
-        pickedUpAt: r.pickedUpAt,
-        deliveryAgeMinutes: Math.floor((now - new Date(r.createdAt).getTime()) / 60000),
+        createdAt: r.createdAt,
+        assignedAt: r.assignedAt ?? null,
+        offerExpiresAt: r.offerExpiresAt ?? null,
+        pickedUpAt: r.pickedUpAt ?? null,
+        deliveryAgeMinutes,
         restaurant: {
           name: r.restaurantName,
           outletName: r.outletName,
+          address: r.outletAddress || '',
         },
         rider: r.riderId
           ? {
               id: r.riderId,
+              fullName: r.riderName ?? null,
               name: r.riderName || 'Rider',
-              phone: r.riderPhone,
+              phone: r.riderPhone ?? null,
+              vehicleType: r.riderVehicleType || 'motorcycle',
+              vehicleNumber: r.riderVehicleNumber ?? null,
+              isOnline: Boolean(r.riderIsOnline),
             }
           : null,
-        location: r.riderLatitude && r.riderLongitude
+        location,
+        restaurantLocation,
+        customerLocation: customerCoord
           ? {
-              latitude: parseFloat(r.riderLatitude),
-              longitude: parseFloat(r.riderLongitude),
-              updatedAt: r.riderLocationUpdatedAt,
-              locationAgeSeconds,
-              isFresh,
+              latitude: customerCoord.latitude,
+              longitude: customerCoord.longitude,
+              ...(customerAddress ? { address: customerAddress } : {}),
             }
           : null,
       };
@@ -613,9 +733,9 @@ export class AdminOperationsService {
     // Optional freshness filter in application memory for the paginated slice
     const filteredData =
       query.locationFreshness === 'fresh'
-        ? data.filter((d: any) => d.location?.isFresh === true)
+        ? data.filter((d) => d.location?.isFresh === true)
         : query.locationFreshness === 'stale'
-        ? data.filter((d: any) => !d.location || d.location.isFresh === false)
+        ? data.filter((d) => !d.location || d.location.isFresh === false)
         : data;
 
     return {
@@ -856,6 +976,16 @@ export class AdminOperationsService {
         cancellationReason: cancelledOrder.cancellationReason,
         cancelledAt: cancelledOrder.cancelledAt,
         wasPaid: order.status !== 'pending_payment',
+        customerId: order.customerId,
+        outletId: order.outletId,
+        releasedRiderId:
+          delivery &&
+          delivery.riderId &&
+          delivery.status !== 'cancelled' &&
+          delivery.status !== 'completed'
+            ? delivery.riderId
+            : null,
+        deliveryId: delivery?.id ?? null,
       };
     });
 
@@ -882,6 +1012,50 @@ export class AdminOperationsService {
       } catch (refundErr: any) {
         const msg = refundErr instanceof Error ? refundErr.message : String(refundErr);
         this.logger.error(`Automated refund for admin cancelled order ${orderId} deferred to reconciliation: ${msg}`);
+      }
+    }
+
+    // Post-commit Push Notifications (Never fail or roll back admin cancellation)
+    if (this.notificationService) {
+      if (result.customerId && this.notificationService.notifyCustomer) {
+        this.notificationService
+          .notifyCustomer({
+            userId: result.customerId,
+            appRole: 'customer',
+            orderId: result.id,
+            type: 'order_cancelled',
+            title: 'Order Cancelled',
+            body: `Order ${result.orderNumber} was cancelled by support.`,
+            data: { orderNumber: result.orderNumber },
+          })
+          .catch(() => {});
+      }
+
+      if (result.wasPaid && result.outletId && this.notificationService.notifyOutletStaff) {
+        this.notificationService
+          .notifyOutletStaff({
+            outletId: result.outletId,
+            orderId: result.id,
+            type: 'order_cancelled',
+            title: 'Order Cancelled',
+            body: `Order ${result.orderNumber} was cancelled by support.`,
+            data: { orderNumber: result.orderNumber },
+          })
+          .catch(() => {});
+      }
+
+      if (result.releasedRiderId && result.deliveryId && this.notificationService.notifyRider) {
+        this.notificationService
+          .notifyRider({
+            riderId: result.releasedRiderId,
+            orderId: result.id,
+            deliveryId: result.deliveryId,
+            type: 'offer_cancelled',
+            title: 'Delivery Cancelled',
+            body: `Order ${result.orderNumber} was cancelled by operations.`,
+            data: { orderNumber: result.orderNumber },
+          })
+          .catch(() => {});
       }
     }
 

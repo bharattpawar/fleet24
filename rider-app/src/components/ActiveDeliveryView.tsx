@@ -36,7 +36,7 @@ export const ActiveDeliveryView: React.FC<ActiveDeliveryViewProps> = ({
   isMockMode,
   onRefresh,
 }) => {
-  const { refreshProfile } = useRiderAuth();
+  const { refreshProfile, isSocketConnected } = useRiderAuth();
   const [isActionLoading, setIsActionLoading] = useState(false);
 
   const status = (delivery?.status || (delivery as any)?.deliveryStatus || 'accepted').toLowerCase();
@@ -164,37 +164,25 @@ export const ActiveDeliveryView: React.FC<ActiveDeliveryViewProps> = ({
   }
 
   return (
-    <ScrollView style={styles.container} bounces={false}>
+    <View style={styles.container}>
+    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 16 }} bounces={false}>
+      <View style={styles.routeFocus}>
+        <Text style={styles.routeEyebrow}>{isDropoffStage ? 'DELIVER TO CUSTOMER' : 'PICK UP FROM KITCHEN'}</Text>
+        <Text style={styles.routeTitle}>{navTargetName}</Text>
+        <Text style={styles.routeSubtitle}>{isDropoffStage ? addressTitle(delivery.deliveryAddress) : delivery.outlet?.address || 'Check pickup details below'}</Text>        <Text style={styles.routeConnection}>{isMockMode ? 'Preview delivery' : isSocketConnected ? 'Live updates connected' : 'Reconnecting to live updates'}</Text>
+      </View>
+      {/* Top Map Tracker (40-50% screen height) */}
+      <RiderMap
+        height={280}
+        riderLocation={riderLocation}
+        outletLocation={delivery.outlet}
+        customerLocation={delivery.deliveryAddress}
+        deliveryStatus={status}
+        isOnline={true}
+        gpsStatus={gpsStatus}
+        isMockMode={isMockMode}
+      />
       <View style={styles.sheetContent}>
-        {/* Contextual Action Button */}
-        <TouchableOpacity
-          style={[
-            styles.primaryActionButton,
-            status === 'arrived_customer' ? styles.actionButtonDeliver : null,
-          ]}
-          onPress={handleStageAction}
-          disabled={isActionLoading}
-          activeOpacity={0.85}
-        >
-          {isActionLoading ? (
-            <ActivityIndicator color={colors.textWhite} />
-          ) : (
-            <>
-              <Ionicons
-                name={
-                  status === 'arrived_customer'
-                    ? 'keypad'
-                    : status === 'picked_up'
-                    ? 'home'
-                    : 'checkmark-circle'
-                }
-                size={20}
-                color={colors.textWhite}
-              />
-              <Text style={styles.primaryActionText}>{actionTitle}</Text>
-            </>
-          )}
-        </TouchableOpacity>
         {/* Order Identifier & Active Status Banner */}
         <View style={styles.orderBanner}>
           <View>
@@ -287,7 +275,7 @@ export const ActiveDeliveryView: React.FC<ActiveDeliveryViewProps> = ({
             </View>
             {delivery.outlet?.phone && (
               <TouchableOpacity
-                style={styles.callIcon}
+                style={styles.callIcon}                accessibilityRole="button" accessibilityLabel="Call restaurant"
                 onPress={() => Linking.openURL(`tel:${delivery.outlet.phone}`)}
               >
                 <Ionicons name="call" size={16} color={colors.primary} />
@@ -335,23 +323,54 @@ export const ActiveDeliveryView: React.FC<ActiveDeliveryViewProps> = ({
 
       </View>
 
-      {/* Top Map Tracker (40-50% screen height) */}
-      <RiderMap
-        height={180}
-        riderLocation={riderLocation}
-        outletLocation={delivery.outlet}
-        customerLocation={delivery.deliveryAddress}
-        deliveryStatus={status}
-        isOnline={true}
-        gpsStatus={gpsStatus}
-        isMockMode={isMockMode}
-      />
+
 
     </ScrollView>
+    {nextStep && <View style={styles.actionDock}>
+      <Text style={styles.nextActionLabel}>NEXT STEP / ORDER #{delivery.orderNumber}</Text>
+        {/* Contextual Action Button */}
+        <TouchableOpacity
+          style={[
+            styles.primaryActionButton,
+            status === 'arrived_customer' ? styles.actionButtonDeliver : null,
+          ]}
+          onPress={handleStageAction}
+          disabled={isActionLoading || !nextStep}
+          accessibilityRole="button"
+          accessibilityState={{ busy: isActionLoading, disabled: isActionLoading || !nextStep }}
+          activeOpacity={0.85}
+        >
+          {isActionLoading ? (
+            <ActivityIndicator color={colors.textWhite} />
+          ) : (
+            <>
+              <Ionicons
+                name={
+                  status === 'arrived_customer'
+                    ? 'checkmark-done'
+                    : status === 'picked_up'
+                    ? 'home'
+                    : 'checkmark-circle'
+                }
+                size={20}
+                color={colors.textWhite}
+              />
+              <Text style={styles.primaryActionText}>{actionTitle}</Text>
+            </>
+          )}
+        </TouchableOpacity>
+    </View>}
+    </View>
   );
 };
 
 const styles = appStyles({
+  routeFocus: { backgroundColor: colors.primaryDark, padding: 20, borderRadius: 22, margin: 12, marginBottom: 10 },
+  routeEyebrow: { fontSize: 10, fontWeight: '800', letterSpacing: 1.5, color: colors.limeAccent },
+  routeTitle: { fontSize: 23, fontWeight: '800', lineHeight: 29, color: '#FFFFFF', marginTop: 7 },
+  routeSubtitle: { fontSize: 13, lineHeight: 19, color: '#D7E7DD', marginTop: 6 },  routeConnection: { fontSize: 11, color: '#D9F078', marginTop: 11, fontWeight: '600' },
+  actionDock: { padding: 14, paddingBottom: 18, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: colors.border },
+  nextActionLabel: { fontSize: 10, fontWeight: '800', letterSpacing: 0.8, color: colors.textSecondary, marginBottom: 8 },
   container: {
     flex: 1,
     backgroundColor: colors.background,

@@ -346,7 +346,13 @@ export class RiderOffersService {
     const rider = await this.getEligibleRiderForUser(userId);
     await this.assertRiderInsideServiceZone(rider.id);
 
-    return await this.db.transaction(async (tx) => {
+    let postCommitStatusPayload:
+      | Parameters<TrackingPublisherService['publishStatusUpdated']>[0]
+      | null = null;
+    let postCommitCustomerId: string | null = null;
+    let postCommitOutletId: string | null = null;
+
+    const txResult = await this.db.transaction(async (tx) => {
       const now = new Date();
 
       // 1. Lock rider row FOR UPDATE
@@ -467,19 +473,16 @@ export class RiderOffersService {
           respondedAt: now,
         });
 
-      // 6. Broadcast via WebSocket
-      try {
-        this.trackingPublisher.publishStatusUpdated({
-          orderId: order.id,
-          deliveryId: deliveryRecord.id,
-          status: 'accepted',
-          orderStatus: order.status,
-          updatedAt: now.toISOString(),
-          message: 'Rider claimed the delivery order',
-        });
-      } catch (wsErr: any) {
-        this.logger.warn(`Failed to broadcast claim event: ${wsErr?.message || wsErr}`);
-      }
+      postCommitStatusPayload = {
+        orderId: order.id,
+        deliveryId: deliveryRecord.id,
+        status: 'accepted',
+        orderStatus: order.status,
+        updatedAt: now.toISOString(),
+        message: 'Rider claimed the delivery order',
+      };
+      postCommitCustomerId = order.customerId;
+      postCommitOutletId = order.outletId;
 
       this.logger.log(
         `Rider ${rider.id} claimed order ${order.orderNumber} successfully. Delivery ID: ${deliveryRecord.id}`,
@@ -494,6 +497,43 @@ export class RiderOffersService {
         message: 'Order claimed successfully',
       };
     });
+
+    if (postCommitStatusPayload) {
+      try {
+        this.trackingPublisher.publishStatusUpdated(postCommitStatusPayload);
+      } catch (wsErr: any) {
+        this.logger.warn(`Failed to broadcast claim event: ${wsErr?.message || wsErr}`);
+      }
+    }
+
+    if (postCommitCustomerId && this.notificationService?.notifyCustomer) {
+      this.notificationService
+        .notifyCustomer({
+          userId: postCommitCustomerId,
+          appRole: 'customer',
+          orderId: txResult.orderId,
+          type: 'rider_assigned',
+          title: 'Delivery Partner Assigned',
+          body: `A delivery partner is on the way to the restaurant for order ${txResult.orderNumber}.`,
+          data: { orderNumber: txResult.orderNumber, deliveryId: txResult.deliveryId },
+        })
+        .catch(() => {});
+    }
+
+    if (postCommitOutletId && this.notificationService?.notifyOutletStaff) {
+      this.notificationService
+        .notifyOutletStaff({
+          outletId: postCommitOutletId,
+          orderId: txResult.orderId,
+          type: 'rider_assigned',
+          title: 'Rider Assigned',
+          body: `A delivery partner accepted order ${txResult.orderNumber} for pickup.`,
+          data: { orderNumber: txResult.orderNumber, deliveryId: txResult.deliveryId },
+        })
+        .catch(() => {});
+    }
+
+    return txResult;
   }
 
   /**
@@ -585,7 +625,11 @@ export class RiderOffersService {
   async acceptOffer(userId: string, orderId: string) {
     const rider = await this.getEligibleRiderForUser(userId);
 
-    return await this.db.transaction(async (tx) => {
+    let postCommitStatusPayload:
+      | Parameters<TrackingPublisherService['publishStatusUpdated']>[0]
+      | null = null;
+
+    const txResult = await this.db.transaction(async (tx) => {
       const now = new Date();
 
       // 1. Lock delivery row FOR UPDATE
@@ -686,19 +730,14 @@ export class RiderOffersService {
         `Rider ${rider.id} accepted delivery offer for order ${orderId}. Active orders: ${newActiveCount}/${riderRow.maxActiveOrders}`,
       );
 
-      // WebSocket status update: accepted
-      try {
-        this.trackingPublisher.publishStatusUpdated({
-          orderId,
-          deliveryId: updatedDelivery.id,
-          status: 'accepted',
-          orderStatus: 'confirmed',
-          updatedAt: now.toISOString(),
-          message: 'Rider accepted the delivery offer',
-        });
-      } catch (wsErr: any) {
-        this.logger.warn(`Failed to broadcast accepted event: ${wsErr?.message || wsErr}`);
-      }
+      postCommitStatusPayload = {
+        orderId,
+        deliveryId: updatedDelivery.id,
+        status: 'accepted',
+        orderStatus: 'confirmed',
+        updatedAt: now.toISOString(),
+        message: 'Rider accepted the delivery offer',
+      };
 
       return {
         orderId,
@@ -708,6 +747,36 @@ export class RiderOffersService {
         message: 'Delivery offer accepted successfully',
       };
     });
+
+    if (postCommitStatusPayload) {
+      try {
+        this.trackingPublisher.publishStatusUpdated(postCommitStatusPayload);
+      } catch (wsErr: any) {
+        this.logger.warn(`Failed to broadcast accepted event: ${wsErr?.message || wsErr}`);
+      }
+    }
+
+    this.notificationService
+      ?.notifyCustomerForOrder?.({
+        orderId: txResult.orderId,
+        type: 'rider_assigned',
+        title: 'Delivery Partner Assigned',
+        body: 'A delivery partner has accepted your order and is heading to the restaurant.',
+        data: { deliveryId: txResult.deliveryId },
+      })
+      ?.catch(() => {});
+
+    this.notificationService
+      ?.notifyOutletForOrder?.({
+        orderId: txResult.orderId,
+        type: 'rider_assigned',
+        title: 'Rider Assigned',
+        body: 'A delivery partner has accepted this order and is heading for pickup.',
+        data: { deliveryId: txResult.deliveryId },
+      })
+      ?.catch(() => {});
+
+    return txResult;
   }
 
   /**
@@ -922,7 +991,11 @@ export class RiderOffersService {
   async confirmArrival(userId: string, orderId: string) {
     const rider = await this.getRiderForUser(userId);
 
-    return await this.db.transaction(async (tx) => {
+    let postCommitStatusPayload:
+      | Parameters<TrackingPublisherService['publishStatusUpdated']>[0]
+      | null = null;
+
+    const txResult = await this.db.transaction(async (tx) => {
       const [delivery] = await tx
         .select()
         .from(schema.deliveries)
@@ -950,19 +1023,14 @@ export class RiderOffersService {
         .where(eq(schema.deliveries.id, delivery.id))
         .returning();
 
-      // WebSocket status update: at_restaurant
-      try {
-        this.trackingPublisher.publishStatusUpdated({
-          orderId,
-          deliveryId: updated.id,
-          status: 'at_restaurant',
-          orderStatus: 'preparing',
-          updatedAt: now.toISOString(),
-          message: 'Rider arrived at restaurant',
-        });
-      } catch (wsErr: any) {
-        this.logger.warn(`Failed to broadcast at_restaurant event: ${wsErr?.message || wsErr}`);
-      }
+      postCommitStatusPayload = {
+        orderId,
+        deliveryId: updated.id,
+        status: 'at_restaurant',
+        orderStatus: 'preparing',
+        updatedAt: now.toISOString(),
+        message: 'Rider arrived at restaurant',
+      };
 
       return {
         orderId,
@@ -971,6 +1039,16 @@ export class RiderOffersService {
         message: 'Rider arrival at restaurant confirmed',
       };
     });
+
+    if (postCommitStatusPayload) {
+      try {
+        this.trackingPublisher.publishStatusUpdated(postCommitStatusPayload);
+      } catch (wsErr: any) {
+        this.logger.warn(`Failed to broadcast at_restaurant event: ${wsErr?.message || wsErr}`);
+      }
+    }
+
+    return txResult;
   }
 
   /**
@@ -980,7 +1058,11 @@ export class RiderOffersService {
   async confirmPickup(userId: string, orderId: string) {
     const rider = await this.getRiderForUser(userId);
 
-    return await this.db.transaction(async (tx) => {
+    let postCommitStatusPayload:
+      | Parameters<TrackingPublisherService['publishStatusUpdated']>[0]
+      | null = null;
+
+    const txResult = await this.db.transaction(async (tx) => {
       const [delivery] = await tx
         .select()
         .from(schema.deliveries)
@@ -1028,19 +1110,14 @@ export class RiderOffersService {
         reason: 'Picked up by delivery rider',
       });
 
-      // WebSocket status update: picked_up / out_for_delivery
-      try {
-        this.trackingPublisher.publishStatusUpdated({
-          orderId,
-          deliveryId: updated.id,
-          status: 'picked_up',
-          orderStatus: 'out_for_delivery',
-          updatedAt: now.toISOString(),
-          message: 'Order picked up and is out for delivery',
-        });
-      } catch (wsErr: any) {
-        this.logger.warn(`Failed to broadcast picked_up event: ${wsErr?.message || wsErr}`);
-      }
+      postCommitStatusPayload = {
+        orderId,
+        deliveryId: updated.id,
+        status: 'picked_up',
+        orderStatus: 'out_for_delivery',
+        updatedAt: now.toISOString(),
+        message: 'Order picked up and is out for delivery',
+      };
 
       return {
         orderId,
@@ -1050,6 +1127,26 @@ export class RiderOffersService {
         message: 'Order picked up successfully. Status is now out_for_delivery.',
       };
     });
+
+    if (postCommitStatusPayload) {
+      try {
+        this.trackingPublisher.publishStatusUpdated(postCommitStatusPayload);
+      } catch (wsErr: any) {
+        this.logger.warn(`Failed to broadcast picked_up event: ${wsErr?.message || wsErr}`);
+      }
+    }
+
+    this.notificationService
+      ?.notifyCustomerForOrder?.({
+        orderId: txResult.orderId,
+        type: 'order_picked_up',
+        title: 'Order On The Way',
+        body: 'Your order has been picked up and is out for delivery.',
+        data: { deliveryId: txResult.deliveryId },
+      })
+      ?.catch(() => {});
+
+    return txResult;
   }
 
   /**
@@ -1059,7 +1156,11 @@ export class RiderOffersService {
   async confirmArrivedCustomer(userId: string, orderId: string) {
     const rider = await this.getRiderForUser(userId);
 
-    return await this.db.transaction(async (tx) => {
+    let postCommitStatusPayload:
+      | Parameters<TrackingPublisherService['publishStatusUpdated']>[0]
+      | null = null;
+
+    const txResult = await this.db.transaction(async (tx) => {
       const [delivery] = await tx
         .select()
         .from(schema.deliveries)
@@ -1098,19 +1199,14 @@ export class RiderOffersService {
         .where(eq(schema.deliveries.id, delivery.id))
         .returning();
 
-      // WebSocket status update: arrived_customer
-      try {
-        this.trackingPublisher.publishStatusUpdated({
-          orderId,
-          deliveryId: updated.id,
-          status: 'arrived_customer',
-          orderStatus: 'out_for_delivery',
-          updatedAt: now.toISOString(),
-          message: 'Rider arrived at customer doorstep',
-        });
-      } catch (wsErr: any) {
-        this.logger.warn(`Failed to broadcast arrived_customer event: ${wsErr?.message || wsErr}`);
-      }
+      postCommitStatusPayload = {
+        orderId,
+        deliveryId: updated.id,
+        status: 'arrived_customer',
+        orderStatus: 'out_for_delivery',
+        updatedAt: now.toISOString(),
+        message: 'Rider arrived at customer doorstep',
+      };
 
       return {
         orderId,
@@ -1120,6 +1216,26 @@ export class RiderOffersService {
         message: 'Rider arrival at customer confirmed',
       };
     });
+
+    if (postCommitStatusPayload) {
+      try {
+        this.trackingPublisher.publishStatusUpdated(postCommitStatusPayload);
+      } catch (wsErr: any) {
+        this.logger.warn(`Failed to broadcast arrived_customer event: ${wsErr?.message || wsErr}`);
+      }
+
+      this.notificationService
+        ?.notifyCustomerForOrder?.({
+          orderId: txResult.orderId,
+          type: 'rider_arrived',
+          title: 'Rider Arrived',
+          body: 'Your delivery partner has arrived at your doorstep.',
+          data: { deliveryId: txResult.deliveryId },
+        })
+        ?.catch(() => {});
+    }
+
+    return txResult;
   }
 
   /**
@@ -1129,8 +1245,17 @@ export class RiderOffersService {
    */
   async completeDelivery(userId: string, orderId: string) {
     const rider = await this.getRiderForUser(userId);
+    const postCommit: {
+      completedEvent?: Parameters<TrackingPublisherService['publishDeliveryCompleted']>[0];
+      riderStatusEvent?: {
+        riderId: string;
+        payload: Parameters<TrackingPublisherService['publishStatusUpdatedToRider']>[1];
+      };
+      riderPush?: Parameters<NotificationService['notifyRider']>[0];
+      customerPush?: { orderId: string; deliveryId: string; orderNumber?: string };
+    } = {};
 
-    return await this.db.transaction(async (tx) => {
+    const txResult = await this.db.transaction(async (tx) => {
       const [delivery] = await tx
         .select()
         .from(schema.deliveries)
@@ -1150,8 +1275,11 @@ export class RiderOffersService {
         );
       }
 
-      return this.finalizeDelivery(tx, delivery, userId, 'Marked delivered by rider');
+      return this.finalizeDelivery(tx, delivery, userId, 'Marked delivered by rider', postCommit);
     });
+
+    this.dispatchFinalizePostCommit(postCommit);
+    return txResult;
   }
 
   /**
@@ -1159,7 +1287,17 @@ export class RiderOffersService {
    * Customer taps "I got my order" (picked_up | arrived_customer -> completed).
    */
   async confirmDeliveryByCustomer(customerId: string, orderId: string) {
-    return await this.db.transaction(async (tx) => {
+    const postCommit: {
+      completedEvent?: Parameters<TrackingPublisherService['publishDeliveryCompleted']>[0];
+      riderStatusEvent?: {
+        riderId: string;
+        payload: Parameters<TrackingPublisherService['publishStatusUpdatedToRider']>[1];
+      };
+      riderPush?: Parameters<NotificationService['notifyRider']>[0];
+      customerPush?: { orderId: string; deliveryId: string; orderNumber?: string };
+    } = {};
+
+    const txResult = await this.db.transaction(async (tx) => {
       const [order] = await tx
         .select({ id: schema.orders.id, customerId: schema.orders.customerId })
         .from(schema.orders)
@@ -1183,8 +1321,64 @@ export class RiderOffersService {
         throw new BadRequestException('You can confirm delivery once the rider has picked up your order.');
       }
 
-      return this.finalizeDelivery(tx, delivery, customerId, 'Customer confirmed they received the order');
+      return this.finalizeDelivery(
+        tx,
+        delivery,
+        customerId,
+        'Customer confirmed they received the order',
+        postCommit,
+      );
     });
+
+    this.dispatchFinalizePostCommit(postCommit);
+    return txResult;
+  }
+
+  private dispatchFinalizePostCommit(postCommit: {
+    completedEvent?: Parameters<TrackingPublisherService['publishDeliveryCompleted']>[0];
+    riderStatusEvent?: {
+      riderId: string;
+      payload: Parameters<TrackingPublisherService['publishStatusUpdatedToRider']>[1];
+    };
+    riderPush?: Parameters<NotificationService['notifyRider']>[0];
+    customerPush?: { orderId: string; deliveryId: string; orderNumber?: string };
+  }) {
+    if (postCommit.completedEvent) {
+      try {
+        this.trackingPublisher.publishDeliveryCompleted(postCommit.completedEvent);
+      } catch (wsErr: any) {
+        this.logger.warn(`Failed to broadcast completed event: ${wsErr?.message || wsErr}`);
+      }
+    }
+
+    if (postCommit.riderStatusEvent) {
+      try {
+        this.trackingPublisher.publishStatusUpdatedToRider(
+          postCommit.riderStatusEvent.riderId,
+          postCommit.riderStatusEvent.payload,
+        );
+      } catch (wsErr: any) {
+        this.logger.warn(`Failed to broadcast completed rider event: ${wsErr?.message || wsErr}`);
+      }
+    }
+
+    if (postCommit.riderPush && this.notificationService?.notifyRider) {
+      this.notificationService.notifyRider(postCommit.riderPush).catch(() => {});
+    }
+
+    if (postCommit.customerPush && this.notificationService?.notifyCustomerForOrder) {
+      this.notificationService
+        .notifyCustomerForOrder({
+          orderId: postCommit.customerPush.orderId,
+          type: 'order_delivered',
+          title: 'Order Delivered',
+          body: postCommit.customerPush.orderNumber
+            ? `Order ${postCommit.customerPush.orderNumber} has been delivered. Enjoy your meal!`
+            : 'Your order has been delivered. Enjoy your meal!',
+          data: { deliveryId: postCommit.customerPush.deliveryId },
+        })
+        .catch(() => {});
+    }
   }
 
   private alreadyCompletedResult(orderId: string, deliveryId: string) {
@@ -1207,6 +1401,15 @@ export class RiderOffersService {
     delivery: typeof schema.deliveries.$inferSelect,
     actorUserId: string,
     reason: string,
+    postCommit?: {
+      completedEvent?: Parameters<TrackingPublisherService['publishDeliveryCompleted']>[0];
+      riderStatusEvent?: {
+        riderId: string;
+        payload: Parameters<TrackingPublisherService['publishStatusUpdatedToRider']>[1];
+      };
+      riderPush?: Parameters<NotificationService['notifyRider']>[0];
+      customerPush?: { orderId: string; deliveryId: string; orderNumber?: string };
+    },
   ) {
     const now = new Date();
     const orderId = delivery.orderId;
@@ -1311,38 +1514,40 @@ export class RiderOffersService {
       tx,
     );
 
-    // WebSocket status update: delivery.completed
-    try {
-      this.trackingPublisher.publishDeliveryCompleted({
+    if (postCommit) {
+      postCommit.completedEvent = {
         orderId,
         deliveryId: updatedDelivery.id,
         completedAt: now.toISOString(),
         message: 'Order delivered successfully',
-      });
-      // Rider sockets only listen on the rider room, so tell the rider app too (covers customer-confirmed orders).
-      this.trackingPublisher.publishStatusUpdatedToRider(riderId, {
-        orderId,
-        deliveryId: updatedDelivery.id,
-        status: 'completed',
-        orderStatus: 'delivered',
-        updatedAt: now.toISOString(),
-        message: reason,
-      });
-    } catch (wsErr: any) {
-      this.logger.warn(`Failed to broadcast completed event: ${wsErr?.message || wsErr}`);
-    }
-
-    if (actorUserId !== riderRow?.userId) {
-      this.notificationService
-        .notifyRider({
+      };
+      postCommit.riderStatusEvent = {
+        riderId,
+        payload: {
+          orderId,
+          deliveryId: updatedDelivery.id,
+          status: 'completed',
+          orderStatus: 'delivered',
+          updatedAt: now.toISOString(),
+          message: reason,
+        },
+      };
+      if (actorUserId !== riderRow?.userId) {
+        postCommit.riderPush = {
           riderId,
           orderId,
           deliveryId: updatedDelivery.id,
           type: 'delivery_completed',
           title: 'Delivery completed',
           body: 'The customer confirmed they received the order.',
-        })
-        .catch(() => {});
+        };
+      } else {
+        postCommit.customerPush = {
+          orderId,
+          deliveryId: updatedDelivery.id,
+          orderNumber: order?.orderNumber,
+        };
+      }
     }
 
     return {

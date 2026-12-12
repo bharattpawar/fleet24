@@ -210,5 +210,188 @@ describe('AdminOperationsService Unit & Transactional Flows', () => {
       expect(mockRiderAssignmentService.assignOrder).toHaveBeenCalledWith('order-1');
     });
   });
+
+  describe('getActiveDeliveries', () => {
+    const buildSelectChain = (rows: any[], total: number) => {
+      const dataChain: any = {
+        from: jest.fn().mockReturnThis(),
+        innerJoin: jest.fn().mockReturnThis(),
+        leftJoin: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        limit: jest.fn().mockReturnThis(),
+        offset: jest.fn().mockResolvedValueOnce(rows),
+      };
+      const countChain: any = {
+        from: jest.fn().mockReturnThis(),
+        innerJoin: jest.fn().mockReturnThis(),
+        leftJoin: jest.fn().mockReturnThis(),
+        where: jest.fn().mockResolvedValueOnce([{ count: total }]),
+      };
+      mockDb.select
+        .mockReturnValueOnce(dataChain)
+        .mockReturnValueOnce(countChain);
+    };
+
+    it('maps schema rows to the canonical dispatch contract with coordinates, rider name, freshness, and age', async () => {
+      const now = Date.now();
+      buildSelectChain(
+        [
+          {
+            deliveryId: 'del-1',
+            deliveryStatus: 'picked_up',
+            distanceMeters: '1850.00',
+            assignedAt: new Date(now - 300_000),
+            offerExpiresAt: null,
+            pickedUpAt: new Date(now - 60_000),
+            createdAt: new Date(now - 600_000),
+            orderId: 'ord-1',
+            orderNumber: 'F24-1001',
+            orderStatus: 'out_for_delivery',
+            deliveryLatitude: '28.4721000',
+            deliveryLongitude: '77.4912000',
+            deliveryAddressSnapshot: {
+              addressLine1: 'Hostel B-12',
+              city: 'Greater Noida',
+              postalCode: '201310',
+            },
+            restaurantName: 'Awadh Kitchen',
+            outletName: 'Knowledge Park II',
+            outletAddress: 'Plot 18, KP II',
+            outletLatitude: '28.4594000',
+            outletLongitude: '77.4934000',
+            riderId: 'rider-1',
+            riderName: 'Rohit Verma',
+            riderVehicleType: 'motorcycle',
+            riderVehicleNumber: 'UP16AB1234',
+            riderIsOnline: true,
+            riderPhone: '+919876543210',
+            riderLatitude: '28.4650000',
+            riderLongitude: '77.4920000',
+            riderLocationUpdatedAt: new Date(now - 20_000),
+            riderLocationCapturedAt: new Date(now - 20_000),
+          },
+        ],
+        1,
+      );
+
+      const res = await service.getActiveDeliveries({ page: 1, limit: 20 });
+
+      expect(res.total).toBe(1);
+      expect(res.data).toHaveLength(1);
+      const item = res.data[0];
+      expect(item.id).toBe('del-1');
+      expect(item.deliveryId).toBe('del-1');
+      expect(item.restaurant).toEqual({
+        name: 'Awadh Kitchen',
+        outletName: 'Knowledge Park II',
+        address: 'Plot 18, KP II',
+      });
+      expect(item.restaurantLocation).toEqual({ latitude: 28.4594, longitude: 77.4934 });
+      expect(item.customerLocation).toEqual({
+        latitude: 28.4721,
+        longitude: 77.4912,
+        address: 'Hostel B-12, Greater Noida, 201310',
+      });
+      expect(item.rider).toMatchObject({
+        id: 'rider-1',
+        fullName: 'Rohit Verma',
+        name: 'Rohit Verma',
+        vehicleType: 'motorcycle',
+      });
+      expect(item.location).toMatchObject({
+        latitude: 28.465,
+        longitude: 77.492,
+        freshness: 'fresh',
+        isFresh: true,
+      });
+      expect(typeof item.location?.ageSeconds).toBe('number');
+      expect(Number.isNaN(item.location?.ageSeconds)).toBe(false);
+    });
+
+    it('drops invalid or zero coordinates and never emits NaN for missing GPS fields', async () => {
+      buildSelectChain(
+        [
+          {
+            deliveryId: 'del-null',
+            deliveryStatus: 'assigned',
+            distanceMeters: null,
+            assignedAt: null,
+            offerExpiresAt: null,
+            pickedUpAt: null,
+            createdAt: new Date(),
+            orderId: 'ord-null',
+            orderNumber: 'F24-1002',
+            orderStatus: 'preparing',
+            deliveryLatitude: '0',
+            deliveryLongitude: '0',
+            deliveryAddressSnapshot: null,
+            restaurantName: 'Biryani House',
+            outletName: 'Main',
+            outletAddress: null,
+            outletLatitude: 'not-a-number',
+            outletLongitude: '77.5',
+            riderId: 'rider-2',
+            riderName: null,
+            riderVehicleType: 'scooter',
+            riderVehicleNumber: null,
+            riderIsOnline: true,
+            riderPhone: '+919999999999',
+            riderLatitude: null,
+            riderLongitude: null,
+            riderLocationUpdatedAt: null,
+            riderLocationCapturedAt: null,
+          },
+          {
+            deliveryId: 'del-bad-ts',
+            deliveryStatus: 'accepted',
+            distanceMeters: null,
+            assignedAt: null,
+            offerExpiresAt: null,
+            pickedUpAt: null,
+            createdAt: new Date(),
+            orderId: 'ord-bad-ts',
+            orderNumber: 'F24-1003',
+            orderStatus: 'preparing',
+            deliveryLatitude: '28.47',
+            deliveryLongitude: '77.50',
+            deliveryAddressSnapshot: { formattedAddress: 'Alpha 1, Greater Noida' },
+            restaurantName: 'Biryani House',
+            outletName: 'Main',
+            outletAddress: 'Alpha 1',
+            outletLatitude: '28.46',
+            outletLongitude: '77.49',
+            riderId: 'rider-3',
+            riderName: 'Amit',
+            riderVehicleType: 'bicycle',
+            riderVehicleNumber: null,
+            riderIsOnline: true,
+            riderPhone: '+918888888888',
+            riderLatitude: '28.465',
+            riderLongitude: '77.495',
+            riderLocationUpdatedAt: null,
+            riderLocationCapturedAt: null,
+          },
+        ],
+        2,
+      );
+
+      const res = await service.getActiveDeliveries({ page: 1, limit: 20 });
+      expect(res.data[0].restaurantLocation).toBeNull();
+      expect(res.data[0].customerLocation).toBeNull();
+      expect(res.data[0].location).toBeNull();
+      expect(res.data[0].rider?.fullName).toBeNull();
+      expect(res.data[0].rider?.name).toBe('Rider');
+
+      expect(res.data[1].location?.freshness).toBe('stale');
+      expect(res.data[1].location?.isFresh).toBe(false);
+      expect(res.data[1].location?.ageSeconds).toBeNull();
+      expect(res.data[1].customerLocation).toEqual({
+        latitude: 28.47,
+        longitude: 77.5,
+        address: 'Alpha 1, Greater Noida',
+      });
+    });
+  });
 });
 

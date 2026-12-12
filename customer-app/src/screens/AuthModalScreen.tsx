@@ -54,11 +54,13 @@ interface AuthModalScreenProps {
 
 export const AuthModalScreen: React.FC<AuthModalScreenProps> = ({ onClose, onSuccess }) => {
   const serviceAreas = useServiceAreas();
-  const { requestOtp, verifyOtp, loginWithGoogle } = useAuth();
+  const { requestOtp, verifyOtp, requestLinkPhoneOtp, verifyLinkPhoneOtp, loginWithGoogle } = useAuth();
   const devAuthEnabled = isDevAuthBypassEnabled(__DEV__, process.env.EXPO_PUBLIC_DEV_AUTH_BYPASS);
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [step, setStep] = useState<'main' | 'otp' | 'linkPhone'>('main');
+  const [otpFlow, setOtpFlow] = useState<'login' | 'linkPhone'>('login');
+  const [linkToken, setLinkToken] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
@@ -89,6 +91,9 @@ export const AuthModalScreen: React.FC<AuthModalScreenProps> = ({ onClose, onSuc
       setErrorMessage(null);
       const result = await loginWithGoogle(idToken);
       if (result.needsPhoneVerification) {
+        setOtpFlow('linkPhone');
+        setLinkToken(null);
+        setOtp('');
         setStep('linkPhone');
       } else {
         onSuccess();
@@ -187,7 +192,7 @@ export const AuthModalScreen: React.FC<AuthModalScreenProps> = ({ onClose, onSuc
     }
   };
 
-  const handleSendOtp = async (isLinkStep = false) => {
+  const handleSendOtp = async (mode: 'login' | 'linkPhone') => {
     const digits = phone.replace(/[^0-9]/g, '');
     const cleaned = digits.length >= 10 ? digits.slice(-10) : digits;
 
@@ -202,8 +207,17 @@ export const AuthModalScreen: React.FC<AuthModalScreenProps> = ({ onClose, onSuc
     try {
       setIsLoading(true);
       setErrorMessage(null);
-      const res = await requestOtp(cleaned);
-      setCooldown(res.cooldownSeconds || 60);
+      setOtpFlow(mode);
+      if (mode === 'linkPhone') {
+        const res = await requestLinkPhoneOtp(cleaned);
+        setLinkToken(res.linkToken);
+        setCooldown(res.cooldownSeconds || 60);
+      } else {
+        setLinkToken(null);
+        const res = await requestOtp(cleaned);
+        setCooldown(res.cooldownSeconds || 60);
+      }
+      setOtp('');
       setStep('otp');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to send OTP';
@@ -230,7 +244,14 @@ export const AuthModalScreen: React.FC<AuthModalScreenProps> = ({ onClose, onSuc
       setErrorMessage(null);
       const digits = phone.replace(/[^0-9]/g, '');
       const cleaned = digits.length >= 10 ? digits.slice(-10) : digits;
-      await verifyOtp(cleaned, cleanOtp);
+      if (otpFlow === 'linkPhone') {
+        if (!linkToken) {
+          throw new Error('Verification session expired. Please request a new OTP.');
+        }
+        await verifyLinkPhoneOtp(cleaned, cleanOtp, linkToken);
+      } else {
+        await verifyOtp(cleaned, cleanOtp);
+      }
       onSuccess();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Invalid code';
@@ -369,7 +390,7 @@ export const AuthModalScreen: React.FC<AuthModalScreenProps> = ({ onClose, onSuc
 
             <Button
               title="Send Verification Code"
-              onPress={() => handleSendOtp(false)}
+              onPress={() => handleSendOtp('login')}
               loading={isLoading}
               size="lg"
               style={styles.submitBtn}
@@ -413,7 +434,7 @@ export const AuthModalScreen: React.FC<AuthModalScreenProps> = ({ onClose, onSuc
 
             <Button
               title="Send OTP to Link Phone"
-              onPress={() => handleSendOtp(true)}
+              onPress={() => handleSendOtp('linkPhone')}
               loading={isLoading}
               size="lg"
               style={styles.submitBtn}
@@ -431,10 +452,17 @@ export const AuthModalScreen: React.FC<AuthModalScreenProps> = ({ onClose, onSuc
 
         {step === 'otp' && (
           <>
-            <Text style={styles.title}>Enter 6-Digit Code</Text>
+            <Text style={styles.title}>{otpFlow === 'linkPhone' ? 'Verify & Link Phone' : 'Enter 6-Digit Code'}</Text>
             <Text style={styles.subtitle}>
               Sent to +91 {phone}.{' '}
-              <Text style={styles.editLink} onPress={() => setStep('main')}>
+              <Text
+                style={styles.editLink}
+                onPress={() => {
+                  setErrorMessage(null);
+                  setOtp('');
+                  setStep(otpFlow === 'linkPhone' ? 'linkPhone' : 'main');
+                }}
+              >
                 Edit
               </Text>
             </Text>
@@ -473,7 +501,7 @@ export const AuthModalScreen: React.FC<AuthModalScreenProps> = ({ onClose, onSuc
             />
 
             <TouchableOpacity
-              onPress={() => handleSendOtp(false)}
+              onPress={() => handleSendOtp(otpFlow)}
               disabled={isLoading}
               style={styles.resendBtn}
             >

@@ -3,6 +3,7 @@ import { useNavigate, Navigate } from 'react-router-dom';
 import { ShieldCheck, Phone, KeyRound, Loader2, AlertCircle } from 'lucide-react';
 import { GoogleLogin } from '@react-oauth/google';
 import { useAdminAuth } from './AdminAuthContext';
+import { ADMIN_ENV } from '@/config/env';
 
 export const AdminLoginScreen: React.FC = () => {
   const { isAuthenticated, isAdmin, requestOtp, verifyOtp, loginWithGoogle, isLoading } = useAdminAuth();
@@ -91,18 +92,24 @@ export const AdminLoginScreen: React.FC = () => {
 
         {/* Google One-Click Login & Sign-Up */}
         <div className="space-y-3">
-          <div className="flex justify-center w-full">
-            <GoogleLogin
-              onSuccess={handleGoogleSuccess}
-              onError={() => setError('Google Sign-In was cancelled or failed.')}
-              useOneTap
-              theme="outline"
-              size="large"
-              shape="pill"
-              text="continue_with"
-              width="100%"
-            />
-          </div>
+          {ADMIN_ENV.isGoogleSignInEnabled ? (
+            <div className="flex justify-center w-full">
+              <GoogleLogin
+                onSuccess={handleGoogleSuccess}
+                onError={() => setError('Google Sign-In was cancelled or failed.')}
+                useOneTap
+                theme="outline"
+                size="large"
+                shape="pill"
+                text="continue_with"
+                width="100%"
+              />
+            </div>
+          ) : (
+            <div className="p-3 bg-amber-50 text-amber-800 text-xs rounded-xl border border-amber-200 text-center">
+              Google Sign-In unavailable: configure <code>VITE_GOOGLE_CLIENT_ID</code>.
+            </div>
+          )}
 
           <div className="relative flex items-center justify-center my-3">
             <div className="border-t border-border w-full" />

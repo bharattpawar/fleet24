@@ -160,9 +160,13 @@ export const CartScreen: React.FC<CartScreenProps> = ({
   const checkoutFeedback = (
     <>
       {checkoutNotice && (
-        <View style={{ padding: spacing.md, gap: spacing.sm }}>
-          <Text accessibilityRole="alert">{checkoutNotice.title}. {checkoutNotice.message}</Text>
-          <Button title="View Orders" onPress={onViewOrders} />
+        <View style={styles.paymentFeedback}>
+          <Ionicons name="information-circle-outline" size={24} color={colors.primary} />
+          <View style={{ flex: 1, gap: 8 }}>
+            <Text accessibilityRole="alert" style={styles.paymentFeedbackTitle}>{checkoutNotice.title}</Text>
+            <Text style={styles.paymentFeedbackText}>{checkoutNotice.message}</Text>
+            <Button title="View order & payment status" onPress={onViewOrders} />
+          </View>
         </View>
       )}
       <OrderConfirmationModal
@@ -356,7 +360,13 @@ export const CartScreen: React.FC<CartScreenProps> = ({
         browserResult = await WebBrowser.openAuthSessionAsync(checkoutEndpoint, returnUrl);
       } catch (launchErr: unknown) {
         const msg = launchErr instanceof Error ? launchErr.message : 'Browser launch failed';
-        setCheckoutNotice({ title: 'Checkout Notice', message: `${msg}. You can complete payment later from Orders.` });
+        const isPopupBlocked = msg.toLowerCase().includes('popup') || msg.toLowerCase().includes('blocked');
+        setCheckoutNotice({
+          title: isPopupBlocked ? 'Popup Blocked' : 'Checkout Notice',
+          message: isPopupBlocked
+            ? `Your browser blocked the payment popup for order #${order.orderNumber}. Allow popups or tap "View order & payment status" to complete payment.`
+            : `${msg}. You can complete payment later from Orders.`,
+        });
         return;
       }
 
@@ -364,6 +374,15 @@ export const CartScreen: React.FC<CartScreenProps> = ({
       if (browserResult.type === 'success' && browserResult.url) {
         const parsed = Linking.parse(browserResult.url);
         const params = parsed.queryParams || {};
+
+        if (params.status === 'failed') {
+          const reason = typeof params.reason === 'string' && params.reason.trim() ? params.reason.trim() : 'Payment could not be completed.';
+          setCheckoutNotice({
+            title: 'Payment Failed',
+            message: `${reason} Order #${order.orderNumber} is saved in Orders so you can retry payment anytime.`,
+          });
+          return;
+        }
 
         if (params.status === 'cancelled') {
           setCheckoutNotice({ title: 'Checkout Cancelled', message: `Order #${order.orderNumber} is saved in your orders. You can complete payment whenever you are ready.` });
@@ -503,6 +522,20 @@ export const CartScreen: React.FC<CartScreenProps> = ({
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        <View style={styles.checkoutOverview}>
+          <Text style={styles.checkoutEyebrow}>YOUR NEXT MEAL</Text>
+          <Text style={styles.checkoutHeading}>Review your order</Text>
+          <Text style={styles.checkoutSubtitle}>{cart.itemCount} {cart.itemCount === 1 ? 'item' : 'items'} from {cart.restaurantName}</Text>
+          <View style={styles.checkoutSteps}>
+            {['Delivery address', 'Review items', 'Payment'].map((label, index) => (
+              <View key={label} style={styles.checkoutStep}>
+                <View style={styles.checkoutStepNumber}><Text style={styles.checkoutStepNumberText}>{index + 1}</Text></View>
+                <Text style={styles.checkoutStepLabel}>{label}</Text>
+              </View>
+            ))}
+          </View>
+          <Text style={styles.checkoutFooter}>{cart.deliveryFeePending ? 'Delivery fee will be confirmed after selecting your address.' : etaText ? `Estimated delivery: ${etaText}` : 'Review delivery details below before paying.'}</Text>
+        </View>
         {/* Proactive Active Order Warning Banner */}
         {activeOrder && (
           <TouchableOpacity
@@ -696,7 +729,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
 
           <View style={[styles.billRow, styles.totalRow]}>
             <Text style={styles.totalLabel}>To Pay</Text>
-            <Text style={styles.totalValue}>₹{cart.totalPayable.toFixed(0)}</Text>
+            <Text style={styles.totalValue}>₹{cart.totalPayable.toFixed(2)}</Text>
           </View>
 
           {(cart.dishSavings ?? 0) + cart.discountAmount > 0 && (
@@ -710,7 +743,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
         <View style={styles.noticeBox}>
           <Ionicons name="shield-checkmark" size={16} color={colors.accent} />
           <Text style={styles.noticeText}>
-            Fleet24 orders are 100% secure. You can pay seamlessly via UPI, Cards or NetBanking.
+            Review your final amount before continuing to payment. UPI, cards and netbanking are available at checkout.
           </Text>
         </View>
       </ScrollView>
@@ -718,12 +751,14 @@ export const CartScreen: React.FC<CartScreenProps> = ({
       {/* Sticky Bottom Checkout Action */}
       <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 14) }]}>
         <View style={styles.bottomTotalCol}>
-          <Text style={styles.bottomLabel}>TOTAL PAYABLE</Text>
-          <Text style={styles.bottomTotal}>₹{cart.totalPayable.toFixed(0)}</Text>
+          <Text style={styles.bottomLabel}>{cart.deliveryFeePending ? 'BEFORE DELIVERY FEE' : 'TOTAL PAYABLE'}</Text>
+          <Text style={styles.bottomTotal}>₹{cart.totalPayable.toFixed(2)}</Text>
         </View>
 
         <TouchableOpacity
           style={styles.checkoutBtn}
+          accessibilityRole="button"
+          accessibilityState={{ busy: isPlacingOrder, disabled: isPlacingOrder }}
           activeOpacity={0.88}
           disabled={isPlacingOrder}
           onPress={handleCheckout}
@@ -739,6 +774,8 @@ export const CartScreen: React.FC<CartScreenProps> = ({
                   ? 'Select Address'
                   : selectedAddress.needsLocationConfirmation
                   ? 'Confirm delivery location'
+                  : selectedAddress.isServiceable === false
+                  ? 'Change address'
                   : 'Proceed to Pay'}
               </Text>
               <Ionicons name="arrow-forward" size={15} color="#FFFFFF" />
@@ -769,6 +806,19 @@ export const CartScreen: React.FC<CartScreenProps> = ({
 };
 
 const styles = appStyles({
+  checkoutOverview: { backgroundColor: colors.primaryDark, borderRadius: 26, padding: 22, marginBottom: 18 },
+  checkoutEyebrow: { color: colors.citrusLime, fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
+  checkoutHeading: { color: '#FFFFFF', fontSize: 28, fontWeight: '800', marginTop: 7, letterSpacing: -0.7 },
+  checkoutSubtitle: { color: '#D7E7DD', fontSize: 13, marginTop: 5 },
+  checkoutSteps: { flexDirection: 'row', gap: 6, marginTop: 16, marginBottom: 4 },
+  checkoutStep: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 34 },
+  checkoutStepNumber: { width: 22, height: 22, borderRadius: 11, backgroundColor: '#365E49', alignItems: 'center', justifyContent: 'center' },
+  checkoutStepNumberText: { fontSize: 11, fontWeight: '700', color: colors.citrusLime },
+  checkoutStepLabel: { flex: 1, fontSize: 10, lineHeight: 14, color: '#FFFFFF', fontWeight: '600' },
+  checkoutFooter: { fontSize: 11, lineHeight: 17, color: '#D7E7DD', marginTop: 12 },
+  paymentFeedback: { flexDirection: 'row', gap: 12, padding: 18, margin: 16, borderRadius: 20, backgroundColor: colors.surfaceGreen, borderWidth: 1, borderColor: colors.border },
+  paymentFeedbackTitle: { fontSize: 16, fontWeight: '800', color: colors.textPrimary },
+  paymentFeedbackText: { fontSize: 13, lineHeight: 20, color: colors.textSecondary },
   confirmLocationHint: {
     marginTop: 4,
     fontSize: 12,

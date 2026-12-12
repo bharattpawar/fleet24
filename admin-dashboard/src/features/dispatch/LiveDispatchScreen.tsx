@@ -10,13 +10,34 @@ import {
   Bike, 
   Store, 
   RefreshCw, 
-  Radio, 
   AlertCircle, 
   CheckCircle2, 
   Navigation
 } from 'lucide-react';
 
 import { DispatchMap } from './DispatchMap';
+
+const isValidCoord = (lat?: number | null, lng?: number | null): lat is number =>
+  typeof lat === 'number' &&
+  typeof lng === 'number' &&
+  Number.isFinite(lat) &&
+  Number.isFinite(lng) &&
+  (lat !== 0 || lng !== 0);
+
+const getDeliveryId = (del: ActiveDeliverySummary | null): string | null =>
+  del ? (del.id || del.deliveryId || del.orderId) : null;
+
+const formatLocationSummary = (loc: ActiveDeliverySummary['location']): string => {
+  if (!loc) return 'GPS: Missing / Offline';
+  const fresh = loc.freshness === 'fresh' || loc.isFresh === true;
+  const age = typeof loc.ageSeconds === 'number' && Number.isFinite(loc.ageSeconds)
+    ? loc.ageSeconds
+    : typeof loc.locationAgeSeconds === 'number' && Number.isFinite(loc.locationAgeSeconds)
+      ? loc.locationAgeSeconds
+      : null;
+  const statusLabel = fresh ? 'FRESH' : 'STALE';
+  return age !== null ? `GPS: ${statusLabel} (${age}s ago)` : `GPS: ${statusLabel} (age unknown)`;
+};
 
 export const LiveDispatchScreen: React.FC = () => {
   const queryClient = useQueryClient();
@@ -152,12 +173,13 @@ export const LiveDispatchScreen: React.FC = () => {
               </div>
             ) : (
               deliveries.map((del) => {
-                const isSelected = selectedDelivery?.id === del.id;
+                const delKey = getDeliveryId(del) || del.orderId;
+                const isSelected = getDeliveryId(selectedDelivery) === delKey;
                 const isUnassigned = del.deliveryStatus === 'unassigned';
 
                 return (
                   <div
-                    key={del.id}
+                    key={delKey}
                     onClick={() => setSelectedDelivery(del)}
                     className={`p-4 rounded-xl border transition-all cursor-pointer space-y-2.5 ${
                       isSelected
@@ -183,7 +205,7 @@ export const LiveDispatchScreen: React.FC = () => {
                         <Bike className="w-3.5 h-3.5 text-[#24533F] shrink-0" />
                         {del.rider ? (
                           <span className="tabular-nums text-[11px] text-[#24533F]">
-                            {del.rider.fullName || 'Fleet Rider'} ({del.rider.vehicleType})
+                            {del.rider.fullName || del.rider.name || 'Fleet Rider'} ({del.rider.vehicleType || 'rider'})
                           </span>
                         ) : (
                           <span className="text-[11px] tabular-nums text-amber-700 font-bold">
@@ -195,11 +217,7 @@ export const LiveDispatchScreen: React.FC = () => {
 
                     {/* Telemetry info */}
                     <div className="pt-2 border-t border-[#E3E7EC] flex items-center justify-between text-[10px] tabular-nums text-slate-600">
-                      <span>
-                        {del.location
-                          ? `GPS: ${del.location.freshness.toUpperCase()} (${del.location.ageSeconds}s ago)`
-                          : 'GPS: Missing / Offline'}
-                      </span>
+                      <span>{formatLocationSummary(del.location)}</span>
                       {isUnassigned && (
                         <div className="flex flex-wrap justify-end gap-2">
                         <button className="admin-primary" onClick={(event) => {
@@ -243,21 +261,21 @@ export const LiveDispatchScreen: React.FC = () => {
           <DispatchMap
             deliveries={deliveries}
             idleRiders={availableRiders.data?.data ?? []}
-            selectedId={selectedDelivery?.id ?? null}
+            selectedId={getDeliveryId(selectedDelivery)}
             onSelect={setSelectedDelivery}
           />
-          {/* Coordinate Visualizer Box */}
-          <div className="rounded-2xl border border-[#E3E7EC] bg-[#FFFFFF] p-6 min-h-[420px] flex flex-col justify-between relative overflow-hidden">
+          {/* Coordinate Telemetry Details */}
+          <div className="rounded-2xl border border-[#E3E7EC] bg-[#FFFFFF] p-5 flex flex-col justify-between relative overflow-hidden">
             {selectedDelivery ? (
-              <div className="space-y-6">
-                <div className="flex items-start justify-between">
+              <div className="space-y-4">
+                <div className="flex items-start justify-between gap-3">
                   <div>
                     <h3 className="text-base font-bold text-[#171A21] flex items-center gap-2">
                       <Navigation className="w-5 h-5 text-[#24533F]" />
                       <span>Order #{selectedDelivery.orderNumber} In-Flight Status</span>
                     </h3>
                     <p className="text-xs text-slate-600 mt-1">
-                      {selectedDelivery.restaurant?.name || 'Restaurant'} · Outlet: {selectedDelivery.restaurant?.address || 'Outlet Address'}
+                      {selectedDelivery.restaurant?.name || 'Restaurant'} · Outlet: {selectedDelivery.restaurant?.outletName || 'Outlet'}{selectedDelivery.restaurant?.address ? ` (${selectedDelivery.restaurant.address})` : ''}
                     </p>
                   </div>
 
@@ -286,10 +304,10 @@ export const LiveDispatchScreen: React.FC = () => {
                       <Store className="w-4 h-4 text-[#24533F]" />
                       <span>Kitchen Coordinates</span>
                     </div>
-                    {selectedDelivery.restaurantLocation ? (
+                    {isValidCoord(selectedDelivery.restaurantLocation?.latitude, selectedDelivery.restaurantLocation?.longitude) ? (
                       <div className="text-[11px] tabular-nums text-slate-600 space-y-0.5">
-                        <div>Lat: {selectedDelivery.restaurantLocation.latitude.toFixed(6)}</div>
-                        <div>Lng: {selectedDelivery.restaurantLocation.longitude.toFixed(6)}</div>
+                        <div>Lat: {selectedDelivery.restaurantLocation!.latitude.toFixed(6)}</div>
+                        <div>Lng: {selectedDelivery.restaurantLocation!.longitude.toFixed(6)}</div>
                       </div>
                     ) : (
                       <div className="text-[11px] text-slate-600">No outlet coordinates</div>
@@ -302,12 +320,12 @@ export const LiveDispatchScreen: React.FC = () => {
                       <Bike className="w-4 h-4 text-[#24533F]" />
                       <span>Rider GPS Fix</span>
                     </div>
-                    {selectedDelivery.location ? (
+                    {selectedDelivery.location && isValidCoord(selectedDelivery.location.latitude, selectedDelivery.location.longitude) ? (
                       <div className="text-[11px] tabular-nums text-slate-600 space-y-0.5">
                         <div>Lat: {selectedDelivery.location.latitude.toFixed(6)}</div>
                         <div>Lng: {selectedDelivery.location.longitude.toFixed(6)}</div>
                         <div className="text-[#24533F] text-[10px]">
-                          Freshness: {selectedDelivery.location.freshness} ({selectedDelivery.location.ageSeconds}s)
+                          {formatLocationSummary(selectedDelivery.location)}
                         </div>
                       </div>
                     ) : (
@@ -321,39 +339,28 @@ export const LiveDispatchScreen: React.FC = () => {
                       <MapPin className="w-4 h-4 text-[#9A431F]" />
                       <span>Dropoff Pin</span>
                     </div>
-                    {selectedDelivery.customerLocation?.latitude ? (
+                    {isValidCoord(selectedDelivery.customerLocation?.latitude, selectedDelivery.customerLocation?.longitude) ? (
                       <div className="text-[11px] tabular-nums text-slate-600 space-y-0.5">
-                        <div>Lat: {selectedDelivery.customerLocation.latitude.toFixed(6)}</div>
-                        <div>Lng: {selectedDelivery.customerLocation.longitude?.toFixed(6)}</div>
+                        <div>Lat: {selectedDelivery.customerLocation!.latitude.toFixed(6)}</div>
+                        <div>Lng: {selectedDelivery.customerLocation!.longitude.toFixed(6)}</div>
+                        {selectedDelivery.customerLocation?.address ? (
+                          <div className="text-[10px] text-slate-500 truncate">{selectedDelivery.customerLocation.address}</div>
+                        ) : null}
                       </div>
                     ) : (
-                      <div className="text-[11px] text-slate-600">Standard Address Delivery</div>
+                      <div className="text-[11px] text-slate-600">No dropoff coordinates</div>
                     )}
-                  </div>
-                </div>
-
-                {/* Simulated Map Visualizer Canvas */}
-                <div className="h-60 rounded-xl bg-[#F5F6F8] border border-[#E3E7EC] flex flex-col items-center justify-center relative p-4 text-center">
-                  <div className="absolute inset-0 bg-[radial-gradient(#24533F_1px,transparent_1px)] [background-size:16px_16px] opacity-40" />
-                  <Radio className="w-8 h-8 text-[#24533F] animate-ping mb-3 z-10" />
-                  <div className="z-10 space-y-1">
-                    <p className="text-xs font-bold text-[#171A21]">
-                      Live Telemetry Vector Active
-                    </p>
-                    <p className="text-[11px] text-slate-600 max-w-sm">
-                      Coordinates captured directly from rider GPS breadcrumbs and outlet geo-fence. Real map tiles require Google Maps / Mapbox API token configuration.
-                    </p>
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="h-full flex flex-col items-center justify-center text-center space-y-3 py-16">
+              <div className="h-full flex flex-col items-center justify-center text-center space-y-3 py-10">
                 <Navigation className="w-10 h-10 text-slate-600" />
                 <p className="text-sm font-semibold text-slate-600">
                   Select an In-Flight Delivery from the Left Panel
                 </p>
                 <p className="text-xs text-slate-600 max-w-sm">
-                  Click any active order to inspect live rider GPS coordinates, delivery attempt history, and manual dispatch interventions.
+                  Click any active order to inspect live rider GPS coordinates, pickup/dropoff coordinates, and manual dispatch interventions.
                 </p>
               </div>
             )}

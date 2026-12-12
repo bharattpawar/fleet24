@@ -1,5 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
+import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { apiRequest } from '../api/client';
 
@@ -36,14 +37,21 @@ class RiderNotificationService {
         return null;
       }
 
-      const tokenData = await Notifications.getExpoPushTokenAsync();
+      const projectId =
+        Constants?.expoConfig?.extra?.eas?.projectId ?? Constants?.easConfig?.projectId;
+      const tokenData = await Notifications.getExpoPushTokenAsync(
+        typeof projectId === 'string' && projectId.trim() ? { projectId: projectId.trim() } : undefined,
+      );
       this.pushToken = tokenData.data;
 
-      // Optional: Send device push token to backend for persistence when push provider enabled
+      // Send Expo push token to backend for persistence
       try {
-        await apiRequest('/riders/push-token', {
+        await apiRequest('/riders/device-token', {
           method: 'POST',
-          body: JSON.stringify({ token: this.pushToken }),
+          body: JSON.stringify({
+            token: this.pushToken,
+            platform: Platform.OS === 'ios' ? 'ios' : 'android',
+          }),
         });
       } catch {
         // Backend push token endpoint optional/logged

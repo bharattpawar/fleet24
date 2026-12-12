@@ -3,17 +3,26 @@ import {
   Get,
   Post,
   Patch,
+  Delete,
   Body,
   Param,
+  Query,
   ParseUUIDPipe,
   UseGuards,
+  ForbiddenException,
+  Optional,
 } from '@nestjs/common';
 import { AuthService } from '../auth/auth.service';
 import { UsersService } from './users.service';
 import { UpdateProfileDto } from '../auth/dto/auth.dto';
 import { CreateAddressDto, UpdateAddressDto } from './dto/address.dto';
+import {
+  RegisterUserDeviceTokenDto,
+  UnregisterUserDeviceTokenDto,
+} from './dto/user-device-token.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser, AuthenticatedUserPayload } from '../auth/decorators/auth.decorators';
+import { NotificationService } from '../riders/notification.service';
 
 @Controller('users')
 @UseGuards(JwtAuthGuard)
@@ -21,6 +30,8 @@ export class UsersController {
   constructor(
     private readonly authService: AuthService,
     private readonly usersService: UsersService,
+    @Optional()
+    private readonly notificationService?: NotificationService,
   ) {}
 
   /**
@@ -63,5 +74,42 @@ export class UsersController {
     @Body() dto: UpdateAddressDto,
   ) {
     return this.usersService.updateAddress(user.userId, addressId, dto);
+  }
+
+  /**
+   * Register or transfer an Expo push notification token for customer or restaurant staff accounts.
+   */
+  @Post('device-token')
+  async registerDeviceToken(
+    @CurrentUser() user: AuthenticatedUserPayload,
+    @Body() dto: RegisterUserDeviceTokenDto,
+  ) {
+    const roles = Array.isArray(user.roles) ? user.roles : [];
+    if (!roles.includes(dto.appRole) && !roles.includes('admin')) {
+      throw new ForbiddenException(
+        `Role '${dto.appRole}' is required to register device notifications for that app.`,
+      );
+    }
+
+    return this.notificationService?.registerUserDeviceToken(
+      user.userId,
+      dto.appRole,
+      dto.token,
+      dto.platform ?? 'android',
+    ) ?? { success: false, userId: user.userId, appRole: dto.appRole };
+  }
+
+  /**
+   * Remove a user's Expo push token on logout (optionally scoped by appRole and device token).
+   */
+  @Delete('device-token')
+  async unregisterDeviceToken(
+    @CurrentUser() user: AuthenticatedUserPayload,
+    @Query() query: UnregisterUserDeviceTokenDto,
+  ) {
+    return this.notificationService?.unregisterUserDeviceToken(user.userId, {
+      appRole: query.appRole,
+      token: query.token,
+    }) ?? { success: true, removedCount: 0 };
   }
 }

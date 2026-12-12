@@ -18,6 +18,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius, shadows } from '../theme/tokens';
 import { useRestaurantAuth } from '../context/RestaurantAuthContext';
 import { restaurantApi } from '../api/restaurantApi';
+import { restaurantNotificationService } from '../services/restaurantNotificationService';
 import {
   RestaurantOrder,
   OrderOverviewStats,
@@ -30,6 +31,8 @@ import {
   getRestaurantSocket,
   RESTAURANT_WS_EVENTS,
   OrderCreatedSocketPayload,
+  subscribeOutlet,
+  unsubscribeOutlet,
 } from '../api/restaurantSocket';
 import { Socket } from 'socket.io-client';
 import { appStyles } from '../theme/appStyles';
@@ -63,6 +66,11 @@ export const RestaurantOrdersScreen: React.FC<{ onNavigateToOutlets?: () => void
   const [selection, setSelection] = useState<{ outletId: string; orderId: string | null }>();
   const [loadedOutletId, setLoadedOutletId] = useState<string>();
   const [orders, setOrders] = useState<RestaurantOrder[]>([]);
+  const [clock, setClock] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setClock(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
   const [overview, setOverview] = useState<OrderOverviewStats | null>(null);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -79,6 +87,10 @@ export const RestaurantOrdersScreen: React.FC<{ onNavigateToOutlets?: () => void
     totalAmount: string;
   } | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(true);
+
+  useEffect(() => {
+    restaurantNotificationService.setSoundEnabled(soundEnabled);
+  }, [soundEnabled]);
 
   // Rejection Modal
   const [rejectModalVisible, setRejectModalVisible] = useState(false);
@@ -187,72 +199,72 @@ export const RestaurantOrdersScreen: React.FC<{ onNavigateToOutlets?: () => void
 
     let isMounted = true;
     const currentOutletId = activeOutlet.id;
+    let boundSocket: Socket | null = null;
+
+    const handleConnect = () => {
+      if (!isMounted) return;
+      setConnectionStatus('Connected');
+    };
+
+    const handleDisconnect = (reason: string) => {
+      if (!isMounted) return;
+      setConnectionStatus(reason === 'io server disconnect' ? 'Reconnecting' : 'Offline');
+    };
+
+    const handleConnectError = () => {
+      if (!isMounted) return;
+      setConnectionStatus('Reconnecting');
+    };
+
+    const handleOrderCreated = (payload: OrderCreatedSocketPayload) => {
+      if (!isMounted || !currentOutletId) return;
+      if (payload && payload.outletId === currentOutletId) {
+        setNewOrderBanner({
+          orderNumber: payload.orderNumber,
+          itemCount: payload.itemCount || 1,
+          totalAmount: payload.totalAmount || '0.00',
+        });
+
+        if (soundEnabled) {
+          Vibration.vibrate(Platform.OS === 'android' ? [0, 250, 150, 250] : 400);
+        }
+
+        fetchOrdersAndOverview(true);
+      }
+    };
+
+    const handleStatusUpdated = () => {
+      if (isMounted) {
+        fetchOrdersAndOverview(true);
+      }
+    };
+
+    const updateStatus = (socket: Socket) => {
+      if (!isMounted) return;
+      setConnectionStatus(socket.connected ? 'Connected' : 'Reconnecting');
+    };
 
     async function setupSocket() {
       try {
         const socket = await getRestaurantSocket();
-        if (!isMounted) return;
+        if (!isMounted || !socket) {
+          if (isMounted) setConnectionStatus('Offline');
+          return;
+        }
+        boundSocket = socket;
         socketRef.current = socket;
 
-        const updateStatus = () => {
-          if (!isMounted) return;
-          if (socket.connected) {
-            setConnectionStatus('Connected');
-          } else {
-            setConnectionStatus('Reconnecting');
-          }
-        };
+        socket.on('connect', handleConnect);
+        socket.on('disconnect', handleDisconnect);
+        socket.on('connect_error', handleConnectError);
+        socket.on(RESTAURANT_WS_EVENTS.ORDER_CREATED, handleOrderCreated);
+        socket.on(RESTAURANT_WS_EVENTS.STATUS_UPDATED, handleStatusUpdated);
 
-        socket.on('connect', () => {
-          if (!isMounted) return;
-          setConnectionStatus('Connected');
-          socket.emit(RESTAURANT_WS_EVENTS.SUBSCRIBE_OUTLET, {
-            outletId: currentOutletId,
-          });
-        });
-
-        socket.on('disconnect', () => {
-          if (!isMounted) return;
-          setConnectionStatus('Offline');
-        });
-
-        socket.on('connect_error', () => {
-          if (!isMounted) return;
-          setConnectionStatus('Reconnecting');
-        });
-
-        socket.on(RESTAURANT_WS_EVENTS.ORDER_CREATED, (payload: OrderCreatedSocketPayload) => {
-          if (!isMounted || !currentOutletId) return;
-          if (payload && payload.outletId === currentOutletId) {
-            setNewOrderBanner({
-              orderNumber: payload.orderNumber,
-              itemCount: payload.itemCount || 1,
-              totalAmount: payload.totalAmount || '0.00',
-            });
-
-            if (soundEnabled) {
-              Vibration.vibrate(Platform.OS === 'android' ? [0, 250, 150, 250] : 400);
-            }
-
-            fetchOrdersAndOverview(true);
-          }
-        });
-
-        socket.on(RESTAURANT_WS_EVENTS.STATUS_UPDATED, () => {
-          if (isMounted) {
-            fetchOrdersAndOverview(true);
-          }
-        });
-
-        if (socket.connected) {
-          socket.emit(RESTAURANT_WS_EVENTS.SUBSCRIBE_OUTLET, {
-            outletId: currentOutletId,
-          });
-          setConnectionStatus('Connected');
-        } else {
+        subscribeOutlet(currentOutletId);
+        if (!socket.connected && !socket.active) {
           socket.connect();
-          updateStatus();
         }
+        updateStatus(socket);
       } catch (err: any) {
         if (isMounted) {
           console.warn('[Kitchen] Socket initialization failed:', err?.message);
@@ -274,15 +286,13 @@ export const RestaurantOrdersScreen: React.FC<{ onNavigateToOutlets?: () => void
         pollingIntervalRef.current = null;
       }
 
-      if (socketRef.current) {
-        socketRef.current.emit(RESTAURANT_WS_EVENTS.UNSUBSCRIBE_OUTLET, {
-          outletId: currentOutletId,
-        });
-        socketRef.current.off(RESTAURANT_WS_EVENTS.ORDER_CREATED);
-        socketRef.current.off(RESTAURANT_WS_EVENTS.STATUS_UPDATED);
-        socketRef.current.off('connect');
-        socketRef.current.off('disconnect');
-        socketRef.current.off('connect_error');
+      unsubscribeOutlet(currentOutletId);
+      if (boundSocket) {
+        boundSocket.off(RESTAURANT_WS_EVENTS.ORDER_CREATED, handleOrderCreated);
+        boundSocket.off(RESTAURANT_WS_EVENTS.STATUS_UPDATED, handleStatusUpdated);
+        boundSocket.off('connect', handleConnect);
+        boundSocket.off('disconnect', handleDisconnect);
+        boundSocket.off('connect_error', handleConnectError);
       }
     };
   }, [activeOutlet?.id, fetchOrdersAndOverview, soundEnabled]);
@@ -369,7 +379,7 @@ export const RestaurantOrdersScreen: React.FC<{ onNavigateToOutlets?: () => void
     : tabs;
 
   const renderBoardOrder = (item: RestaurantOrder) => (
-    <KitchenOrderCard
+    <KitchenOrderCard now={clock}
       order={item}
       mode="accordion"
       selected={selection?.outletId === outletId && selection?.orderId === item.id}
@@ -384,7 +394,7 @@ export const RestaurantOrdersScreen: React.FC<{ onNavigateToOutlets?: () => void
   );
 
   const renderOrder = (item: RestaurantOrder, detail = false) => (
-    <KitchenOrderCard
+    <KitchenOrderCard now={clock}
       order={item}
       mode={detail ? 'detail' : isWide ? 'queue' : 'accordion'}
       selected={selectedOrder?.id === item.id}

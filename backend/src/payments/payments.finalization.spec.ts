@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
-import { BadRequestException, ConflictException, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { PaymentsService } from './payments.service';
 import { DRIZZLE_CONNECTION } from '../database/database.constants';
@@ -177,7 +177,7 @@ describe('PaymentsService - Phase 2B Shared Finalization Gate & Concurrency Test
 
       mockDb.select.mockReturnValue({
         from: jest.fn().mockReturnValue({
-          where: jest.fn().mockImplementation((condition) => ({
+          where: jest.fn().mockImplementation(() => ({
             limit: jest.fn().mockResolvedValue([activeOrder]),
             for: jest.fn().mockResolvedValue([{ id: customerId }]),
           })),
@@ -270,7 +270,6 @@ describe('PaymentsService - Phase 2B Shared Finalization Gate & Concurrency Test
     it('serializes under customer lock and only the first caller transitions and notifies', async () => {
       let orderStatus = 'pending_payment';
       let paymentStatus = 'pending';
-      let lockPromiseResolve: (() => void) | null = null;
 
       const order = {
         id: 'ord-race',

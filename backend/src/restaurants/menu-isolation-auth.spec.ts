@@ -1,10 +1,11 @@
 import 'reflect-metadata';
 import { Test, TestingModule } from '@nestjs/testing';
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { ForbiddenException } from '@nestjs/common';
 import { MenusService } from './menus.service';
 import { OutletAuthorizationService } from './outlet-auth.service';
 import { DRIZZLE_CONNECTION } from '../database/database.constants';
 import { AuthenticatedUserPayload } from '../auth/decorators/auth.decorators';
+import * as orderSchema from '../database/schema/orders';
 
 describe('Step 4.1 Menu Management Verification - Isolation, Auth & Integrity', () => {
   let menusService: MenusService;
@@ -37,13 +38,6 @@ describe('Step 4.1 Menu Management Verification - Isolation, Auth & Integrity', 
     userId: 'manager-outlet-a',
     phone: '+919811111188',
     sessionId: 'session-manager',
-    roles: ['restaurant_staff'],
-  };
-
-  const outletBStaff: AuthenticatedUserPayload = {
-    userId: 'staff-outlet-b',
-    phone: '+919822222222',
-    sessionId: 'session-staff-b',
     roles: ['restaurant_staff'],
   };
 
@@ -148,7 +142,7 @@ describe('Step 4.1 Menu Management Verification - Isolation, Auth & Integrity', 
   describe('1. Outlet Isolation: Independent Availability & Pricing', () => {
     it('marking dish unavailable in Outlet A must NOT affect Outlet B or Outlet C', async () => {
       // Mock Outlet A query where dish has override isAvailable = false
-      mockDb.query.restaurantOutlets.findFirst.mockImplementation(({ where }: any) => {
+      mockDb.query.restaurantOutlets.findFirst.mockImplementation(() => {
         return Promise.resolve(outletA);
       });
 
@@ -285,6 +279,7 @@ describe('Step 4.1 Menu Management Verification - Isolation, Auth & Integrity', 
     });
 
     it('Kitchen Crew permissions in frontend resolver prohibit catalog editing but allow stock toggling', () => {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
       const { resolvePermissions } = require('../../../restaurant-app/src/utils/permissions');
       
       const kitchenUser = {
@@ -364,8 +359,6 @@ describe('Step 4.1 Menu Management Verification - Isolation, Auth & Integrity', 
 
   describe('3. Historical Order Snapshot & Schema Integrity', () => {
     it('verifies orderItems schema contains immutable snapshots (itemName, unitPrice, quantity)', async () => {
-      const orderSchema = require('../database/schema/orders');
-      
       expect(orderSchema.orderItems).toBeDefined();
       expect(orderSchema.orderItems.itemName).toBeDefined();
       expect(orderSchema.orderItems.unitPrice).toBeDefined();

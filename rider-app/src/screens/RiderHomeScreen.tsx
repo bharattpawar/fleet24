@@ -326,6 +326,10 @@ export const RiderHomeScreen: React.FC<RiderHomeScreenProps> = ({ onNavigateToTa
           error={availabilityError}
           onToggle={handleToggle}
         />
+        <View style={styles.operatingStatus}>
+          <View style={styles.operatingStatusItem}><Ionicons name="navigate-circle-outline" size={17} color={colors.primary} /><Text style={styles.operatingStatusText}>{gpsStatus === 'active' ? 'GPS ready' : gpsStatus === 'stale' ? 'GPS needs a fresh fix' : 'Check GPS'}</Text></View>
+          <View style={styles.operatingStatusItem}><Ionicons name={isSocketConnected ? 'radio-outline' : 'cloud-offline-outline'} size={17} color={colors.primary} /><Text style={styles.operatingStatusText}>{isMockSession ? 'Preview mode' : isSocketConnected ? 'Dispatch connected' : 'Dispatch reconnecting'}</Text></View>
+        </View>
 
         {isOnline && !isSocketConnected && !isMockSession && (
           <Text accessibilityLiveRegion="polite" style={styles.connectionNotice}>
@@ -336,7 +340,7 @@ export const RiderHomeScreen: React.FC<RiderHomeScreenProps> = ({ onNavigateToTa
         {/* Map View (~40% of screen height) with Expand Button */}
         <View style={styles.mapCard}>
           <RiderMap
-            height={236}
+            height={300}
             riderLocation={currentLocation}
             isOnline={isOnline}
             isMockMode={isMockSession}
@@ -524,6 +528,9 @@ export const RiderHomeScreen: React.FC<RiderHomeScreenProps> = ({ onNavigateToTa
 };
 
 const styles = appStyles({
+  operatingStatus: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: 5, paddingVertical: 12 },
+  operatingStatusItem: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#EEF3EF', paddingHorizontal: 9, paddingVertical: 7, borderRadius: 12 },
+  operatingStatusText: { fontSize: 11, fontWeight: '600', color: colors.primary },
   metaItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   safeArea: {
     flex: 1,

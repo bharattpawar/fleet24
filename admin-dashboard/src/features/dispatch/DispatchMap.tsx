@@ -22,9 +22,30 @@ const COLORS = {
 };
 
 const valid = (lat?: number | null, lng?: number | null): LatLng | null =>
-  typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0)
+  typeof lat === 'number' &&
+  typeof lng === 'number' &&
+  Number.isFinite(lat) &&
+  Number.isFinite(lng) &&
+  lat >= -90 &&
+  lat <= 90 &&
+  lng >= -180 &&
+  lng <= 180 &&
+  (lat !== 0 || lng !== 0)
     ? { lat, lng }
     : null;
+
+const deliveryKey = (d: ActiveDeliverySummary): string => d.id || d.deliveryId || d.orderId;
+
+const isLocationFresh = (loc: ActiveDeliverySummary['location']): boolean =>
+  Boolean(loc && (loc.freshness === 'fresh' || loc.isFresh === true));
+
+const formatGpsAge = (ageSeconds?: number | null): string => {
+  if (typeof ageSeconds !== 'number' || !Number.isFinite(ageSeconds) || ageSeconds < 0) {
+    return 'GPS age unknown';
+  }
+  const mins = Math.round(ageSeconds / 60);
+  return mins === 0 ? 'GPS <1 min ago' : `GPS ${mins} min ago`;
+};
 
 /**
  * Live dispatch map: kitchens (green K), customer drop-offs (blue C) and riders (orange R for
@@ -91,27 +112,40 @@ export function DispatchMap({ deliveries, idleRiders, selectedId, onSelect }: Pr
     };
 
     for (const d of deliveries) {
-      const selected = d.id === selectedId;
+      const id = deliveryKey(d);
+      const selected = Boolean(selectedId) && id === selectedId;
       const pick = () => select.current(d);
       const kitchen = valid(d.restaurantLocation?.latitude, d.restaurantLocation?.longitude);
       const customer = valid(d.customerLocation?.latitude, d.customerLocation?.longitude);
       const rider = valid(d.location?.latitude, d.location?.longitude);
       const scale = selected ? 14 : 10;
-      if (kitchen) marker(kitchen, COLORS.kitchen, 'K', `#${d.orderNumber} · Kitchen: ${d.restaurant?.name ?? ''}`, scale, pick);
-      if (customer) marker(customer, COLORS.customer, 'C', `#${d.orderNumber} · Customer${d.customerLocation?.address ? `: ${d.customerLocation.address}` : ''}`, scale, pick);
+      if (kitchen) marker(kitchen, COLORS.kitchen, 'K', `#${d.orderNumber} · Pickup: ${d.restaurant?.outletName || d.restaurant?.name || ''}`, scale, pick);
+      if (customer) marker(customer, COLORS.customer, 'C', `#${d.orderNumber} · Dropoff${d.customerLocation?.address ? `: ${d.customerLocation.address}` : ''}`, scale, pick);
       if (rider) {
-        const stale = d.location?.freshness !== 'fresh';
-        const age = d.location ? Math.round(d.location.ageSeconds / 60) : 0;
-        marker(rider, stale ? COLORS.staleRider : COLORS.rider, 'R',
-          `#${d.orderNumber} · Rider ${d.rider?.fullName ?? ''}${stale ? ` · last GPS ${age} min ago` : ''}`, scale, pick);
+        const fresh = isLocationFresh(d.location);
+        const ageSecs = d.location?.ageSeconds ?? d.location?.locationAgeSeconds ?? null;
+        const riderDisplay = d.rider?.fullName || d.rider?.name || 'Rider';
+        marker(rider, fresh ? COLORS.rider : COLORS.staleRider, 'R',
+          `#${d.orderNumber} · Rider ${riderDisplay}${fresh ? '' : ` · last ${formatGpsAge(ageSecs)}`}`, scale, pick);
       }
       if (selected && kitchen && customer) {
+        const path = rider && d.pickedUpAt ? [kitchen, rider, customer] : [kitchen, customer];
         overlays.current.push(new maps.Polyline({
           map: map.current,
-          path: rider && d.pickedUpAt ? [kitchen, rider, customer] : [kitchen, customer],
+          path,
           strokeColor: COLORS.kitchen,
-          strokeOpacity: 0.8,
+          strokeOpacity: 0,
           strokeWeight: 3,
+          icons: [{
+            icon: {
+              path: 'M 0,-1 0,1',
+              strokeOpacity: 0.85,
+              strokeColor: COLORS.kitchen,
+              scale: 3,
+            },
+            offset: '0',
+            repeat: '12px',
+          }],
         }));
       }
     }
@@ -119,8 +153,7 @@ export function DispatchMap({ deliveries, idleRiders, selectedId, onSelect }: Pr
     for (const r of idleRiders) {
       const loc = valid(r.lastLocation?.latitude, r.lastLocation?.longitude);
       if (!loc) continue;
-      const mins = Math.round((r.lastLocation?.ageSeconds ?? 0) / 60);
-      marker(loc, COLORS.idleRider, '', `Available rider: ${r.fullName ?? r.user?.phone ?? r.id} · GPS ${mins} min ago`, 6);
+      marker(loc, COLORS.idleRider, '', `Available rider: ${r.fullName ?? r.user?.phone ?? r.id} · ${formatGpsAge(r.lastLocation?.ageSeconds)}`, 6);
     }
 
     // Fit to everything once; afterwards keep the admin's zoom/pan while data refreshes.
@@ -138,8 +171,8 @@ export function DispatchMap({ deliveries, idleRiders, selectedId, onSelect }: Pr
   // Zoom to the delivery picked from the list.
   useEffect(() => {
     const maps = window.google?.maps;
-    if (!ready || !maps || !selectedId) return;
-    const d = deliveries.find((x) => x.id === selectedId);
+    if (!ready || !maps || !map.current || !selectedId) return;
+    const d = deliveries.find((x) => deliveryKey(x) === selectedId);
     if (!d) return;
     const pts = [
       valid(d.restaurantLocation?.latitude, d.restaurantLocation?.longitude),
@@ -175,6 +208,10 @@ export function DispatchMap({ deliveries, idleRiders, selectedId, onSelect }: Pr
         <Legend color={COLORS.rider} label="R · Rider (live GPS)" />
         <Legend color={COLORS.staleRider} label="R · Rider (GPS stale)" />
         <Legend color={COLORS.idleRider} label="Available rider" />
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block w-4 border-t-2 border-dashed border-[#24533F]" />
+          Selected straight-line path (not road route)
+        </span>
       </div>
     </div>
   );

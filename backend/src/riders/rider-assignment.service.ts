@@ -305,7 +305,16 @@ export class RiderAssignmentService {
   async assignOrder(orderId: string): Promise<AssignmentResult> {
     this.logger.log(`Attempting automatic rider assignment for order ${orderId}`);
 
-    return await this.db.transaction(async (tx) => {
+    const postCommit: {
+      riderPush?: Parameters<NotificationService['notifyRider']>[0];
+      offerPayload?: {
+        riderId: string;
+        payload: Parameters<TrackingPublisherService['publishOfferCreated']>[1];
+      };
+      riderAssignedPayload?: Parameters<TrackingPublisherService['publishRiderAssigned']>[0];
+    } = {};
+
+    const assignmentResult = await this.db.transaction(async (tx) => {
       // 1. Row-level lock on the order
       const [order] = await tx
         .select()
@@ -536,47 +545,42 @@ export class RiderAssignmentService {
         `Assigned order ${order.orderNumber} to rider ${bestCandidate.riderId} (${bestCandidate.fullName || 'Rider'}) at distance ${bestCandidate.distanceMeters.toFixed(1)}m. Offer expires at ${offerExpiresAt.toISOString()}`,
       );
 
-      // 9. Dispatch push notification to rider (non-blocking)
-      this.notificationService
-        .notifyRider({
-          riderId: bestCandidate.riderId,
-          orderId: order.id,
-          deliveryId: deliveryRecord.id,
-          type: 'offer_created',
-          title: 'New Delivery Offer',
-          body: `New delivery order ${order.orderNumber} available. Tap to accept within ${RiderAssignmentService.OFFER_EXPIRY_SECONDS}s.`,
-          data: {
-            orderNumber: order.orderNumber,
-            distanceMeters: bestCandidate.distanceMeters,
-            offerExpiresAt: offerExpiresAt.toISOString(),
-          },
+      // Prepare post-commit push & WebSocket notifications (only dispatched after tx commits)
+      postCommit.riderPush = {
+        riderId: bestCandidate.riderId,
+        orderId: order.id,
+        deliveryId: deliveryRecord.id,
+        type: 'offer_created',
+        title: 'New Delivery Offer',
+        body: `New delivery order ${order.orderNumber} available. Tap to accept within ${RiderAssignmentService.OFFER_EXPIRY_SECONDS}s.`,
+        data: {
+          orderNumber: order.orderNumber,
+          distanceMeters: bestCandidate.distanceMeters,
+          offerExpiresAt: offerExpiresAt.toISOString(),
+        },
+      };
+
+      const orderItemsList = await tx
+        .select({
+          name: schema.orderItems.itemName,
+          quantity: schema.orderItems.quantity,
         })
-        .catch((err) => {
-          this.logger.warn(`Failed to dispatch offer notification to rider: ${err?.message || err}`);
-        });
+        .from(schema.orderItems)
+        .where(eq(schema.orderItems.orderId, order.id));
 
-      // 9A. Real-time Rider Private WebSocket Notification: New Offer Available
-      try {
-        const orderItemsList = await tx
-          .select({
-            name: schema.orderItems.itemName,
-            quantity: schema.orderItems.quantity,
+      const addressSnapshot = order.deliveryAddressSnapshot as any;
+
+      const estimatedEarnings = this.financialSettingsService
+        ? await this.financialSettingsService.estimateRiderEarning({
+            distanceMeters: deliveryTripDistanceMeters,
+            orderPlacedAt: order.placedAt ?? undefined,
+            client: tx,
           })
-          .from(schema.orderItems)
-          .where(eq(schema.orderItems.orderId, order.id));
+        : null;
 
-        const addressSnapshot = order.deliveryAddressSnapshot as any;
-
-        // Same formula and distance as the rider's offer list and payout (admin Financial Settings)
-        const estimatedEarnings = this.financialSettingsService
-          ? await this.financialSettingsService.estimateRiderEarning({
-              distanceMeters: deliveryTripDistanceMeters,
-              orderPlacedAt: order.placedAt ?? undefined,
-              client: tx,
-            })
-          : null;
-
-        this.trackingPublisher.publishOfferCreated(bestCandidate.riderId, {
+      postCommit.offerPayload = {
+        riderId: bestCandidate.riderId,
+        payload: {
           orderId: order.id,
           orderNumber: order.orderNumber,
           deliveryId: deliveryRecord.id,
@@ -606,27 +610,20 @@ export class RiderAssignmentService {
             longitude: Number(addressSnapshot?.longitude || 0),
           },
           items: orderItemsList,
-        });
-      } catch (wsOfferErr: any) {
-        this.logger.warn(`Failed to broadcast offer to rider room: ${wsOfferErr?.message || wsOfferErr}`);
-      }
+        },
+      };
 
-      // 10. Real-time Customer WebSocket notification: Rider Assigned
-      try {
-        this.trackingPublisher.publishRiderAssigned({
-          orderId: order.id,
-          deliveryId: deliveryRecord.id,
-          rider: {
-            id: bestCandidate.riderId,
-            fullName: bestCandidate.fullName,
-            vehicleType: 'motorcycle',
-            vehicleNumber: null,
-          },
-          assignedAt: now.toISOString(),
-        });
-      } catch (wsErr: any) {
-        this.logger.warn(`Failed to broadcast rider assigned event: ${wsErr?.message || wsErr}`);
-      }
+      postCommit.riderAssignedPayload = {
+        orderId: order.id,
+        deliveryId: deliveryRecord.id,
+        rider: {
+          id: bestCandidate.riderId,
+          fullName: bestCandidate.fullName,
+          vehicleType: 'motorcycle',
+          vehicleNumber: null,
+        },
+        assignedAt: now.toISOString(),
+      };
 
       return {
         assigned: true,
@@ -641,6 +638,35 @@ export class RiderAssignmentService {
         candidatesCount,
       };
     });
+
+    if (postCommit.riderPush) {
+      this.notificationService
+        .notifyRider(postCommit.riderPush)
+        .catch((err) => {
+          this.logger.warn(`Failed to dispatch offer notification to rider: ${err?.message || err}`);
+        });
+    }
+
+    if (postCommit.offerPayload) {
+      try {
+        this.trackingPublisher.publishOfferCreated(
+          postCommit.offerPayload.riderId,
+          postCommit.offerPayload.payload,
+        );
+      } catch (wsOfferErr: any) {
+        this.logger.warn(`Failed to broadcast offer to rider room: ${wsOfferErr?.message || wsOfferErr}`);
+      }
+    }
+
+    if (postCommit.riderAssignedPayload) {
+      try {
+        this.trackingPublisher.publishRiderAssigned(postCommit.riderAssignedPayload);
+      } catch (wsErr: any) {
+        this.logger.warn(`Failed to broadcast rider assigned event: ${wsErr?.message || wsErr}`);
+      }
+    }
+
+    return assignmentResult;
   }
 }
 

@@ -7,7 +7,7 @@ import {
   ConnectedSocket,
   MessageBody,
 } from '@nestjs/websockets';
-import { Inject, Injectable, Logger, forwardRef } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnModuleDestroy, forwardRef } from '@nestjs/common';
 import { Server, Socket } from 'socket.io';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -28,6 +28,7 @@ import {
   OrderCreatedPayload,
 } from './tracking.constants';
 import { RidersService } from '../riders/riders.service';
+import { isAllowedOrigin, parseCorsOrigins } from '../config/cors-origins';
 
 export interface AuthenticatedSocket extends Socket {
   user?: AuthenticatedUserPayload;
@@ -36,12 +37,8 @@ export interface AuthenticatedSocket extends Socket {
 @Injectable()
 @WebSocketGateway({
   namespace: '/tracking',
-  cors: {
-    origin: '*', // Dynamic origin matching also supported via cors options or socket handshake
-    credentials: true,
-  },
 })
-export class TrackingGateway implements OnGatewayConnection, OnGatewayDisconnect {
+export class TrackingGateway implements OnGatewayConnection, OnGatewayDisconnect, OnModuleDestroy {
   private readonly logger = new Logger(TrackingGateway.name);
 
   @WebSocketServer()
@@ -95,13 +92,44 @@ export class TrackingGateway implements OnGatewayConnection, OnGatewayDisconnect
     return `outlet:${outletId}`;
   }
 
+  private getOriginPolicy(): { allowedOrigins: string[]; isDevelopment: boolean } {
+    const rawCors = this.configService.get<string>('CORS_ORIGINS');
+    const isDevelopment = this.configService.get<string>('NODE_ENV') === 'development';
+    let allowedOrigins: string[] = [];
+    if (rawCors && /^https?:\/\//i.test(rawCors.trim())) {
+      try {
+        allowedOrigins = parseCorsOrigins(rawCors);
+      } catch {
+        allowedOrigins = [];
+      }
+    }
+    return { allowedOrigins, isDevelopment };
+  }
+
   /**
    * Authenticate socket during initial handshake.
    * Token can be supplied in socket.handshake.auth.token or Authorization header.
    */
   async handleConnection(client: AuthenticatedSocket) {
     try {
-      let rawToken =
+      const originHeader =
+        typeof client.handshake.headers?.origin === 'string'
+          ? client.handshake.headers.origin
+          : undefined;
+      const { allowedOrigins, isDevelopment } = this.getOriginPolicy();
+      if (!isAllowedOrigin(originHeader, allowedOrigins, isDevelopment)) {
+        this.logger.warn(
+          `[TrackingGateway] Connection rejected: Origin '${originHeader}' not allowed (socket: ${client.id})`,
+        );
+        client.emit(DELIVERY_WS_EVENTS.ERROR, {
+          code: 'ORIGIN_NOT_ALLOWED',
+          message: 'Origin is not allowed by WebSocket CORS policy',
+        });
+        client.disconnect(true);
+        return;
+      }
+
+      const rawToken =
         client.handshake.auth?.token ||
         client.handshake.headers?.authorization ||
         client.handshake.query?.token;
@@ -510,5 +538,19 @@ export class TrackingGateway implements OnGatewayConnection, OnGatewayDisconnect
     this.logger.log(
       `[TrackingGateway] Broadcasted ${DELIVERY_WS_EVENTS.ORDER_CREATED} for order ${payload.orderNumber} to room ${room}`,
     );
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    this.broadcastThrottles.clear();
+    if (this.server && typeof this.server.close === 'function') {
+      this.logger.log('[TrackingGateway] Closing Socket.IO /tracking server...');
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 3000);
+        this.server.close(() => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    }
   }
 }

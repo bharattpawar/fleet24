@@ -678,5 +678,20 @@ describe('RiderOffersService', () => {
       ).rejects.toThrow(NotFoundException);
     });
   });
+
+  describe('Post-commit notification boundary', () => {
+    it('does not dispatch WebSocket or push notifications if confirmPickup transaction rolls back', async () => {
+      mockDb.query.riders.findFirst.mockResolvedValueOnce({ id: 'rider-uuid-1', userId: 'user-uuid-1' });
+      mockDb.transaction.mockImplementationOnce(async () => {
+        throw new Error('Simulated DB commit failure');
+      });
+
+      await expect(service.confirmPickup('user-uuid-1', 'order-uuid-1')).rejects.toThrow(
+        'Simulated DB commit failure',
+      );
+      expect(mockTrackingPublisher.publishStatusUpdated).not.toHaveBeenCalled();
+      expect(mockNotificationService.notifyRider).not.toHaveBeenCalled();
+    });
+  });
 });
 

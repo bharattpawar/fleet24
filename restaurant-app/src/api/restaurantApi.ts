@@ -226,5 +226,29 @@ export const restaurantApi = {
       body: JSON.stringify(payload),
     });
   },
+
+  registerDeviceToken: async (
+    token: string,
+    platform: 'android' | 'ios' | 'web' = 'android',
+  ): Promise<{ success: boolean; userId: string; appRole: string }> => {
+    return apiRequest<{ success: boolean; userId: string; appRole: string }>('/users/device-token', {
+      method: 'POST',
+      body: JSON.stringify({
+        token,
+        appRole: 'restaurant_staff',
+        platform,
+      }),
+    });
+  },
+
+  unregisterDeviceToken: async (token?: string | null): Promise<{ success: boolean; removedCount: number }> => {
+    const params = new URLSearchParams({ appRole: 'restaurant_staff' });
+    if (token) {
+      params.set('token', token);
+    }
+    return apiRequest<{ success: boolean; removedCount: number }>(`/users/device-token?${params.toString()}`, {
+      method: 'DELETE',
+    });
+  },
 };
 

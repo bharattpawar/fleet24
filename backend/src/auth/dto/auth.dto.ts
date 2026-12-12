@@ -1,4 +1,4 @@
-import { IsString, Matches, Length } from 'class-validator';
+import { IsString, Matches, Length, IsNotEmpty } from 'class-validator';
 
 export const INDIAN_MOBILE_PATTERN = /^(\+91)?[6-9]\d{9}$/;
 
@@ -19,6 +19,12 @@ export class VerifyOtpDto extends RequestOtpDto {
   @Length(6, 6, { message: 'otp must be a 6-digit numeric string' })
   @Matches(/^\d{6}$/, { message: 'otp must contain only digits' })
   otp!: string;
+}
+
+export class VerifyPhoneLinkDto extends VerifyOtpDto {
+  @IsString()
+  @IsNotEmpty({ message: 'linkToken is required' })
+  linkToken!: string;
 }
 
 export class RefreshTokenDto {

@@ -2,9 +2,17 @@ import Constants from 'expo-constants';
 import { resolveApiBaseUrl } from './apiBaseUrl';
 import { authStorage } from './storage';
 
+const IS_DEV_RUNTIME =
+  process.env.NODE_ENV === 'test'
+    ? true
+    : typeof __DEV__ === 'boolean'
+      ? __DEV__
+      : process.env.NODE_ENV !== 'production';
+
 export const API_BASE_URL = resolveApiBaseUrl(
   process.env.EXPO_PUBLIC_API_URL,
-  __DEV__ ? Constants.expoConfig?.hostUri : undefined,
+  IS_DEV_RUNTIME ? Constants.expoConfig?.hostUri : undefined,
+  IS_DEV_RUNTIME,
 );
 
 export const SOCKET_URL = process.env.EXPO_PUBLIC_SOCKET_URL?.trim() || new URL(API_BASE_URL).origin;

@@ -36,6 +36,12 @@ export function StateView({ title, message, icon = 'file-tray-outline', tone = '
         </View>
         <Text accessibilityRole="header" style={[styles.title, compact && styles.titleCompact]}>{title}</Text>
         {message ? <Text style={styles.message}>{message}</Text> : null}
+        {loading && <View style={styles.loadingPreview} accessibilityElementsHidden>
+          {[0, 1].map(index => <View key={index} style={styles.loadingRow}>
+            <View style={styles.loadingSquare} />
+            <View style={{ flex: 1, gap: 7 }}><View style={styles.loadingLine} /><View style={[styles.loadingLine, { width: '62%' }]} /></View>
+          </View>)}
+        </View>}
         {actionLabel && onAction ? (
           <TouchableOpacity accessibilityRole="button" onPress={onAction} style={styles.action} activeOpacity={0.85}>
             <Text style={styles.actionText}>{actionLabel}</Text>
@@ -48,6 +54,10 @@ export function StateView({ title, message, icon = 'file-tray-outline', tone = '
 }
 
 const styles = appStyles({
+  loadingPreview: { alignSelf: 'stretch', gap: 10, marginTop: 18 },
+  loadingRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  loadingSquare: { width: 36, height: 36, borderRadius: 11, backgroundColor: colors.surfaceMuted },
+  loadingLine: { height: 9, borderRadius: 5, width: '90%', backgroundColor: colors.surfaceMuted },
   root: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
   // No `flex` here: on web, flex: 0 gives a zero-height box and the card spills over its neighbours.
   rootCompact: { width: '100%', alignItems: 'center', paddingVertical: 4 },

@@ -16,6 +16,7 @@ interface KitchenOrderCardProps {
   onPressDetails?: () => void;
   actionLoading?: boolean;
   actionsDisabled?: boolean;
+  now?: number;
 }
 
 const statuses: Record<KitchenOrderStatus, [string, string, string]> = {
@@ -31,8 +32,8 @@ const statuses: Record<KitchenOrderStatus, [string, string, string]> = {
 
 const money = (value: number | string) => '₹' + Number(value).toFixed(2);
 
-function orderAge(createdAt: string) {
-  const minutes = Math.max(0, Math.floor((Date.now() - new Date(createdAt).getTime()) / 60000));
+function orderAge(createdAt: string, now = Date.now()) {
+  const minutes = Math.max(0, Math.floor((now - new Date(createdAt).getTime()) / 60000));
   if (!Number.isFinite(minutes)) return 'Time unavailable';
   if (minutes < 1) return 'Just now';
   if (minutes < 60) return minutes + 'm ago';
@@ -42,11 +43,11 @@ function orderAge(createdAt: string) {
 
 export function KitchenOrderCard({
   order, mode, selected, onPressDetails, onAccept, onReject, onStartPreparing, onMarkReady,
-  actionLoading, actionsDisabled,
+  actionLoading, actionsDisabled, now,
 }: KitchenOrderCardProps) {
   const [label, badgeBackground, badgeColor] = statuses[order.status] ??
     [order.status, colors.deliveredLight, colors.deliveredDark];
-  const age = orderAge(order.createdAt);
+  const age = orderAge(order.createdAt, now);
   const itemCount = order.itemCount ?? order.items.length;
   const firstItem = order.items[0];
   const customer = order.customerName || order.customer?.fullName;
@@ -70,7 +71,7 @@ export function KitchenOrderCard({
   );
 
   return (
-    <View style={mode === 'accordion' ? styles.card : undefined}>
+    <View style={[mode === 'accordion' ? styles.card : undefined, mode === 'accordion' && order.status === 'placed' && styles.newOrderCard]}>
       {mode === 'detail' ? (
         <View style={styles.detailHeader}>
           <View style={styles.grow}>
@@ -114,6 +115,13 @@ export function KitchenOrderCard({
 
       {(mode === 'detail' || (mode === 'accordion' && selected)) && (
         <View style={mode === 'accordion' && styles.expanded}>
+          {action && <View style={[styles.actionHint, order.status === 'placed' && styles.newOrderHint]}>
+            <Ionicons name={order.status === 'placed' ? 'notifications-outline' : 'time-outline'} size={20} color={colors.primary} />
+            <View style={styles.grow}>
+              <Text style={styles.actionHintTitle}>{order.status === 'placed' ? 'New order needs your response' : order.status === 'preparing' ? 'Keep this order moving' : 'Accepted and ready for the kitchen'}</Text>
+              <Text style={styles.meta}>{order.status === 'placed' ? `Received ${age}. Check the items, then accept or decline.` : `Last updated ${orderAge(order.updatedAt, now)}. ${order.status === 'preparing' ? 'Mark ready once everything is packed.' : 'Start preparing when the kitchen begins.'}`}</Text>
+            </View>
+          </View>}
           {customer && <Text style={styles.meta}>{customer}</Text>}
           <View style={styles.section}>
             {order.items.map(item => {
@@ -173,6 +181,10 @@ export function KitchenOrderCard({
 const lineColor = '#E2E5E3';
 
 const styles = appStyles({
+  newOrderCard: { borderColor: '#ADC782', borderWidth: 1.5 },
+  actionHint: { backgroundColor: '#EEF3EF', padding: 15, borderRadius: 16, flexDirection: 'row', gap: 10, alignItems: 'flex-start', marginBottom: 12 },
+  newOrderHint: { backgroundColor: '#F2F8DC' },
+  actionHintTitle: { color: colors.primary, fontSize: 14, fontWeight: '800', marginBottom: 4 },
   ticketIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   preview: { color: colors.textPrimary, fontSize: 13, fontWeight: '600', marginTop: 3 },
   card: { borderWidth: 1, borderColor: lineColor, borderRadius: 16, marginBottom: 12, backgroundColor: '#FFFFFF' },
@@ -197,7 +209,7 @@ const styles = appStyles({
   totalText: { color: colors.textPrimary, fontSize: 20, fontWeight: '800' },
   actions: { gap: 8, marginTop: 10 },
   actionsWide: { flexDirection: 'row', marginTop: 20 },
-  primary: { minHeight: 46, flexGrow: 1, borderRadius: 10, backgroundColor: colors.primary, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 14 },
+  primary: { minHeight: 54, flexGrow: 1, borderRadius: 15, backgroundColor: colors.primary, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 14 },
   primaryText: { color: colors.textWhite, fontWeight: '800', fontSize: 15 },
   secondary: { minHeight: 44, borderWidth: 1, borderColor: lineColor, borderRadius: 10, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: 0.65 },

@@ -1,6 +1,7 @@
 import {
   Injectable,
   Inject,
+  Optional,
   BadRequestException,
   NotFoundException,
   ConflictException,
@@ -19,6 +20,7 @@ const Razorpay = require('razorpay');
 import { DRIZZLE_CONNECTION } from '../database/database.constants';
 import * as schema from '../database/schema';
 import { TrackingPublisherService } from '../tracking/tracking-publisher.service';
+import { NotificationService } from '../riders/notification.service';
 import { VerifyPaymentDto } from './dto/payment.dto';
 
 export interface PaymentSessionResult {
@@ -62,6 +64,7 @@ export interface FinalizeCapturedPaymentResult {
   orderToNotify: {
     orderId: string;
     orderNumber: string;
+    customerId?: string;
     outletId: string;
     createdAt: string;
     itemCount: number;
@@ -86,11 +89,13 @@ export class PaymentsService {
     private readonly configService: ConfigService,
     @Inject(TrackingPublisherService)
     private readonly trackingPublisher?: TrackingPublisherService,
+    @Optional()
+    private readonly notificationService?: NotificationService,
   ) {
-    this.keyId = this.configService.get<string>('RAZORPAY_KEY_ID', '');
-    this.keySecret = this.configService.get<string>('RAZORPAY_KEY_SECRET', '');
-    this.webhookSecret = this.configService.get<string>('RAZORPAY_WEBHOOK_SECRET', '');
-    this.mode = this.configService.get<string>('RAZORPAY_MODE', 'test');
+    this.keyId = (this.configService.get<string>('RAZORPAY_KEY_ID', '') || '').trim();
+    this.keySecret = (this.configService.get<string>('RAZORPAY_KEY_SECRET', '') || '').trim();
+    this.webhookSecret = (this.configService.get<string>('RAZORPAY_WEBHOOK_SECRET', '') || '').trim();
+    this.mode = (this.configService.get<string>('RAZORPAY_MODE', 'test') || 'test').trim();
 
     if (this.keyId && this.keySecret) {
       try {
@@ -611,6 +616,7 @@ export class PaymentsService {
           orderToNotify = {
             orderId: currentOrder.id,
             orderNumber: currentOrder.orderNumber,
+            customerId: currentOrder.customerId,
             outletId: currentOrder.outletId,
             createdAt: currentOrder.createdAt
               ? new Date(currentOrder.createdAt).toISOString()
@@ -671,6 +677,35 @@ export class PaymentsService {
         this.logger.error(
           `Failed to publish order.created event for ${result.orderToNotify.orderNumber}: ${err.message}`,
         );
+      }
+    }
+
+    if (result.orderToNotify && this.notificationService) {
+      const { orderId, orderNumber, outletId, customerId, itemCount } = result.orderToNotify;
+      if (outletId && this.notificationService.notifyOutletStaff) {
+        this.notificationService
+          .notifyOutletStaff({
+            outletId,
+            orderId,
+            type: 'order_placed',
+            title: 'New Order Received',
+            body: `Order ${orderNumber} (${itemCount} item${itemCount === 1 ? '' : 's'}) is ready for confirmation.`,
+            data: { orderNumber, itemCount },
+          })
+          .catch(() => {});
+      }
+      if (customerId && this.notificationService.notifyCustomer) {
+        this.notificationService
+          .notifyCustomer({
+            userId: customerId,
+            appRole: 'customer',
+            orderId,
+            type: 'order_placed',
+            title: 'Order Placed',
+            body: `Payment confirmed for order ${orderNumber}. Waiting for the restaurant to confirm.`,
+            data: { orderNumber },
+          })
+          .catch(() => {});
       }
     }
 
@@ -768,6 +803,20 @@ export class PaymentsService {
       };
     }
 
+    if (fetchedPayment.status === 'failed') {
+      await this.db
+        .update(schema.payments)
+        .set({
+          providerPaymentId: dto.razorpayPaymentId,
+          status: 'failed',
+          failedAt: new Date(),
+          rawResponseMetadata: fetchedPayment,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(schema.payments.id, payment.id), ne(schema.payments.status, 'captured')));
+      throw new BadRequestException('Payment failed at Razorpay. Please retry payment.');
+    }
+
     if (fetchedPayment.status !== 'captured') {
       throw new BadRequestException('Razorpay has not captured this payment.');
     }
@@ -796,7 +845,11 @@ export class PaymentsService {
   /**
    * Idempotent webhook event processor using raw body signature verification
    */
-  async handleWebhook(rawBody: string | Buffer, signature: string): Promise<{ received: boolean; reason?: string }> {
+  async handleWebhook(
+    rawBody: string | Buffer,
+    signature: string,
+    headerEventId?: string,
+  ): Promise<{ received: boolean; reason?: string }> {
     // 1. Cryptographic webhook signature check
     const isSignatureValid = this.verifyWebhookSignature(rawBody, signature);
     if (!isSignatureValid) {
@@ -806,8 +859,14 @@ export class PaymentsService {
 
     const payload = JSON.parse(rawBody.toString('utf8'));
     const eventType = payload.event;
-    const entityId = payload.payload?.payment?.entity?.id || payload.payload?.order?.entity?.id;
-    const eventId = payload.event_id || (entityId ? `${eventType}:${entityId}` : `evt_${Date.now()}`);
+    const entityId =
+      payload.payload?.refund?.entity?.id ||
+      payload.payload?.payment?.entity?.id ||
+      payload.payload?.order?.entity?.id;
+    const eventId =
+      headerEventId ||
+      payload.event_id ||
+      (entityId ? `${eventType}:${entityId}` : `evt_${Date.now()}`);
 
     // 2. Event deduplication check
     const existingEvent = await this.db.query.paymentWebhookEvents.findFirst({
@@ -822,12 +881,13 @@ export class PaymentsService {
     // 3. Process supported events
     if (eventType === 'payment.captured' || eventType === 'order.paid') {
       const paymentEntity = payload.payload?.payment?.entity;
-      const rzpOrderId = paymentEntity?.order_id || payload.payload?.order?.entity?.id;
+      const orderEntity = payload.payload?.order?.entity;
+      const rzpOrderId = paymentEntity?.order_id || orderEntity?.id;
       const rzpPaymentId = paymentEntity?.id;
 
       const captureReported = eventType === 'payment.captured'
         ? paymentEntity?.status === 'captured'
-        : payload.payload?.order?.entity?.status === 'paid';
+        : orderEntity?.status === 'paid';
 
       if (rzpOrderId && captureReported) {
         const payment = await this.db.query.payments.findFirst({
@@ -835,18 +895,22 @@ export class PaymentsService {
           with: { order: true },
         });
 
-        if (
-          payment &&
-          (!paymentEntity ||
-            (paymentEntity.amount === this.convertRupeesToPaise(payment.amount) &&
-              paymentEntity.currency === payment.currency))
-        ) {
+        const expectedPaise = payment ? this.convertRupeesToPaise(payment.amount) : 0;
+        const amountMatches = paymentEntity
+          ? paymentEntity.amount === expectedPaise && paymentEntity.currency === payment?.currency
+          : Boolean(
+              orderEntity &&
+                orderEntity.amount === expectedPaise &&
+                orderEntity.currency === payment?.currency,
+            );
+
+        if (payment && amountMatches) {
           if (payment.order) {
             await this.finalizeCapturedPayment({
               orderId: payment.order.id,
               paymentId: payment.id,
               providerPaymentId: rzpPaymentId || payment.providerPaymentId || '',
-              rawGatewayMetadata: paymentEntity || null,
+              rawGatewayMetadata: paymentEntity || orderEntity || null,
               source: 'webhook',
             });
             this.logger.log(`Successfully reconciled payment and order via webhook: ${rzpOrderId}`);

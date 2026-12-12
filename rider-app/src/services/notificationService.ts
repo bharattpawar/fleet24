@@ -1,11 +1,12 @@
 import { Platform } from 'react-native';
+import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { riderApi } from '../api/riderApi';
+import { RiderPushCoordinator } from './pushRegistration';
 
 class RiderNotificationService {
-  private devicePushToken: string | null = null;
-  private activeForegroundOfferId: string | null = null;
-  private isConfigured: boolean = false;
+  private readonly coordinator = new RiderPushCoordinator();
+  private isConfigured = false;
   private notificationListener: Notifications.EventSubscription | null = null;
   private responseListener: Notifications.EventSubscription | null = null;
 
@@ -25,7 +26,6 @@ class RiderNotificationService {
         const data = notification.request.content.data;
         const orderId = (data?.orderId as string) || '';
 
-        // Deduplication: If Socket.IO already delivered and displayed this offer in foreground, suppress duplicate alert
         const isDuplicateForeground = this.isOfferActiveInForeground(orderId);
 
         return {
@@ -61,13 +61,12 @@ class RiderNotificationService {
       }
 
       this.notificationListener = Notifications.addNotificationReceivedListener((notification) => {
-        const data = notification.request.content.data;
-        console.log('[NotificationService] Notification received:', notification.request.content.title, data);
+        console.log('[NotificationService] Notification received:', notification.request.content.title);
       });
 
       this.responseListener = Notifications.addNotificationResponseReceivedListener((response) => {
-        const data = response.notification.request.content.data;
-        console.log('[NotificationService] User interacted with notification:', data);
+        const orderId = response.notification.request.content.data?.orderId;
+        console.log('[NotificationService] User interacted with notification:', { orderId });
       });
 
       this.isConfigured = true;
@@ -77,42 +76,20 @@ class RiderNotificationService {
   }
 
   /**
-   * Request push notification permission and register token with backend.
+   * Request push notification permission and register Expo push token with backend.
    */
   public async registerForPushNotifications(): Promise<string | null> {
-    if (Platform.OS === 'web') return null;
-
     try {
-      const { status: existingStatus } = await Notifications.getPermissionsAsync();
-      let finalStatus = existingStatus;
-
-      if (existingStatus !== 'granted') {
-        const { status } = await Notifications.requestPermissionsAsync();
-        finalStatus = status;
-      }
-
-      if (finalStatus !== 'granted') {
-        console.warn('[NotificationService] Push notification permissions not granted by user.');
-        return null;
-      }
-
-      // Try Expo Push Token first, fallback to native Device Push Token
-      let pushToken: string | null = null;
-      try {
-        const tokenRes = await Notifications.getExpoPushTokenAsync();
-        pushToken = tokenRes?.data || null;
-      } catch {
-        const nativeToken = await Notifications.getDevicePushTokenAsync().catch(() => null);
-        pushToken = nativeToken?.data || null;
-      }
-
-      if (pushToken) {
-        this.devicePushToken = pushToken;
-        await riderApi.registerDeviceToken(pushToken, Platform.OS as 'android' | 'ios');
-        console.log('[NotificationService] Registered device push token with Fleet24 backend.');
-      }
-
-      return pushToken;
+      return await this.coordinator.registerForPushNotifications({
+        platformOs: Platform.OS,
+        constants: Constants,
+        getPermissionsAsync: () => Notifications.getPermissionsAsync(),
+        requestPermissionsAsync: () => Notifications.requestPermissionsAsync(),
+        getExpoPushTokenAsync: (options) => Notifications.getExpoPushTokenAsync(options),
+        registerDeviceToken: (token, platform) => riderApi.registerDeviceToken(token, platform),
+        unregisterDeviceToken: () => riderApi.unregisterDeviceToken(),
+        logWarn: (msg) => console.warn(msg),
+      });
     } catch (err: any) {
       console.warn('[NotificationService] Push registration warning:', err?.message || err);
       return null;
@@ -120,17 +97,13 @@ class RiderNotificationService {
   }
 
   /**
-   * Invalidate and unregister token upon rider logout.
+   * Invalidate and unregister token upon rider logout, even across app restarts when memory token is null.
    */
   public async unregisterPushNotifications(): Promise<void> {
-    if (this.devicePushToken) {
-      try {
-        await riderApi.unregisterDeviceToken();
-      } catch (err: any) {
-        console.warn('[NotificationService] Unregister token error:', err?.message || err);
-      }
-      this.devicePushToken = null;
-    }
+    await this.coordinator.unregisterPushNotifications({
+      unregisterDeviceToken: () => riderApi.unregisterDeviceToken(),
+      logWarn: (msg) => console.warn(msg),
+    });
 
     if (this.notificationListener) {
       this.notificationListener.remove();
@@ -143,22 +116,17 @@ class RiderNotificationService {
     this.isConfigured = false;
   }
 
-  /**
-   * Track currently active foreground offer ID to prevent duplicate alerts when Socket.IO is active.
-   */
   public setActiveForegroundOffer(orderId: string | null): void {
-    this.activeForegroundOfferId = orderId;
+    this.coordinator.setActiveForegroundOffer(orderId);
   }
 
   public isOfferActiveInForeground(orderId?: string): boolean {
-    if (!orderId || !this.activeForegroundOfferId) return false;
-    return this.activeForegroundOfferId === orderId;
+    return this.coordinator.isOfferActiveInForeground(orderId);
   }
 
   public getDevicePushToken(): string | null {
-    return this.devicePushToken;
+    return this.coordinator.getDevicePushToken();
   }
 }
 
 export const riderNotificationService = new RiderNotificationService();
-

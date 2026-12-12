@@ -14,8 +14,13 @@ interface Props {
 }
 
 /** Rate a delivered order (food + delivery) and optionally report a problem to Fleet24 support. */
-export function RateOrderModal({ visible, orderId, orderNumber, restaurantName, onClose }: Props) {
-  const [loading, setLoading] = useState(false);
+export function RateOrderModal(props: Props) {
+  if (!props.visible || !props.orderId) return null;
+  return <RateOrderForm key={props.orderId} {...props} />;
+}
+
+function RateOrderForm({ visible, orderId, orderNumber, restaurantName, onClose }: Props) {
+  const [loading, setLoading] = useState(true);
   const [existing, setExisting] = useState<OrderFeedback | null>(null);
   const [food, setFood] = useState(0);
   const [delivery, setDelivery] = useState(0);
@@ -28,19 +33,12 @@ export function RateOrderModal({ visible, orderId, orderNumber, restaurantName, 
 
   useEffect(() => {
     if (!visible || !orderId) return;
-    setExisting(null);
-    setFood(0);
-    setDelivery(0);
-    setComment('');
-    setReporting(false);
-    setIssue(null);
-    setError('');
-    setDone(false);
-    setLoading(true);
+    let active = true;
     getOrderFeedback(orderId)
-      .then(setExisting)
-      .catch(() => setExisting(null))
-      .finally(() => setLoading(false));
+      .then(value => { if (active) setExisting(value); })
+      .catch(() => { if (active) setExisting(null); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [visible, orderId]);
 
   const submit = async () => {

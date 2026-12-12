@@ -1,7 +1,13 @@
 import type { DeliveryStatus } from './orders';
 
+export interface CoordinatePoint {
+  latitude: number;
+  longitude: number;
+}
+
 export interface ActiveDeliverySummary {
   id: string;
+  deliveryId?: string;
   orderId: string;
   orderNumber: string;
   orderStatus: string;
@@ -9,6 +15,7 @@ export interface ActiveDeliverySummary {
   createdAt: string;
   assignedAt: string | null;
   pickedUpAt: string | null;
+  deliveryAgeMinutes?: number;
   restaurant: {
     name: string;
     outletName: string;
@@ -17,7 +24,8 @@ export interface ActiveDeliverySummary {
   rider: {
     id: string;
     fullName: string | null;
-    phone: string;
+    name?: string;
+    phone: string | null;
     vehicleType: string;
     vehicleNumber: string | null;
     isOnline: boolean;
@@ -27,17 +35,16 @@ export interface ActiveDeliverySummary {
     longitude: number;
     updatedAt: string;
     freshness: 'fresh' | 'stale' | 'missing';
-    ageSeconds: number;
+    ageSeconds: number | null;
+    locationAgeSeconds?: number | null;
+    isFresh?: boolean;
   } | null;
   customerLocation: {
-    latitude?: number;
-    longitude?: number;
-    address?: string;
-  } | null;
-  restaurantLocation: {
     latitude: number;
     longitude: number;
+    address?: string;
   } | null;
+  restaurantLocation: CoordinatePoint | null;
 }
 
 export interface ActiveDeliveriesResponse {

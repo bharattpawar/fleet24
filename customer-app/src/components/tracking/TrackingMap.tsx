@@ -21,7 +21,7 @@ export interface TrackingMapProps {
   isStaleLocation: boolean;
 }
 
-export const TRACKING_MAP_HEIGHT = 280;
+export const TRACKING_MAP_HEIGHT = 320;
 const EDGE_PADDING = { top: 70, right: 50, bottom: 50, left: 50 };
 
 /**

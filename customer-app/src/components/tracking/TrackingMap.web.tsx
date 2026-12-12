@@ -7,7 +7,7 @@ import { GOOGLE_MAPS_BROWSER_KEY, loadGoogleMaps } from '../../utils/googleMapsW
 import { isAfterPickup, pointsToFit, trackingStatusLabel, type MapPoint } from '../../utils/trackingMap';
 import type { TrackingMapProps } from './TrackingMap';
 
-export const TRACKING_MAP_HEIGHT = 280;
+export const TRACKING_MAP_HEIGHT = 320;
 
 const toLatLng = (p: MapPoint) => ({ lat: p.latitude, lng: p.longitude });
 

@@ -9,6 +9,13 @@ function assertProductionApiUrl() {
         'for production builds. Set it in eas.json build.production.env or as an EAS environment variable.',
     );
   }
+  const socketUrl = (process.env.EXPO_PUBLIC_SOCKET_URL || '').trim();
+  if (socketUrl && (!/^https:\/\//i.test(socketUrl) || /localhost|127\.0\.0\.1|10\.0\.2\.2/i.test(socketUrl))) {
+    throw new Error('EXPO_PUBLIC_SOCKET_URL must be an https production origin when set.');
+  }
+  if (process.env.EXPO_PUBLIC_DEV_AUTH_BYPASS === 'true') {
+    throw new Error('EXPO_PUBLIC_DEV_AUTH_BYPASS must not be enabled in production builds.');
+  }
 }
 
 module.exports = ({ config }) => {

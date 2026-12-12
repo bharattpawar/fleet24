@@ -166,4 +166,55 @@ describe('LiveDispatchScreen', () => {
       expect(dispatchApi.retryDispatch).toHaveBeenCalledWith('ord-999');
     });
   });
+
+  it('renders null GPS/coordinates safely without NaN and without simulated map placeholders', async () => {
+    vi.mocked(dispatchApi.getActiveDeliveries).mockResolvedValue({
+      total: 1,
+      data: [
+        {
+          id: 'del-safe',
+          orderId: 'ord-safe',
+          orderNumber: 'ORD-SAFE-1',
+          orderStatus: 'out_for_delivery',
+          deliveryStatus: 'picked_up',
+          createdAt: new Date().toISOString(),
+          assignedAt: null,
+          pickedUpAt: null,
+          restaurant: {
+            name: 'Spice Route',
+            outletName: 'Alpha 1',
+            address: 'Alpha 1 Market',
+          },
+          rider: {
+            id: 'rider-safe',
+            fullName: null,
+            name: 'Karan',
+            phone: null,
+            vehicleType: 'scooter',
+            vehicleNumber: null,
+            isOnline: true,
+          },
+          location: {
+            latitude: 28.47,
+            longitude: 77.5,
+            updatedAt: new Date().toISOString(),
+            freshness: 'stale',
+            ageSeconds: null,
+          },
+          customerLocation: null,
+          restaurantLocation: null,
+        },
+      ],
+    });
+
+    renderComponent();
+    const card = await screen.findByText('#ORD-SAFE-1');
+    fireEvent.click(card);
+
+    expect(await screen.findByText(/Order #ORD-SAFE-1 In-Flight Status/)).toBeDefined();
+    expect(screen.queryByText(/NaN/)).toBeNull();
+    expect(screen.queryByText(/Live Telemetry Vector Active/)).toBeNull();
+    expect(screen.getByText('No outlet coordinates')).toBeDefined();
+    expect(screen.getByText('No dropoff coordinates')).toBeDefined();
+  });
 });

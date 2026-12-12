@@ -22,6 +22,7 @@ import { PaymentsService } from '../payments/payments.service';
 import { TrackingPublisherService } from '../tracking/tracking-publisher.service';
 import { FinancialSettingsService } from '../admin/financial-settings.service';
 import { RiderOffersService } from '../riders/rider-offers.service';
+import { NotificationService } from '../riders/notification.service';
 import { RoutingService } from '../routing/routing.service';
 import { computeTaxes } from '../common/utils/taxes';
 import { PromotionsService } from '../promotions/promotions.service';
@@ -49,6 +50,8 @@ export class OrdersService {
     private readonly serviceZones?: ServiceZonesService,
     @Optional()
     private readonly promotionsService?: PromotionsService,
+    @Optional()
+    private readonly notificationService?: NotificationService,
   ) {}
 
   /**
@@ -191,7 +194,6 @@ export class OrdersService {
       throw new BadRequestException('Delivery radius verification failed: Invalid location coordinates');
     }
 
-    let outletRadiusMeters: number | undefined;
     if (outlet.deliveryRadiusKm != null && outlet.deliveryRadiusKm !== '') {
       const parsedRadius =
         typeof outlet.deliveryRadiusKm === 'number'
@@ -202,7 +204,6 @@ export class OrdersService {
           `Delivery radius verification failed: Invalid configured delivery radius: '${outlet.deliveryRadiusKm}'.`,
         );
       }
-      outletRadiusMeters = Math.round(parsedRadius * 1000);
     }
 
     // Resolve authoritative admin financial and serviceability settings
@@ -884,7 +885,7 @@ export class OrdersService {
       });
 
       // Cleanup associated delivery and release rider capacity slot if assigned/accepted
-      await this.riderOffersService.cleanupDeliveryForCancelledOrder(
+      const deliveryCleanup = await this.riderOffersService.cleanupDeliveryForCancelledOrder(
         order.id,
         actorUserId,
         reason,
@@ -898,6 +899,11 @@ export class OrdersService {
         cancellationReason: cancelledOrder.cancellationReason,
         cancelledAt: cancelledOrder.cancelledAt,
         wasPaid: order.status === 'placed',
+        customerId: order.customerId,
+        outletId: order.outletId,
+        wasActorCustomer: actorUserId === order.customerId,
+        releasedRiderId: deliveryCleanup?.releasedRiderId,
+        deliveryId: deliveryCleanup?.deliveryId,
       };
     });
 
@@ -925,6 +931,58 @@ export class OrdersService {
         this.logger.error(
           `Failed to automatically trigger refund for cancelled order ${orderId}: ${msg}`,
         );
+      }
+    }
+
+    // Post-commit Push Notifications (Never block/roll back cancellation)
+    if (this.notificationService) {
+      if (result.wasPaid && result.outletId && this.notificationService.notifyOutletStaff) {
+        this.notificationService
+          .notifyOutletStaff({
+            outletId: result.outletId,
+            orderId: result.id,
+            type: 'order_cancelled',
+            title: 'Order Cancelled',
+            body: `Order ${result.orderNumber} was cancelled.`,
+            data: {
+              orderNumber: result.orderNumber,
+              reason: result.cancellationReason,
+            },
+          })
+          .catch(() => {});
+      }
+
+      if (!result.wasActorCustomer && result.customerId && this.notificationService.notifyCustomer) {
+        this.notificationService
+          .notifyCustomer({
+            userId: result.customerId,
+            appRole: 'customer',
+            orderId: result.id,
+            type: 'order_cancelled',
+            title: 'Order Cancelled',
+            body: `Order ${result.orderNumber} was cancelled: ${result.cancellationReason || 'Order unavailable'}`,
+            data: {
+              orderNumber: result.orderNumber,
+              reason: result.cancellationReason,
+            },
+          })
+          .catch(() => {});
+      }
+
+      if (result.releasedRiderId && result.deliveryId && this.notificationService.notifyRider) {
+        this.notificationService
+          .notifyRider({
+            riderId: result.releasedRiderId,
+            orderId: result.id,
+            deliveryId: result.deliveryId,
+            type: 'offer_cancelled',
+            title: 'Delivery Cancelled',
+            body: `Order ${result.orderNumber} was cancelled and removed from your active queue.`,
+            data: {
+              orderNumber: result.orderNumber,
+            },
+          })
+          .catch(() => {});
       }
     }
 

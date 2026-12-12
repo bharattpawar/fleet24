@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { authStorage } from '../api/storage';
 import { ApiError, apiRequest, onSessionExpired } from '../api/client';
 import { USE_MOCK_DATA, MOCK_USER_PROFILE } from '../api/mockData';
+import { customerNotificationService } from '../services/customerNotificationService';
 
 export interface UserProfile {
   id: string;
@@ -27,6 +28,8 @@ interface AuthContextType {
   user: UserProfile | null;
   requestOtp: (phone: string) => Promise<{ cooldownSeconds: number; expiresInSeconds: number }>;
   verifyOtp: (phone: string, otp: string) => Promise<void>;
+  requestLinkPhoneOtp: (phone: string) => Promise<{ cooldownSeconds: number; expiresInSeconds: number; linkToken: string }>;
+  verifyLinkPhoneOtp: (phone: string, otp: string, linkToken: string) => Promise<UserProfile>;
   loginWithGoogle: (idToken: string) => Promise<{ isNewUser: boolean; needsPhoneVerification: boolean; user: UserProfile }>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -82,6 +85,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return onSessionExpired(() => setUser(null));
   }, []);
 
+  useEffect(() => {
+    if (user?.id && !USE_MOCK_DATA) {
+      customerNotificationService.registerForPushNotifications(user.id).catch(() => {});
+    }
+  }, [user?.id]);
+
   const requestOtp = async (phone: string) => {
     if (USE_MOCK_DATA) {
       return { message: 'Mock OTP sent (use 123456)', cooldownSeconds: 30, expiresInSeconds: 300 };
@@ -116,6 +125,49 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     await authStorage.setTokens(res.tokens.accessToken, res.tokens.refreshToken);
     setUser(res.user);
+  };
+
+  const requestLinkPhoneOtp = async (phone: string) => {
+    if (USE_MOCK_DATA) {
+      return {
+        message: 'Mock OTP sent (use 123456)',
+        cooldownSeconds: 30,
+        expiresInSeconds: 300,
+        linkToken: 'mock_phone_link_token',
+      };
+    }
+    return apiRequest<{
+      message: string;
+      cooldownSeconds: number;
+      expiresInSeconds: number;
+      linkToken: string;
+    }>('/auth/phone/link/request', {
+      method: 'POST',
+      body: JSON.stringify({ phone }),
+    });
+  };
+
+  const verifyLinkPhoneOtp = async (phone: string, otp: string, linkToken: string) => {
+    if (USE_MOCK_DATA) {
+      const updatedUser: UserProfile = {
+        ...(user ?? MOCK_USER_PROFILE),
+        phone,
+      };
+      setUser(updatedUser);
+      return updatedUser;
+    }
+
+    const res = await apiRequest<{
+      user: UserProfile;
+      tokens: { accessToken: string; refreshToken: string };
+    }>('/auth/phone/link/verify', {
+      method: 'POST',
+      body: JSON.stringify({ phone, otp, linkToken }),
+    });
+
+    await authStorage.setTokens(res.tokens.accessToken, res.tokens.refreshToken);
+    setUser(res.user);
+    return res.user;
   };
 
   const loginWithGoogle = async (idToken: string) => {
@@ -153,6 +205,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const logout = async () => {
     try {
       if (!USE_MOCK_DATA) {
+        await customerNotificationService.unregisterPushNotifications().catch(() => {});
         await apiRequest('/auth/logout', { method: 'POST' });
       }
     } catch {
@@ -171,6 +224,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         user,
         requestOtp,
         verifyOtp,
+        requestLinkPhoneOtp,
+        verifyLinkPhoneOtp,
         loginWithGoogle,
         logout,
         refreshProfile,

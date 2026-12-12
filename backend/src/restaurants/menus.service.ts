@@ -9,7 +9,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { eq, desc, and, inArray, sql } from 'drizzle-orm';
 import { DRIZZLE_CONNECTION } from '../database/database.constants';
 import * as schema from '../database/schema';
-import { calculateDistanceKm, isWithinDeliveryRadius } from '../common/utils/geo';
+import { calculateDistanceKm } from '../common/utils/geo';
 import {
   CreateMenuCategoryDto,
   UpdateMenuCategoryDto,
@@ -581,17 +581,6 @@ export class MenusService {
           const outletLat = Number(o.latitude);
           const outletLon = Number(o.longitude);
           if (isNaN(outletLat) || isNaN(outletLon)) continue;
-
-          let outletRadiusMeters: number | undefined;
-          if (o.deliveryRadiusKm != null && o.deliveryRadiusKm !== '') {
-            const parsed =
-              typeof o.deliveryRadiusKm === 'number'
-                ? o.deliveryRadiusKm
-                : parseFloat(o.deliveryRadiusKm);
-            if (!isNaN(parsed) && isFinite(parsed) && parsed > 0) {
-              outletRadiusMeters = Math.round(parsed * 1000);
-            }
-          }
 
           // Option A: Active Admin road-distance limit is authoritative across platform (default 3000m).
           // Individual outlet deliveryRadiusKm cannot override the platform serviceability threshold.

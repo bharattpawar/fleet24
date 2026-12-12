@@ -195,7 +195,7 @@ describe('Database-Backed Financial Concurrency Integration Tests', () => {
       const client1 = await pool.connect();
       const client2 = await pool.connect();
 
-      const simulateCreditConsume = async (client: any, _ordId?: string) => {
+      const simulateCreditConsume = async (client: any) => {
         try {
           await client.query('BEGIN');
 
@@ -234,8 +234,8 @@ describe('Database-Backed Financial Concurrency Integration Tests', () => {
       };
 
       const [c1, c2] = await Promise.all([
-        simulateCreditConsume(client1, 'ord-1'),
-        simulateCreditConsume(client2, 'ord-2'),
+        simulateCreditConsume(client1),
+        simulateCreditConsume(client2),
       ]);
 
       const extraFlags = [c1.isExtra, c2.isExtra].sort();

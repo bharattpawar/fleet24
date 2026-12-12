@@ -175,6 +175,12 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
         const parsed = Linking.parse(browserResult.url);
         const params = parsed.queryParams || {};
 
+        if (params.status === 'failed') {
+          const reason = typeof params.reason === 'string' && params.reason.trim() ? params.reason.trim() : 'Payment failed.';
+          setPaymentNotice(`${reason} Tap Complete Payment to try again.`);
+          return;
+        }
+
         if (params.status === 'cancelled') {
           setPaymentNotice('Checkout cancelled. Check the order below for the latest payment status.');
           return;
@@ -191,6 +197,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
             orderId: string;
             orderStatus: string;
             paymentStatus: string;
+            isConflict?: boolean;
           }>('/payments/verify', {
             method: 'POST',
             body: JSON.stringify({
@@ -202,6 +209,18 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
 
           if (verifyResult.verified && verifyResult.orderId === order.id && verifyResult.paymentStatus === 'captured' && verifyResult.orderStatus === 'placed') {
             Alert.alert('Payment Successful!', `Order #${order.orderNumber} is confirmed.`);
+            return;
+          }
+
+          if (
+            verifyResult.verified &&
+            verifyResult.orderId === order.id &&
+            verifyResult.paymentStatus === 'captured' &&
+            (verifyResult.orderStatus === 'payment_conflict' || verifyResult.isConflict)
+          ) {
+            setPaymentNotice(
+              `Payment for order #${order.orderNumber} was captured while another order was already active. It is under review for a refund.`,
+            );
             return;
           }
         }

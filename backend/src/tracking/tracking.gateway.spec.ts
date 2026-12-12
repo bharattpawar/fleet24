@@ -118,6 +118,79 @@ describe('TrackingGateway & TrackingPublisherService', () => {
       expect(mockSocket.disconnect).toHaveBeenCalledWith(true);
     });
 
+    it('rejects disallowed browser Origin headers before verifying JWT or joining rooms', async () => {
+      mockConfigService.get.mockImplementation((key: string) => {
+        if (key === 'CORS_ORIGINS') return 'https://kitchen.fleet24.in,https://admin.fleet24.in';
+        if (key === 'NODE_ENV') return 'production';
+        return 'jwt-secret-key';
+      });
+
+      const mockSocket: Partial<AuthenticatedSocket> = {
+        id: 'socket-bad-origin',
+        handshake: {
+          auth: { token: 'valid-jwt-token' },
+          headers: { origin: 'https://evil.example.com' },
+        } as any,
+        join: jest.fn(),
+        emit: jest.fn(),
+        disconnect: jest.fn(),
+      };
+
+      await gateway.handleConnection(mockSocket as AuthenticatedSocket);
+
+      expect(mockSocket.emit).toHaveBeenCalledWith(
+        DELIVERY_WS_EVENTS.ERROR,
+        expect.objectContaining({ code: 'ORIGIN_NOT_ALLOWED' }),
+      );
+      expect(mockSocket.disconnect).toHaveBeenCalledWith(true);
+      expect(mockJwtService.verifyAsync).not.toHaveBeenCalled();
+      expect(mockSocket.join).not.toHaveBeenCalled();
+    });
+
+    it('accepts allowlisted browser origins in production and preserves native clients without Origin', async () => {
+      mockConfigService.get.mockImplementation((key: string) => {
+        if (key === 'CORS_ORIGINS') return 'https://kitchen.fleet24.in,https://admin.fleet24.in';
+        if (key === 'NODE_ENV') return 'production';
+        return 'jwt-secret-key';
+      });
+
+      mockJwtService.verifyAsync.mockResolvedValue({
+        userId: 'staff-user-1',
+        roles: ['restaurant_staff'],
+      });
+      mockDb.query.restaurantStaff.findMany.mockResolvedValue([
+        { outletId: 'outlet-alpha' },
+      ]);
+
+      const browserSocket: Partial<AuthenticatedSocket> = {
+        id: 'socket-browser-ok',
+        handshake: {
+          auth: { token: 'valid-jwt-token' },
+          headers: { origin: 'https://kitchen.fleet24.in' },
+        } as any,
+        join: jest.fn(),
+        emit: jest.fn(),
+        disconnect: jest.fn(),
+      };
+      await gateway.handleConnection(browserSocket as AuthenticatedSocket);
+      expect(browserSocket.disconnect).not.toHaveBeenCalled();
+      expect(browserSocket.join).toHaveBeenCalledWith('outlet:outlet-alpha');
+
+      const nativeSocket: Partial<AuthenticatedSocket> = {
+        id: 'socket-native-no-origin',
+        handshake: {
+          auth: { token: 'valid-jwt-token' },
+          headers: {},
+        } as any,
+        join: jest.fn(),
+        emit: jest.fn(),
+        disconnect: jest.fn(),
+      };
+      await gateway.handleConnection(nativeSocket as AuthenticatedSocket);
+      expect(nativeSocket.disconnect).not.toHaveBeenCalled();
+      expect(nativeSocket.join).toHaveBeenCalledWith('outlet:outlet-alpha');
+    });
+
     it('rejects connection when JWT verification fails', async () => {
       const mockSocket: Partial<AuthenticatedSocket> = {
         id: 'socket-789',

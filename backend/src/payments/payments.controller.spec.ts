@@ -305,5 +305,64 @@ describe('PaymentsController & PaymentsService - Step 2 Verification', () => {
       // Ensure payments table was NOT updated to 'failed'
       expect(mockDb.update).not.toHaveBeenCalled();
     });
+
+    it('uses x-razorpay-event-id header for deduplication when payload omits event_id', async () => {
+      const payloadObj = {
+        event: 'payment.captured',
+        payload: { payment: { entity: { id: 'pay_123', order_id: 'order_123' } } },
+      };
+      const rawPayload = Buffer.from(JSON.stringify(payloadObj));
+      const validSig = crypto
+        .createHmac('sha256', TEST_WEBHOOK_SECRET)
+        .update(rawPayload)
+        .digest('hex');
+
+      mockDb.query.paymentWebhookEvents.findFirst.mockResolvedValue({
+        eventId: 'evt_hdr_987',
+      });
+
+      const result = await controller.handleWebhook(
+        { rawBody: rawPayload } as any,
+        validSig,
+        'evt_hdr_987',
+      );
+      expect(result.received).toBe(true);
+      expect(result.reason).toContain('Duplicate event');
+      expect(mockDb.query.paymentWebhookEvents.findFirst).toHaveBeenCalled();
+    });
+
+    it('rejects webhook when raw body is missing and body is empty', async () => {
+      await expect(
+        controller.handleWebhook({ body: {} } as any, 'some-sig', 'evt_1'),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('ignores order.paid webhook when order amount mismatches stored payment', async () => {
+      const payloadObj = {
+        event: 'order.paid',
+        payload: {
+          order: { entity: { id: 'order_RZP_123', status: 'paid', amount: 1000, currency: 'INR' } },
+        },
+      };
+      const rawPayload = JSON.stringify(payloadObj);
+      const validSig = crypto
+        .createHmac('sha256', TEST_WEBHOOK_SECRET)
+        .update(rawPayload)
+        .digest('hex');
+
+      mockDb.query.paymentWebhookEvents.findFirst.mockResolvedValue(null);
+      mockDb.query.payments.findFirst.mockResolvedValue({
+        id: 'p1',
+        providerOrderId: 'order_RZP_123',
+        amount: '200.00',
+        currency: 'INR',
+        status: 'pending',
+        order: { id: orderId, customerId, status: 'pending_payment' },
+      });
+
+      const result = await service.handleWebhook(rawPayload, validSig, 'evt_order_paid_mismatch');
+      expect(result.received).toBe(true);
+      expect(mockDb.transaction).not.toHaveBeenCalled();
+    });
   });
 });

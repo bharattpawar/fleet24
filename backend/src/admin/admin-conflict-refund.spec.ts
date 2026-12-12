@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
+import { BadRequestException } from '@nestjs/common';
 import { AdminOperationsService } from './admin-operations.service';
 import { RiderAssignmentService } from '../riders/rider-assignment.service';
 import { PaymentsService } from '../payments/payments.service';
@@ -15,7 +15,6 @@ describe('AdminOperationsService - Atomic Approval & Safe Refund Reservation (St
 
   const adminUserId = 'adm-00000000-0000-4000-8000-000000000001';
   const orderId = 'ord-conflict-0001';
-  const customerId = 'cust-0001';
 
   beforeEach(async () => {
     mockDb = {
@@ -113,13 +112,6 @@ describe('AdminOperationsService - Atomic Approval & Safe Refund Reservation (St
 
   describe('1. Atomicity of Admin Approval & Refund Reservation', () => {
     it('executes validation, refund reservation, admin metadata, and audit log in ONE shared transaction', async () => {
-      const mockOrder = {
-        id: orderId,
-        orderNumber: 'FL-CONF-001',
-        status: 'payment_conflict',
-        totalPayable: '250.00',
-      };
-
       const mockPayment = {
         id: 'pay-1',
         amount: '250.00',

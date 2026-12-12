@@ -402,14 +402,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     </View>
   ) : (
     <View style={styles.empty}>
-      <Text style={styles.emptyTitle}>{favouritesOnly ? 'No favourites here yet' : 'No matching kitchens'}</Text>
+      <Text style={styles.emptyTitle}>{favouritesOnly ? 'No favourites here yet' : filterActive || openOnly || vegMode ? 'No matching kitchens' : 'No kitchens at this address'}</Text>
       <Text style={styles.emptySubtitle}>
-        {favouritesOnly ? 'Tap the heart on a restaurant to save it.' : vegMode ? 'Veg mode is on. Turn it off to see every kitchen.' : 'Try another filter.'}
+        {favouritesOnly ? 'Tap the heart on a restaurant to save it.' : vegMode ? 'Veg mode is on. Turn it off to see every kitchen.' : filterActive || openOnly ? 'Clear your filters to explore more kitchens.' : 'Try another delivery address to find kitchens serving your area.'}
       </Text>
       {filterActive || openOnly ? (
         <TouchableOpacity accessibilityRole="button" onPress={() => { clearFilters(); setOpenOnly(false); }} style={styles.retry}>
           <Text style={styles.retryText}>Clear filters</Text>
         </TouchableOpacity>
+      ) : vegMode ? (
+        <TouchableOpacity accessibilityRole="button" onPress={() => onToggleVeg?.()} style={styles.retry}><Text style={styles.retryText}>Show all food</Text></TouchableOpacity>
+      ) : !favouritesOnly ? (
+        <TouchableOpacity accessibilityRole="button" onPress={openAddressPicker} style={styles.retry}><Text style={styles.retryText}>Change delivery address</Text></TouchableOpacity>
       ) : null}
     </View>
   );
@@ -420,6 +424,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         <View style={styles.loading}>
           <ActivityIndicator color={home.accent} size="large" />
           <Text style={styles.loadingText}>Finding kitchens near you…</Text>
+          <View style={{ alignSelf: 'stretch', gap: 18, padding: 22 }} accessibilityElementsHidden>
+            {[0, 1, 2].map(index => <View key={index} style={{ flexDirection: 'row', gap: 14, backgroundColor: '#FFFFFF', padding: 14, borderRadius: 20 }}>
+              <View style={{ width: 86, height: 86, borderRadius: 16, backgroundColor: '#E7EEE8' }} />
+              <View style={{ flex: 1, gap: 12, paddingVertical: 8 }}><View style={{ height: 15, width: '78%', borderRadius: 5, backgroundColor: '#E7EEE8' }} /><View style={{ height: 11, width: '55%', borderRadius: 5, backgroundColor: '#EEF3EF' }} /><View style={{ height: 11, width: '65%', borderRadius: 5, backgroundColor: '#EEF3EF' }} /></View>
+            </View>)}
+          </View>
         </View>
       ) : (
         <FlatList

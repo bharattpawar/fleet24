@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { ForbiddenException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { RestaurantsService } from './restaurants.service';
@@ -10,7 +10,6 @@ import { AuthenticatedUserPayload } from '../auth/decorators/auth.decorators';
 
 describe('RestaurantProfile & Financial APIs', () => {
   let controller: RestaurantProfileController;
-  let service: RestaurantsService;
   let mockDb: any;
   let mockOutletAuthService: any;
   let mockJwtService: any;
@@ -115,7 +114,6 @@ describe('RestaurantProfile & Financial APIs', () => {
     }).compile();
 
     controller = module.get<RestaurantProfileController>(RestaurantProfileController);
-    service = module.get<RestaurantsService>(RestaurantsService);
   });
 
   describe('1. Profile API (GET /api/v1/restaurant/profile)', () => {

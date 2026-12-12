@@ -1,19 +1,30 @@
-import { isPrivateDevelopmentOrigin, parseCorsOrigins } from './config/cors-origins';
+import { isAllowedOrigin, parseCorsOrigins } from './config/cors-origins';
+import { buildHelmetOptions } from './config/security-headers';
+import { parseTrustProxySetting } from './config/trust-proxy';
+import { CorsIoAdapter } from './config/cors-io.adapter';
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     logger: ['error', 'warn', 'log'],
     rawBody: true, // Enables req.rawBody on all routes without breaking body parsers
   });
 
   const configService = app.get(ConfigService);
+  const isDevelopment = configService.get<string>('NODE_ENV') === 'development';
+
+  const trustProxy = parseTrustProxySetting(configService.get<string>('TRUST_PROXY'));
+  app.set('trust proxy', trustProxy);
+  app.use(helmet(buildHelmetOptions(!isDevelopment)));
+  app.enableShutdownHooks();
 
   // Global uncaught exception protection against transient network drops (e.g. Supabase connection resets)
   process.on('uncaughtException', (err: any) => {
@@ -50,15 +61,10 @@ async function bootstrap() {
 
   // CORS Configuration
   const allowedOrigins = parseCorsOrigins(configService.get<string>('CORS_ORIGINS'));
-  const isDevelopment = configService.get<string>('NODE_ENV') === 'development';
 
   app.enableCors({
     origin: (origin, callback) => {
-      // Allow requests with no origin (e.g. mobile apps React Native / Expo, curl, Postman)
-      if (!origin) {
-        return callback(null, true);
-      }
-      if (allowedOrigins.includes(origin) || (isDevelopment && isPrivateDevelopmentOrigin(origin))) {
+      if (isAllowedOrigin(origin, allowedOrigins, isDevelopment)) {
         return callback(null, true);
       }
       callback(new Error(`Origin '${origin}' is not allowed by CORS policy.`));
@@ -66,6 +72,8 @@ async function bootstrap() {
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     credentials: true,
   });
+
+  app.useWebSocketAdapter(new CorsIoAdapter(app));
 
   const port = configService.get<number>('PORT', 4000);
   await app.listen(port);

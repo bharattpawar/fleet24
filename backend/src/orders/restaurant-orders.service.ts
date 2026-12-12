@@ -1,6 +1,7 @@
 import {
   Injectable,
   Inject,
+  Optional,
   NotFoundException,
   BadRequestException,
   ForbiddenException,
@@ -21,6 +22,7 @@ import {
 import { PaymentsService } from '../payments/payments.service';
 import { RiderAssignmentService } from '../riders/rider-assignment.service';
 import { RiderOffersService } from '../riders/rider-offers.service';
+import { NotificationService } from '../riders/notification.service';
 
 @Injectable()
 export class RestaurantOrdersService {
@@ -35,6 +37,8 @@ export class RestaurantOrdersService {
     private readonly riderAssignmentService: RiderAssignmentService,
     @Inject(forwardRef(() => RiderOffersService))
     private readonly riderOffersService: RiderOffersService,
+    @Optional()
+    private readonly notificationService?: NotificationService,
   ) {}
 
   /**
@@ -325,6 +329,9 @@ export class RestaurantOrdersService {
       return {
         orderId: updatedOrder.id,
         orderNumber: updatedOrder.orderNumber,
+        customerId: order.customerId,
+        outletId: order.outletId,
+        outletName: order.outlet?.name || 'Restaurant',
         previousStatus: order.status,
         currentStatus: updatedOrder.status,
         updatedAt: updatedOrder.updatedAt,
@@ -376,6 +383,50 @@ export class RestaurantOrdersService {
         this.logger.error(
           `Automatic rider assignment failed for order ${orderId}: ${msg}`,
         );
+      }
+    }
+
+    // 10. Post-commit Customer Push Notification (Never throws, no handover OTP)
+    if (result.customerId && this.notificationService?.notifyCustomer) {
+      const pushCopy: Record<string, { title: string; body: string }> = {
+        [RestaurantUpdatableStatus.CONFIRMED]: {
+          title: 'Order Confirmed',
+          body: `${result.outletName} confirmed order ${result.orderNumber} and is getting started.`,
+        },
+        [RestaurantUpdatableStatus.PREPARING]: {
+          title: 'Food Being Prepared',
+          body: `${result.outletName} is preparing order ${result.orderNumber}.`,
+        },
+        [RestaurantUpdatableStatus.READY_FOR_PICKUP]: {
+          title: 'Order Ready for Pickup',
+          body: `Order ${result.orderNumber} is packed and waiting for pickup.`,
+        },
+        [RestaurantUpdatableStatus.REJECTED]: {
+          title: 'Order Rejected',
+          body: `${result.outletName} could not accept order ${result.orderNumber}. A refund will be processed if paid.`,
+        },
+      };
+      const copy = pushCopy[dto.status];
+      if (copy) {
+        this.notificationService
+          .notifyCustomer({
+            userId: result.customerId,
+            appRole: 'customer',
+            orderId: result.orderId,
+            type: `order_${result.currentStatus}`,
+            title: copy.title,
+            body: copy.body,
+            data: {
+              orderNumber: result.orderNumber,
+              status: result.currentStatus,
+              outletName: result.outletName,
+            },
+          })
+          .catch((err) => {
+            this.logger.warn(
+              `Customer push notification failed for order ${result.orderNumber}: ${err?.message || err}`,
+            );
+          });
       }
     }
 

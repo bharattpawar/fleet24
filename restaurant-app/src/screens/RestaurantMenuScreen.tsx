@@ -458,7 +458,7 @@ export const RestaurantMenuScreen: React.FC<{ onNavigateToOutlets?: () => void }
                     )}
                     <View style={styles.stockStatusContainer}>
                       <Text style={[styles.stockLabel, isAvailable ? styles.stockLabelIn : styles.stockLabelOut]}>
-                        {togglingItemId === item.id ? 'Updating…' : isAvailable ? 'Available' : 'Unavailable'}
+                        {togglingItemId === item.id ? 'Updating…' : isAvailable ? 'Available to order' : 'Sold out'}
                       </Text>
                       <Switch
                         accessibilityLabel={`Availability for ${item.name}`}

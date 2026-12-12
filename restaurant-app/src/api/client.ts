@@ -2,9 +2,17 @@ import Constants from 'expo-constants';
 import { resolveApiBaseUrl } from './apiBaseUrl';
 import { authStorage } from './storage';
 
+const IS_DEV_RUNTIME =
+  process.env.NODE_ENV === 'test'
+    ? true
+    : typeof __DEV__ === 'boolean'
+      ? __DEV__
+      : process.env.NODE_ENV !== 'production';
+
 export const API_BASE_URL = resolveApiBaseUrl(
   process.env.EXPO_PUBLIC_API_URL,
-  __DEV__ ? Constants.expoConfig?.hostUri : undefined,
+  IS_DEV_RUNTIME ? Constants.expoConfig?.hostUri : undefined,
+  IS_DEV_RUNTIME,
 );
 
 export const SOCKET_URL = process.env.EXPO_PUBLIC_SOCKET_URL?.trim() || new URL(API_BASE_URL).origin;
@@ -19,9 +27,14 @@ export interface ApiResponse<T> {
 
 export type AuthFailureListener = (reason: 'session_expired' | 'unauthorized') => void;
 
+export type RefreshSessionResult =
+  | { kind: 'ok'; accessToken: string }
+  | { kind: 'rejected' }
+  | { kind: 'network' };
+
 let authFailureListener: AuthFailureListener | null = null;
 let isLoggingOut = false;
-let refreshPromise: Promise<string | null> | null = null;
+let refreshPromise: Promise<RefreshSessionResult> | null = null;
 
 export function setAuthFailureListener(listener: AuthFailureListener | null) {
   authFailureListener = listener;
@@ -33,19 +46,30 @@ export function resetAuthFailureState() {
 }
 
 /**
- * Single-flight refresh token rotation handler.
- * Concurrently queued requests await the same refresh operation.
+ * Single-flight session expiry notification across HTTP and WebSocket auth failures.
  */
-export async function attemptTokenRefresh(): Promise<string | null> {
+export async function notifySessionExpired(source = 'session'): Promise<void> {
+  if (isLoggingOut) return;
+  isLoggingOut = true;
+  console.warn(`[Restaurant API Client] Session expired (${source}). Initiating automatic logout.`);
+  await authStorage.clear();
+  authFailureListener?.('session_expired');
+}
+
+/**
+ * Single-flight refresh token rotation handler returning whether refresh succeeded,
+ * was definitively rejected by auth, or hit a transient network/server error.
+ */
+export async function refreshAuthSession(): Promise<RefreshSessionResult> {
   if (refreshPromise) {
     return refreshPromise;
   }
 
-  refreshPromise = (async () => {
+  refreshPromise = (async (): Promise<RefreshSessionResult> => {
     try {
       const refreshToken = await authStorage.getRefreshToken();
       if (!refreshToken) {
-        return null;
+        return { kind: 'rejected' };
       }
 
       const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
@@ -54,8 +78,12 @@ export async function attemptTokenRefresh(): Promise<string | null> {
         body: JSON.stringify({ refreshToken }),
       });
 
+      if (response.status === 400 || response.status === 401 || response.status === 403) {
+        return { kind: 'rejected' };
+      }
+
       if (!response.ok) {
-        return null;
+        return { kind: 'network' };
       }
 
       const resText = await response.text();
@@ -63,24 +91,33 @@ export async function attemptTokenRefresh(): Promise<string | null> {
       try {
         resData = JSON.parse(resText);
       } catch {
-        return null;
+        return { kind: 'network' };
       }
 
       const tokens = resData?.data?.tokens || resData?.tokens;
       if (tokens?.accessToken) {
         await authStorage.setTokens(tokens.accessToken, tokens.refreshToken);
-        return tokens.accessToken;
+        return { kind: 'ok', accessToken: tokens.accessToken };
       }
-      return null;
+      return { kind: 'rejected' };
     } catch (e) {
       console.warn('[Restaurant API Client] Token refresh network error:', e);
-      return null;
+      return { kind: 'network' };
     } finally {
       refreshPromise = null;
     }
   })();
 
   return refreshPromise;
+}
+
+/**
+ * Single-flight refresh token rotation handler.
+ * Concurrently queued requests await the same refresh operation.
+ */
+export async function attemptTokenRefresh(): Promise<string | null> {
+  const result = await refreshAuthSession();
+  return result.kind === 'ok' ? result.accessToken : null;
 }
 
 /**
@@ -149,12 +186,7 @@ export async function apiRequest<T>(
       }
 
       // Refresh failed or no refresh token -> Trigger single-flight automatic logout
-      if (!isLoggingOut) {
-        isLoggingOut = true;
-        console.warn(`[Restaurant API Client] Session expired at ${endpoint}. Initiating automatic logout.`);
-        await authStorage.clear();
-        authFailureListener?.('session_expired');
-      }
+      await notifySessionExpired(endpoint);
 
       throw new Error('Your session has expired. Please log in again.');
     }

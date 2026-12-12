@@ -29,3 +29,21 @@ export function isPrivateDevelopmentOrigin(origin: string): boolean {
     (first === 172 && second >= 16 && second <= 31) ||
     (first === 192 && second === 168);
 }
+
+/**
+ * Shared origin check for HTTP and WebSocket connections.
+ * Requests with no Origin header (native React Native / Expo clients) are preserved.
+ */
+export function isAllowedOrigin(
+  origin: string | undefined,
+  allowedOrigins: string[],
+  isDevelopment: boolean,
+): boolean {
+  if (!origin) return true;
+  const parsed = parseHttpOrigin(origin.trim());
+  if (!parsed) return false;
+  return (
+    allowedOrigins.includes(parsed.origin) ||
+    (isDevelopment && isPrivateDevelopmentOrigin(parsed.origin))
+  );
+}

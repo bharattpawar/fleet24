@@ -7,10 +7,12 @@ import { DRIZZLE_CONNECTION } from '../database/database.constants';
 import { PaymentsService } from '../payments/payments.service';
 import { RiderAssignmentService } from '../riders/rider-assignment.service';
 import { RiderOffersService } from '../riders/rider-offers.service';
+import { NotificationService } from '../riders/notification.service';
 
 describe('RestaurantOrdersService (Unit Tests)', () => {
   let service: RestaurantOrdersService;
   let mockDb: any;
+  let mockNotificationService: { notifyCustomer: jest.Mock };
 
   const staffUserId = 'staff-user-1';
   const authorizedOutletId = 'outlet-1';
@@ -66,6 +68,10 @@ describe('RestaurantOrdersService (Unit Tests)', () => {
       }),
     };
 
+    mockNotificationService = {
+      notifyCustomer: jest.fn().mockResolvedValue(true),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         RestaurantOrdersService,
@@ -78,6 +84,7 @@ describe('RestaurantOrdersService (Unit Tests)', () => {
             cleanupDeliveryForCancelledOrder: jest.fn().mockResolvedValue({}),
           },
         },
+        { provide: NotificationService, useValue: mockNotificationService },
       ],
     }).compile();
 
@@ -411,6 +418,46 @@ describe('RestaurantOrdersService (Unit Tests)', () => {
           unauthorizedOutletId,
         ),
       ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('dispatches customer notification after commit and succeeds even when push delivery fails', async () => {
+      mockDb.query.orders.findFirst.mockResolvedValueOnce({
+        id: orderId,
+        orderNumber: 'FL-555',
+        customerId: 'cust-1',
+        outletId: authorizedOutletId,
+        status: 'confirmed',
+        outlet: { id: authorizedOutletId, name: 'Spice Hub' },
+      });
+      mockDb.query.restaurantStaff.findMany.mockResolvedValueOnce([
+        { outletId: authorizedOutletId },
+      ]);
+      mockDb.update.mockReturnValueOnce({
+        set: jest.fn().mockReturnValue({
+          where: jest.fn().mockReturnValue({
+            returning: jest.fn().mockResolvedValue([
+              { id: orderId, orderNumber: 'FL-555', status: 'preparing', updatedAt: new Date() },
+            ]),
+          }),
+        }),
+      });
+      mockNotificationService.notifyCustomer.mockRejectedValueOnce(new Error('Expo timeout'));
+
+      const res = await service.updateOrderStatus(staffUserId, ['restaurant_staff'], orderId, {
+        status: RestaurantUpdatableStatus.PREPARING,
+      });
+
+      expect(res.currentStatus).toBe('preparing');
+      expect(mockNotificationService.notifyCustomer).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'cust-1',
+          appRole: 'customer',
+          orderId,
+          type: 'order_preparing',
+        }),
+      );
+      const sentCall = mockNotificationService.notifyCustomer.mock.calls[0][0];
+      expect(sentCall.data).not.toHaveProperty('deliveryOtp');
     });
   });
 });

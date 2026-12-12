@@ -1,22 +1,23 @@
-import React, { useEffect, useRef } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Animated,
-  Easing,
-  TouchableOpacity,
-} from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, spacing, borderRadius } from '../theme/tokens';
+import { colors, spacing } from '../theme/tokens';
 import { RiderLocationUpdate } from '../api/riderApi';
 import { GpsStatus } from '../services/locationService';
 import { appStyles } from '../theme/appStyles';
+import { Coordinate, toCoordinate } from '../utils/address';
+import { GOOGLE_MAPS_BROWSER_KEY, loadGoogleMaps } from '../utils/googleMapsWeb';
 
 export interface RiderMapProps {
   riderLocation?: RiderLocationUpdate | null;
   outletLocation?: { latitude: number; longitude: number; name?: string } | null;
-  customerLocation?: { latitude?: number; longitude?: number; address?: string; addressLine1?: string; street?: string } | null;
+  customerLocation?: {
+    latitude?: number;
+    longitude?: number;
+    address?: string;
+    addressLine1?: string;
+    street?: string;
+  } | null;
   deliveryStatus?: string;
   isOnline: boolean;
   isMockMode?: boolean;
@@ -29,6 +30,12 @@ export interface RiderMapProps {
   height?: number;
 }
 
+const toLatLng = (p: Coordinate) => ({ lat: p.latitude, lng: p.longitude });
+
+/**
+ * Web Rider Map (Google Maps JavaScript API).
+ * Native platforms use RiderMap.native.tsx via Metro resolution.
+ */
 export const RiderMap: React.FC<RiderMapProps> = ({
   riderLocation,
   outletLocation,
@@ -44,54 +51,30 @@ export const RiderMap: React.FC<RiderMapProps> = ({
   onCloseExpanded,
   height = 300,
 }) => {
-  // Pulse animation for live rider marker
-  const pulseAnim = useRef(new Animated.Value(1)).current;
-  const radarAnim = useRef(new Animated.Value(0)).current;
+  const hostRef = useRef<any>(null);
+  const mapRef = useRef<any>(null);
+  const overlays = useRef<{ rider?: any; pickup?: any; dropoff?: any; route?: any }>({});
+  const [failed, setFailed] = useState(!GOOGLE_MAPS_BROWSER_KEY);
+  const [ready, setReady] = useState(false);
 
-  useEffect(() => {
-    const pulseLoop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, {
-          toValue: 1.5,
-          duration: 1500,
-          easing: Easing.out(Easing.ease),
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulseAnim, {
-          toValue: 1,
-          duration: 1500,
-          easing: Easing.in(Easing.ease),
-          useNativeDriver: true,
-        }),
-      ]),
-    );
+  const rider = useMemo(
+    () => toCoordinate(riderLocation?.latitude, riderLocation?.longitude),
+    [riderLocation?.latitude, riderLocation?.longitude],
+  );
+  const pickup = useMemo(
+    () => toCoordinate(outletLocation?.latitude, outletLocation?.longitude),
+    [outletLocation?.latitude, outletLocation?.longitude],
+  );
+  const dropoff = useMemo(
+    () => toCoordinate(customerLocation?.latitude, customerLocation?.longitude),
+    [customerLocation?.latitude, customerLocation?.longitude],
+  );
+  const points = useMemo(
+    () => [rider, pickup, dropoff].filter((p): p is Coordinate => p !== null),
+    [rider, pickup, dropoff],
+  );
 
-    const radarLoop = Animated.loop(
-      Animated.timing(radarAnim, {
-        toValue: 1,
-        duration: 3500,
-        easing: Easing.linear,
-        useNativeDriver: true,
-      }),
-    );
-
-    pulseLoop.start();
-    if (isOnline) {
-      radarLoop.start();
-    }
-
-    return () => {
-      pulseLoop.stop();
-      radarLoop.stop();
-    };
-  }, [isOnline]);
-
-  const radarRotate = radarAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '360deg'],
-  });
-
-  const hasCoordinates = Number.isFinite(riderLocation?.latitude) && Number.isFinite(riderLocation?.longitude);
+  const hasCoordinates = rider !== null;
   const gpsActive = !isMockMode && hasCoordinates && gpsStatus === 'active';
   const permissionRequired = gpsStatus === 'permission_denied' || gpsStatus === 'services_disabled';
   const gpsLabels: Record<GpsStatus, string> = {
@@ -105,113 +88,174 @@ export const RiderMap: React.FC<RiderMapProps> = ({
     error: 'GPS unavailable',
   };
   const gpsBadgeLabel = isMockMode ? 'Simulated location' : gpsLabels[gpsStatus];
-  const gpsDotColor = gpsActive ? colors.online : permissionRequired || gpsStatus === 'error' ? colors.error : colors.warning;
+  const gpsDotColor = gpsActive
+    ? colors.online
+    : permissionRequired || gpsStatus === 'error'
+      ? colors.error
+      : colors.warning;
+
+  const fit = () => {
+    const maps = window.google?.maps;
+    if (!maps || !mapRef.current || points.length === 0) return;
+    if (points.length === 1) {
+      mapRef.current.setCenter(toLatLng(points[0]));
+      mapRef.current.setZoom(15);
+      return;
+    }
+    const bounds = new maps.LatLngBounds();
+    points.forEach((p) => bounds.extend(toLatLng(p)));
+    mapRef.current.fitBounds(bounds, 52);
+  };
+
+  useEffect(() => {
+    if (!GOOGLE_MAPS_BROWSER_KEY || points.length === 0 || mapRef.current) return;
+    let cancelled = false;
+    loadGoogleMaps(GOOGLE_MAPS_BROWSER_KEY)
+      .then((maps) => {
+        if (cancelled || !hostRef.current) return;
+        mapRef.current = new maps.Map(hostRef.current as unknown as HTMLElement, {
+          center: toLatLng(points[0]),
+          zoom: 14,
+          disableDefaultUI: true,
+          zoomControl: true,
+          gestureHandling: 'cooperative',
+          clickableIcons: false,
+        });
+        setReady(true);
+      })
+      .catch(() => !cancelled && setFailed(true));
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [points.length > 0]);
+
+  useEffect(() => {
+    const maps = window.google?.maps;
+    if (!ready || !maps || !mapRef.current) return;
+
+    const syncMarker = (
+      key: 'rider' | 'pickup' | 'dropoff',
+      point: Coordinate | null,
+      options: Record<string, unknown>,
+    ) => {
+      const existing = overlays.current[key];
+      if (!point) {
+        existing?.setMap(null);
+        overlays.current[key] = undefined;
+        return;
+      }
+      if (existing) {
+        existing.setPosition(toLatLng(point));
+        existing.setOptions(options);
+      } else {
+        overlays.current[key] = new maps.Marker({
+          map: mapRef.current,
+          position: toLatLng(point),
+          ...options,
+        });
+      }
+    };
+
+    syncMarker('rider', rider, {
+      title: isMockMode ? 'Simulated rider' : 'Your location',
+      zIndex: 10,
+      icon: {
+        path: maps.SymbolPath.CIRCLE,
+        scale: 9,
+        fillColor: gpsActive ? '#24533F' : isOnline ? '#D97706' : '#6B7280',
+        fillOpacity: 1,
+        strokeColor: '#FFFFFF',
+        strokeWeight: 3,
+      },
+    });
+    syncMarker('pickup', pickup, {
+      title: outletLocation?.name || 'Restaurant pickup',
+      label: { text: 'P', color: '#FFFFFF', fontWeight: '700', fontSize: '11px' },
+    });
+    syncMarker('dropoff', dropoff, {
+      title: customerLocation?.address || customerLocation?.addressLine1 || 'Customer dropoff',
+      label: { text: 'D', color: '#FFFFFF', fontWeight: '700', fontSize: '11px' },
+    });
+
+    overlays.current.route?.setMap(null);
+    overlays.current.route = undefined;
+    if (pickup && dropoff) {
+      overlays.current.route = new maps.Polyline({
+        map: mapRef.current,
+        path: [toLatLng(pickup), toLatLng(dropoff)],
+        strokeColor: '#24533F',
+        strokeOpacity: 0,
+        strokeWeight: 3,
+        icons: [
+          {
+            icon: {
+              path: 'M 0,-1 0,1',
+              strokeOpacity: 0.8,
+              strokeColor: '#24533F',
+              scale: 3,
+            },
+            offset: '0',
+            repeat: '12px',
+          },
+        ],
+      });
+    }
+  }, [
+    ready,
+    rider,
+    pickup,
+    dropoff,
+    gpsActive,
+    isOnline,
+    isMockMode,
+    outletLocation?.name,
+    customerLocation?.address,
+    customerLocation?.addressLine1,
+  ]);
+
+  const pointKey = `${!!rider}:${pickup?.latitude}:${pickup?.longitude}:${dropoff?.latitude}:${dropoff?.longitude}`;
+  useEffect(() => {
+    if (ready) fit();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, pointKey, deliveryStatus]);
 
   return (
     <View style={[styles.container, isExpanded ? styles.containerExpanded : { height }]}>
-      {/* Stylized Canvas Grid & Road Layout */}
-      <View style={styles.gridOverlay}>
-        <View style={styles.horizontalRoad1} />
-        <View style={styles.horizontalRoad2} />
-        <View style={styles.verticalRoad1} />
-        <View style={styles.verticalRoad2} />
-        <View style={styles.diagonalAvenue} />
-        <View style={styles.waterFeature} />
-        <View style={styles.parkFeature} />
-      </View>
-
-      {/* Radar scanning circle when online and coordinates active */}
-      {isOnline && gpsActive && (
-        <Animated.View
-          style={[
-            styles.radarBeam,
-            {
-              transform: [{ rotate: radarRotate }],
-            },
-          ]}
-        />
-      )}
-
-      {/* Center GPS Marker (Rider's Real Position Pin) */}
-      <View style={styles.centerMarkerWrapper}>
-        <Animated.View
-          style={[
-            styles.pulsingRing,
-            {
-              transform: [{ scale: pulseAnim }],
-              backgroundColor:
-                isOnline && gpsActive ? colors.onlineGlow : 'rgba(138, 146, 140, 0.25)',
-            },
-          ]}
-        />
+      {points.length > 0 && !failed ? (
         <View
-          style={[
-            styles.riderPin,
-            {
-              backgroundColor: !hasCoordinates
-                ? colors.offline
-                : isOnline
-                ? colors.primaryDark
-                : colors.offline,
-            },
-          ]}
-        >
-          <Ionicons
-            name={hasCoordinates ? 'bicycle' : 'location-outline'}
-            size={isExpanded ? 24 : 20}
-            color={colors.textWhite}
-          />
-        </View>
-      </View>
-
-      {/* Outlet Marker (if delivery in progress) */}
-      {outletLocation && (
-        <View style={styles.outletPinWrapper}>
-          <View style={styles.outletPin}>
-            <Ionicons name="restaurant" size={16} color={colors.textWhite} />
-          </View>
-          <View style={styles.pinLabel}>
-            <Text style={styles.pinLabelText} numberOfLines={1}>
-              {outletLocation.name || 'Pickup'}
+          ref={hostRef}
+          style={StyleSheet.absoluteFill}
+          accessibilityLabel="Live rider, restaurant pickup and customer dropoff map"
+        />
+      ) : (
+        <View style={styles.emptyState}>
+          <Ionicons name="map-outline" size={30} color={colors.primary} />
+          <Text style={styles.emptyTitle}>
+            {points.length === 0 ? 'Waiting for a GPS location' : 'Web map unavailable'}
+          </Text>
+          {points.length > 0 && (
+            <Text style={styles.emptySubtitle}>
+              {GOOGLE_MAPS_BROWSER_KEY
+                ? 'Could not load Google Maps. Check the browser key restrictions.'
+                : 'Set EXPO_PUBLIC_GOOGLE_MAPS_API_KEY to preview Google Maps on web, or use Navigate for directions.'}
             </Text>
-          </View>
+          )}
         </View>
       )}
 
-      {/* Customer Marker (if delivery in progress) */}
-      {customerLocation && (
-        <View style={styles.customerPinWrapper}>
-          <View style={styles.customerPin}>
-            <Ionicons name="location" size={16} color={colors.textWhite} />
-          </View>
-          <View style={styles.pinLabel}>
-            <Text style={styles.pinLabelText} numberOfLines={1}>
-              Dropoff
-            </Text>
-          </View>
-        </View>
-      )}
-
-      {/* Route Line Simulator when Active Delivery */}
-      {outletLocation && customerLocation && (
-        <View style={styles.routePathContainer}>
-          <View style={styles.routeSegment} />
-        </View>
-      )}
-
-      {/* Top Map Control: Live GPS Status Badge */}
-      <View style={[styles.gpsBadge, isExpanded ? styles.gpsBadgeExpanded : null]}>
+      <View pointerEvents="none" style={styles.gpsBadge}>
         <View style={[styles.gpsDot, { backgroundColor: gpsDotColor }]} />
         <Text style={styles.gpsText} numberOfLines={1}>
           {gpsBadgeLabel}
         </Text>
       </View>
 
-      {/* Top Right: Expand / Close Map Button */}
       {isExpanded ? (
         <TouchableOpacity
+          accessibilityRole="button"
           accessibilityLabel="Close map"
-          style={styles.closeExpandedButton}
+          style={styles.topRightBtn}
           activeOpacity={0.8}
           onPress={onCloseExpanded}
         >
@@ -219,8 +263,9 @@ export const RiderMap: React.FC<RiderMapProps> = ({
         </TouchableOpacity>
       ) : onExpand ? (
         <TouchableOpacity
+          accessibilityRole="button"
           accessibilityLabel="Expand map"
-          style={styles.expandButton}
+          style={styles.topRightBtn}
           activeOpacity={0.8}
           onPress={onExpand}
         >
@@ -228,37 +273,34 @@ export const RiderMap: React.FC<RiderMapProps> = ({
         </TouchableOpacity>
       ) : null}
 
-      {/* Bottom Sector / Region Badge */}
-      <View style={[styles.sectorBadge, isExpanded ? styles.sectorBadgeExpanded : null]}>
-        <Ionicons name="navigate-circle" size={14} color={isMockMode ? colors.warning : colors.primary} />
-        <Text style={styles.sectorText}>
-          Schematic map preview
-        </Text>
-      </View>
-
-      {/* Bottom Right: Recenter Button */}
-      {onRecenter && (
-        <TouchableOpacity
-          accessibilityLabel="Refresh rider location"
-          style={[styles.recenterButton, isExpanded ? styles.recenterButtonExpanded : null]}
-          activeOpacity={0.8}
-          onPress={onRecenter}
-        >
-          <Ionicons
-            name={hasCoordinates ? 'locate' : 'refresh'}
-            size={22}
-            color={colors.primaryDark}
-          />
-        </TouchableOpacity>
+      {pickup && dropoff && !failed && (
+        <View pointerEvents="none" style={styles.routeNoteBadge}>
+          <Ionicons name="navigate-circle" size={14} color={colors.primary} />
+          <Text style={styles.routeNoteText}>Straight-line path · use Navigate for road route</Text>
+        </View>
       )}
 
-      {/* Permission Denied / Service Disabled Overlay Warning */}
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel="Recenter map"
+        style={styles.recenterButton}
+        activeOpacity={0.8}
+        onPress={() => {
+          fit();
+          onRecenter?.();
+        }}
+      >
+        <Ionicons name={hasCoordinates ? 'locate' : 'refresh'} size={22} color={colors.primaryDark} />
+      </TouchableOpacity>
+
       {permissionRequired && onRequestPermission && (
-        <View style={styles.permissionWarningOverlay}>
-          <TouchableOpacity style={styles.enableButton} onPress={onRequestPermission}>
-            <Text style={styles.enableButtonText}>Location settings</Text>
-          </TouchableOpacity>
-        </View>
+        <TouchableOpacity
+          accessibilityRole="button"
+          style={styles.permissionBadge}
+          onPress={onRequestPermission}
+        >
+          <Text style={styles.gpsText}>Location settings</Text>
+        </TouchableOpacity>
       )}
     </View>
   );
@@ -267,7 +309,8 @@ export const RiderMap: React.FC<RiderMapProps> = ({
 const styles = appStyles({
   container: {
     width: '100%',
-    backgroundColor: '#EBE9DF',
+    backgroundColor: '#EDF2E7',
+    borderRadius: 20,
     position: 'relative',
     overflow: 'hidden',
   },
@@ -276,333 +319,88 @@ const styles = appStyles({
     width: '100%',
     height: '100%',
   },
-  gridOverlay: {
-    ...StyleSheet.absoluteFill,
-  },
-  horizontalRoad1: {
-    position: 'absolute',
-    top: '32%',
-    left: 0,
-    right: 0,
-    height: 14,
-    backgroundColor: '#FFFFFF',
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: '#DFDCD1',
-  },
-  horizontalRoad2: {
-    position: 'absolute',
-    top: '68%',
-    left: 0,
-    right: 0,
-    height: 10,
-    backgroundColor: '#FFFFFF',
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: '#DFDCD1',
-  },
-  verticalRoad1: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    left: '28%',
-    width: 14,
-    backgroundColor: '#FFFFFF',
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
-    borderColor: '#DFDCD1',
-  },
-  verticalRoad2: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    right: '25%',
-    width: 12,
-    backgroundColor: '#FFFFFF',
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
-    borderColor: '#DFDCD1',
-  },
-  diagonalAvenue: {
-    position: 'absolute',
-    top: -40,
-    left: '10%',
-    width: 18,
-    height: '160%',
-    backgroundColor: '#FAF8F2',
-    transform: [{ rotate: '42deg' }],
-  },
-  waterFeature: {
-    position: 'absolute',
-    bottom: -10,
-    right: -20,
-    width: 130,
-    height: 90,
-    borderRadius: 60,
-    backgroundColor: '#D7E4ED',
-  },
-  parkFeature: {
-    position: 'absolute',
-    top: 15,
-    left: 15,
-    width: 70,
-    height: 55,
-    borderRadius: 12,
-    backgroundColor: '#DDE8DE',
-  },
-  radarBeam: {
-    position: 'absolute',
-    top: '50%',
-    left: '50%',
-    width: 260,
-    height: 260,
-    marginLeft: -130,
-    marginTop: -130,
-    borderRadius: 130,
-    borderWidth: 1,
-    borderColor: 'rgba(46, 133, 64, 0.35)',
-    borderTopColor: colors.online,
-  },
-  centerMarkerWrapper: {
-    position: 'absolute',
-    top: '50%',
-    left: '50%',
-    marginLeft: -24,
-    marginTop: -24,
-    width: 48,
-    height: 48,
-    alignItems: 'center',
+  emptyState: {
+    flex: 1,
     justifyContent: 'center',
-    zIndex: 10,
-  },
-  pulsingRing: {
-    position: 'absolute',
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-  },
-  riderPin: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
     alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2.5,
-    borderColor: '#FFFFFF',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 5,
+    paddingHorizontal: spacing.lg,
+    gap: 8,
   },
-  outletPinWrapper: {
-    position: 'absolute',
-    top: '22%',
-    left: '20%',
-    alignItems: 'center',
-    zIndex: 9,
-  },
-  outletPin: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: colors.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 3,
-    elevation: 4,
-  },
-  customerPinWrapper: {
-    position: 'absolute',
-    top: '72%',
-    right: '18%',
-    alignItems: 'center',
-    zIndex: 9,
-  },
-  customerPin: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 3,
-    elevation: 4,
-  },
-  pinLabel: {
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: borderRadius.xs,
-    marginTop: 3,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  pinLabelText: {
-    fontSize: 10,
+  emptyTitle: {
+    color: '#24533F',
+    fontSize: 13,
     fontWeight: '700',
-    color: colors.textPrimary,
+    textAlign: 'center',
   },
-  routePathContainer: {
-    position: 'absolute',
-    top: '32%',
-    left: '28%',
-    width: 140,
-    height: 120,
-    zIndex: 5,
-  },
-  routeSegment: {
-    width: '100%',
-    height: 3,
-    backgroundColor: colors.primary,
-    borderRadius: 2,
-    opacity: 0.6,
-    borderStyle: 'dashed',
+  emptySubtitle: {
+    color: colors.textSecondary,
+    fontSize: 11,
+    textAlign: 'center',
+    maxWidth: 300,
+    lineHeight: 16,
   },
   gpsBadge: {
     position: 'absolute',
-    top: spacing.md,
-    left: spacing.md,
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 5,
-    borderRadius: borderRadius.full,
+    top: 12,
+    left: 12,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    borderWidth: 1,
-    borderColor: colors.border,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 2,
-    maxWidth: '75%',
-  },
-  gpsBadgeExpanded: {
-    top: 54, // Avoid iPhone notch / Dynamic Island
-    left: spacing.lg,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
   gpsDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
   gpsText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: colors.textPrimary,
-    letterSpacing: 0.3,
+    color: '#24533F',
+    fontSize: 12,
+    fontWeight: '600',
   },
-  expandButton: {
+  topRightBtn: {
     position: 'absolute',
-    top: spacing.md,
-    right: spacing.md,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 3,
-    elevation: 3,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  closeExpandedButton: {
-    position: 'absolute',
-    top: 48,
-    right: spacing.lg,
-    width: 44,
-    height: 44,
+    top: 12,
+    right: 12,
+    backgroundColor: '#FFFFFF',
     borderRadius: 22,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.2,
-    shadowRadius: 5,
-    elevation: 6,
-    borderWidth: 1,
-    borderColor: colors.border,
-    zIndex: 20,
+    padding: 10,
   },
-  sectorBadge: {
+  routeNoteBadge: {
     position: 'absolute',
-    bottom: spacing.md,
-    left: spacing.md,
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
-    borderRadius: borderRadius.full,
+    bottom: 12,
+    left: 12,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    borderWidth: 1,
-    borderColor: colors.border,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
   },
-  sectorBadgeExpanded: {
-    bottom: 34,
-    left: spacing.lg,
-  },
-  sectorText: {
+  routeNoteText: {
+    color: '#24533F',
     fontSize: 11,
     fontWeight: '600',
-    color: colors.textPrimary,
+  },
+  permissionBadge: {
+    position: 'absolute',
+    bottom: 12,
+    left: 12,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
   recenterButton: {
     position: 'absolute',
-    bottom: spacing.md,
-    right: spacing.md,
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-    elevation: 4,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  recenterButtonExpanded: {
-    bottom: 34,
-    right: spacing.lg,
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-  },
-  permissionWarningOverlay: {
-    position: 'absolute',
-    alignSelf: 'center',
-    bottom: 52,
-    zIndex: 11,
-  },
-  enableButton: {
-    minHeight: 44,
-    justifyContent: 'center',
+    bottom: 12,
+    right: 12,
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderRadius: 24,
+    padding: 11,
   },
-  enableButtonText: { color: colors.primary, fontSize: 13, fontWeight: '700' },
 });

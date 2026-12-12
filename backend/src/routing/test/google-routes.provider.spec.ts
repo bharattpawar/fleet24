@@ -4,7 +4,6 @@ import { GoogleRoutesProvider } from '../providers/google-routes.provider';
 
 describe('GoogleRoutesProvider', () => {
   let provider: GoogleRoutesProvider;
-  let configService: ConfigService;
   let originalFetch: typeof global.fetch;
 
   beforeAll(() => {

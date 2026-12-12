@@ -6,12 +6,14 @@ import { RefundReconciliationWorker } from './refund-reconciliation.worker';
 import { DatabaseModule } from '../database/database.module';
 import { AuthModule } from '../auth/auth.module';
 import { TrackingModule } from '../tracking/tracking.module';
+import { RidersModule } from '../riders/riders.module';
 
 @Module({
   imports: [
     DatabaseModule,
     AuthModule,
     forwardRef(() => TrackingModule),
+    forwardRef(() => RidersModule),
   ],
   controllers: [PaymentsController],
   providers: [

@@ -1,9 +1,10 @@
 import axios from 'axios';
+import { ADMIN_ENV } from '@/config/env';
 
 export const ADMIN_TOKEN_STORAGE_KEY = 'fleet24_admin_access_token';
 export const ADMIN_REFRESH_TOKEN_STORAGE_KEY = 'fleet24_admin_refresh_token';
 
-const baseURL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000/api/v1';
+const baseURL = ADMIN_ENV.apiBaseUrl;
 
 export const apiClient = axios.create({
   baseURL,

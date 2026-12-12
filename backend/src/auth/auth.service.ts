@@ -4,13 +4,16 @@ import {
   Injectable,
   Inject,
   BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  ServiceUnavailableException,
   UnauthorizedException,
   Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { eq, desc } from 'drizzle-orm';
+import { eq, desc, and, isNull } from 'drizzle-orm';
 import * as crypto from 'crypto';
 import { OAuth2Client } from 'google-auth-library';
 import { DRIZZLE_CONNECTION } from '../database/database.constants';
@@ -35,12 +38,15 @@ export class AuthService {
   }
 
   /**
-   * Normalizes mobile number to E.164-like standard (+91XXXXXXXXXX)
+   * Normalizes Indian mobile number to E.164 standard (+91XXXXXXXXXX).
    */
   normalizePhoneNumber(rawPhone: string): string {
     const cleaned = rawPhone.replace(/\D/g, '');
     if (cleaned.length === 10) {
       return `+91${cleaned}`;
+    }
+    if (cleaned.length === 11 && cleaned.startsWith('0')) {
+      return `+91${cleaned.slice(1)}`;
     }
     if (cleaned.length === 12 && cleaned.startsWith('91')) {
       return `+${cleaned}`;
@@ -49,13 +55,14 @@ export class AuthService {
   }
 
   private validateOtpPhone(rawPhone: string): string {
+    const normalized = this.normalizePhoneNumber(rawPhone);
     const input = new IndianMobileDto();
-    input.phone = rawPhone;
+    input.phone = normalized;
     const invalid = validateSync(input).length > 0;
-    if (invalid && !(this.isDevAuthBypassEnabled() && /^(\+91)?1234567890$/.test(rawPhone))) {
+    if (invalid && !(this.isDevAuthBypassEnabled() && /^\+911234567890$/.test(normalized))) {
       throw new BadRequestException('phone must be a valid Indian mobile number');
     }
-    return this.normalizePhoneNumber(rawPhone);
+    return normalized;
   }
 
   /**
@@ -78,16 +85,20 @@ export class AuthService {
   }
 
   /**
-   * Request an OTP for a phone number.
-   * Handles cooldown, expiration, secure hash storage, and delivery via SMS provider.
+   * Domain-separated hash binding a phone-link OTP strictly to the user, phone, and code.
    */
-  async requestOtp(rawPhone: string) {
-    const phone = this.validateOtpPhone(rawPhone);
+  private phoneLinkOtpHash(userId: string, phone: string, plainOtp: string): string {
+    return this.hashValue(`phone-link:${userId}:${phone}:${plainOtp}`);
+  }
+
+  /**
+   * Enforces per-phone cooldown, dispatches the SMS before persisting, and records the challenge.
+   */
+  private async issueOtpChallenge(phone: string, plainOtp: string, otpHash: string) {
     const cooldownSec = this.configService.get<number>('OTP_RESEND_COOLDOWN_SECONDS', 60);
     const expirySec = this.configService.get<number>('OTP_EXPIRY_SECONDS', 300);
     const maxAttempts = this.configService.get<number>('OTP_MAX_ATTEMPTS', 5);
 
-    // Check most recent active OTP for this phone
     const recentChallenge = await this.db.query.phoneOtpChallenges.findFirst({
       where: eq(schema.phoneOtpChallenges.phone, phone),
       orderBy: [desc(schema.phoneOtpChallenges.createdAt)],
@@ -105,43 +116,41 @@ export class AuthService {
       }
     }
 
-    const plainOtp = this.generateSecureOtp();
-    const otpHash = this.hashValue(plainOtp);
     const expiresAt = new Date(now.getTime() + expirySec * 1000);
 
-    // Save hashed challenge to database
-    await this.db.insert(schema.phoneOtpChallenges).values({
-      phone,
-      otpHash,
-      attemptsCount: 0,
-      maxAttempts,
-      isUsed: false,
-      expiresAt,
-    });
+    // Dispatch SMS before recording the challenge so a provider failure never triggers a resend cooldown.
+    const dispatched = await this.smsProvider.sendOtp(phone, plainOtp);
+    if (!dispatched) {
+      throw new ServiceUnavailableException('Unable to send verification code right now. Please try again.');
+    }
 
-    // Send via SMS provider (Mock in dev, real gateway in production)
-    await this.smsProvider.sendOtp(phone, plainOtp);
+    const inserted = await this.db
+      .insert(schema.phoneOtpChallenges)
+      .values({
+        phone,
+        otpHash,
+        attemptsCount: 0,
+        maxAttempts,
+        isUsed: false,
+        expiresAt,
+      })
+      .returning();
 
     return {
-      message: 'OTP sent successfully',
+      challenge: inserted?.[0] ?? null,
       cooldownSeconds: cooldownSec,
       expiresInSeconds: expirySec,
     };
   }
 
   /**
-   * Verifies submitted OTP, creates or retrieves user, assigns default role, and creates session.
+   * Validates OTP challenge freshness, retry budget, and timing-safe hash match.
    */
-  async verifyOtp(rawPhone: string, plainOtp: string, userAgent?: string, ipAddress?: string) {
-    const phone = this.validateOtpPhone(rawPhone);
-    const candidateHash = this.hashValue(plainOtp);
-
-    // Find the latest challenge for this phone
-    const challenge = await this.db.query.phoneOtpChallenges.findFirst({
-      where: eq(schema.phoneOtpChallenges.phone, phone),
-      orderBy: [desc(schema.phoneOtpChallenges.createdAt)],
-    });
-
+  private async verifyChallengeAttempt(
+    challenge: typeof schema.phoneOtpChallenges.$inferSelect | null | undefined,
+    candidateHash: string,
+    plainOtp: string,
+  ): Promise<typeof schema.phoneOtpChallenges.$inferSelect> {
     if (!challenge) {
       throw new BadRequestException('No OTP request found for this phone number. Please request a new OTP.');
     }
@@ -162,14 +171,13 @@ export class AuthService {
     const isMasterBypass =
       this.isDevAuthBypassEnabled() && (plainOtp === '123456' || plainOtp === '000000');
 
-    // Timing-safe comparison of the hash or dev bypass
-    const isMatch = isMasterBypass || crypto.timingSafeEqual(
-      Buffer.from(candidateHash, 'hex'),
-      Buffer.from(challenge.otpHash, 'hex'),
-    );
+    const candidateBuf = Buffer.from(candidateHash, 'hex');
+    const storedBuf = Buffer.from(challenge.otpHash, 'hex');
+    const isMatch =
+      isMasterBypass ||
+      (candidateBuf.length === storedBuf.length && crypto.timingSafeEqual(candidateBuf, storedBuf));
 
     if (!isMatch) {
-      // Increment attempt count
       await this.db
         .update(schema.phoneOtpChallenges)
         .set({ attemptsCount: challenge.attemptsCount + 1 })
@@ -181,11 +189,85 @@ export class AuthService {
       );
     }
 
+    return challenge;
+  }
+
+  /**
+   * Applies Fleet24's account-conflict policy without merging accounts or switching the caller.
+   */
+  private async ensureUserPhoneAvailableForLink(userId: string, phone: string) {
+    const currentUser = await this.db.query.users.findFirst({
+      where: eq(schema.users.id, userId),
+      with: {
+        roles: true,
+      },
+    });
+
+    if (!currentUser || !currentUser.isActive) {
+      throw new UnauthorizedException('Account is inactive or suspended.');
+    }
+
+    if (currentUser.phone === phone) {
+      throw new ConflictException('This phone number is already linked to your account.');
+    }
+
+    if (currentUser.phone) {
+      throw new ConflictException('Your account already has a linked phone number.');
+    }
+
+    const existingPhoneOwner = await this.db.query.users.findFirst({
+      where: eq(schema.users.phone, phone),
+    });
+
+    if (existingPhoneOwner && existingPhoneOwner.id !== userId) {
+      throw new ConflictException(
+        'This phone number is already associated with another Fleet24 account.',
+      );
+    }
+
+    return currentUser;
+  }
+
+  /**
+   * Request an OTP for a phone number.
+   * Handles cooldown, expiration, secure hash storage, and delivery via SMS provider.
+   */
+  async requestOtp(rawPhone: string) {
+    const phone = this.validateOtpPhone(rawPhone);
+    const plainOtp = this.generateSecureOtp();
+    const { cooldownSeconds, expiresInSeconds } = await this.issueOtpChallenge(
+      phone,
+      plainOtp,
+      this.hashValue(plainOtp),
+    );
+
+    return {
+      message: 'OTP sent successfully',
+      cooldownSeconds,
+      expiresInSeconds,
+    };
+  }
+
+  /**
+   * Verifies submitted OTP, creates or retrieves user, assigns default role, and creates session.
+   */
+  async verifyOtp(rawPhone: string, plainOtp: string, userAgent?: string, ipAddress?: string) {
+    const phone = this.validateOtpPhone(rawPhone);
+    const candidateHash = this.hashValue(plainOtp);
+
+    // Find the latest challenge for this phone
+    const challenge = await this.db.query.phoneOtpChallenges.findFirst({
+      where: eq(schema.phoneOtpChallenges.phone, phone),
+      orderBy: [desc(schema.phoneOtpChallenges.createdAt)],
+    });
+
+    const verifiedChallenge = await this.verifyChallengeAttempt(challenge, candidateHash, plainOtp);
+
     // Mark challenge as used
     await this.db
       .update(schema.phoneOtpChallenges)
       .set({ isUsed: true })
-      .where(eq(schema.phoneOtpChallenges.id, challenge.id));
+      .where(eq(schema.phoneOtpChallenges.id, verifiedChallenge.id));
 
     // Find or create user
     let user = await this.db.query.users.findFirst({
@@ -251,6 +333,163 @@ export class AuthService {
         accessToken,
         refreshToken,
       },
+    };
+  }
+
+  /**
+   * Requests an OTP to verify and link a mobile number to an existing signed-in account.
+   */
+  async requestPhoneLinkOtp(userId: string, rawPhone: string) {
+    const phone = this.validateOtpPhone(rawPhone);
+    await this.ensureUserPhoneAvailableForLink(userId, phone);
+
+    const plainOtp = this.generateSecureOtp();
+    const { challenge, cooldownSeconds, expiresInSeconds } = await this.issueOtpChallenge(
+      phone,
+      plainOtp,
+      this.phoneLinkOtpHash(userId, phone, plainOtp),
+    );
+
+    if (!challenge?.id) {
+      throw new ServiceUnavailableException('Unable to initiate phone verification right now.');
+    }
+
+    const linkSecret = this.configService.get<string>('JWT_ACCESS_SECRET');
+    const linkToken = await this.jwtService.signAsync(
+      {
+        typ: 'phone_link',
+        userId,
+        phone,
+        challengeId: challenge.id,
+      },
+      {
+        secret: linkSecret,
+        expiresIn: `${expiresInSeconds}s`,
+      },
+    );
+
+    return {
+      message: 'OTP sent successfully',
+      cooldownSeconds,
+      expiresInSeconds,
+      linkToken,
+    };
+  }
+
+  /**
+   * Verifies a user-bound and phone-bound OTP and attaches the phone to the same signed-in account.
+   */
+  async verifyPhoneLinkOtp(
+    userId: string,
+    sessionId: string | undefined,
+    rawPhone: string,
+    plainOtp: string,
+    linkToken: string,
+    userAgent?: string,
+    ipAddress?: string,
+  ) {
+    const phone = this.validateOtpPhone(rawPhone);
+    const linkSecret = this.configService.get<string>('JWT_ACCESS_SECRET');
+
+    let tokenPayload: { typ?: string; userId?: string; phone?: string; challengeId?: string };
+    try {
+      tokenPayload = await this.jwtService.verifyAsync(linkToken, { secret: linkSecret });
+    } catch {
+      throw new BadRequestException('Invalid or expired verification session. Please request a new OTP.');
+    }
+
+    if (tokenPayload?.typ !== 'phone_link' || !tokenPayload.challengeId) {
+      throw new BadRequestException('Invalid verification session. Please request a new OTP.');
+    }
+
+    if (tokenPayload.userId !== userId) {
+      throw new ForbiddenException('Verification session does not match the signed-in account.');
+    }
+
+    if (tokenPayload.phone !== phone) {
+      throw new BadRequestException('Phone number does not match the active verification request.');
+    }
+
+    const challenge = await this.db.query.phoneOtpChallenges.findFirst({
+      where: and(
+        eq(schema.phoneOtpChallenges.id, tokenPayload.challengeId),
+        eq(schema.phoneOtpChallenges.phone, phone),
+      ),
+    });
+
+    const verifiedChallenge = await this.verifyChallengeAttempt(
+      challenge,
+      this.phoneLinkOtpHash(userId, phone, plainOtp),
+      plainOtp,
+    );
+
+    await this.ensureUserPhoneAvailableForLink(userId, phone);
+
+    await this.db
+      .update(schema.phoneOtpChallenges)
+      .set({ isUsed: true })
+      .where(eq(schema.phoneOtpChallenges.id, verifiedChallenge.id));
+
+    try {
+      await this.db
+        .update(schema.users)
+        .set({
+          phone,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(schema.users.id, userId), isNull(schema.users.phone)));
+    } catch (err: unknown) {
+      const pgCode =
+        (err as { code?: string; cause?: { code?: string } })?.code ||
+        (err as { cause?: { code?: string } })?.cause?.code;
+      if (pgCode === '23505') {
+        throw new ConflictException(
+          'This phone number is already associated with another Fleet24 account.',
+        );
+      }
+      throw err;
+    }
+
+    const updatedUser = await this.db.query.users.findFirst({
+      where: eq(schema.users.id, userId),
+      with: {
+        roles: true,
+      },
+    });
+
+    if (!updatedUser || !updatedUser.isActive) {
+      throw new UnauthorizedException('Account is inactive or suspended.');
+    }
+
+    if (updatedUser.phone !== phone) {
+      throw new ConflictException('Your account already has a linked phone number.');
+    }
+
+    const roles = updatedUser.roles.map((r) => r.role);
+    const tokens = await this.createSession(
+      updatedUser.id,
+      updatedUser.phone,
+      roles,
+      userAgent,
+      ipAddress,
+    );
+
+    if (sessionId) {
+      await this.db
+        .update(schema.userSessions)
+        .set({ isRevoked: true, updatedAt: new Date() })
+        .where(eq(schema.userSessions.id, sessionId));
+    }
+
+    return {
+      user: {
+        id: updatedUser.id,
+        phone: updatedUser.phone,
+        fullName: updatedUser.fullName,
+        email: updatedUser.email,
+        roles,
+      },
+      tokens,
     };
   }
 

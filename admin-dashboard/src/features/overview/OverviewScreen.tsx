@@ -12,6 +12,7 @@ import { RecentActivitySection } from './components/RecentActivitySection';
 import { SystemHealthSection } from './components/SystemHealthSection';
 import { DelayedOrdersPanel } from './components/DelayedOrdersPanel';
 import { OpenComplaintsBanner } from './components/OpenComplaintsBanner';
+import { Link } from 'react-router-dom';
 
 export const OverviewScreen: React.FC = () => {
   const [period, setPeriod] = useState<DashboardPeriod>('last_7_days');
@@ -128,6 +129,23 @@ export const OverviewScreen: React.FC = () => {
         onRefresh={handleGlobalRefresh}
       />
 
+      <section aria-label="Daily operations" className="rounded-3xl bg-[#193B2C] p-5 text-white sm:p-6">
+        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#D9F078]">Operations desk</p>
+        <h2 className="mt-2 text-xl font-bold tracking-tight">Keep every delivery moving</h2>
+        <p className="mt-1 text-sm text-[#CDDED2]">Review the queues below, then jump straight to the next action.</p>
+        <nav aria-label="Operations shortcuts" className="mt-5 grid grid-cols-2 gap-2 lg:grid-cols-4">
+          {[
+            { href: '/dispatch', title: 'Live dispatch', detail: 'Assign and track riders' },
+            { href: '/restaurants', title: 'Restaurant approvals', detail: 'Review partner applications' },
+            { href: '/riders', title: 'Rider approvals', detail: 'Review documents and access' },
+            { href: '/finance/payouts', title: 'Payout requests', detail: 'Review rider payments' },
+          ].map(item => <Link key={item.href} to={item.href} className="rounded-2xl border border-white/15 bg-white/5 p-4 transition hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9F078]">
+            <span className="block text-sm font-bold">{item.title} ↗</span><span className="mt-1 block text-xs leading-5 text-[#CDDED2]">{item.detail}</span>
+          </Link>)}
+        </nav>
+      </section>
+      <CriticalAlerts overview={overviewData} />
+
       {/* 2. Critical Attention Alerts */}
       <DelayedOrdersPanel
         data={delayed.data}
@@ -152,8 +170,6 @@ export const OverviewScreen: React.FC = () => {
         isError={isRevenueError}
         onRetry={refetchRevenue}
       />
-
-      <CriticalAlerts overview={overviewData} />
 
       {/* 5. Operational Snapshot */}
       <OperationalSnapshot
