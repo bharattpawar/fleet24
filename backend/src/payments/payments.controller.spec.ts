@@ -1,15 +1,16 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { BadRequestException, UnauthorizedException } from '@nestjs/common';
+import { UnauthorizedException } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { PaymentsService } from './payments.service';
 import { PaymentsController } from './payments.controller';
 import { RefundReconciliationService } from './refund-reconciliation.service';
 import { TrackingPublisherService } from '../tracking/tracking-publisher.service';
 import { DRIZZLE_CONNECTION } from '../database/database.constants';
+import { DodoPaymentsService } from './dodo/dodo-payments.service';
 
-describe('PaymentsController & PaymentsService - Step 2 Verification', () => {
+describe('PaymentsController & PaymentsService - legacy Razorpay webhook', () => {
   let service: PaymentsService;
   let controller: PaymentsController;
   let mockDb: any;
@@ -20,7 +21,6 @@ describe('PaymentsController & PaymentsService - Step 2 Verification', () => {
   const TEST_SECRET = 'test_razorpay_secret_12345';
   const TEST_WEBHOOK_SECRET = 'test_webhook_secret_67890';
   const customerId = 'c1234567-0000-4000-8000-000000000001';
-  const orderId = 'a1234567-0000-4000-8000-000000000001';
 
   beforeEach(async () => {
     mockDb = {
@@ -111,6 +111,7 @@ describe('PaymentsController & PaymentsService - Step 2 Verification', () => {
           provide: TrackingPublisherService,
           useValue: { publishOrderCreated: jest.fn() },
         },
+        { provide: DodoPaymentsService, useValue: {} },
       ],
     }).compile();
 
@@ -132,124 +133,6 @@ describe('PaymentsController & PaymentsService - Step 2 Verification', () => {
         create: jest.fn().mockResolvedValue({ id: 'order_RZP_123', amount: 20000, currency: 'INR' }),
       },
     } as any;
-  });
-
-  describe('Payment Verification Flow', () => {
-    const rzpOrderId = 'order_RZP_123';
-    const rzpPaymentId = 'pay_RZP_456';
-    const validSignature = crypto
-      .createHmac('sha256', TEST_SECRET)
-      .update(`${rzpOrderId}|${rzpPaymentId}`)
-      .digest('hex');
-
-    it('should reject verification if payment does not belong to authenticated customer', async () => {
-      mockDb.query.payments.findFirst.mockResolvedValue({
-        id: 'p1',
-        orderId,
-        providerOrderId: rzpOrderId,
-        status: 'pending',
-        amount: '200.00',
-        order: {
-          id: orderId,
-          customerId: 'ANOTHER_CUSTOMER_ID',
-          orderNumber: 'FL-20261029-9999',
-          status: 'pending_payment',
-        },
-      });
-
-      await expect(
-        service.verifyPayment(customerId, {
-          razorpayOrderId: rzpOrderId,
-          razorpayPaymentId: rzpPaymentId,
-          razorpaySignature: validSignature,
-        }),
-      ).rejects.toThrow(UnauthorizedException);
-    });
-
-    it('should reject verification when signature is invalid', async () => {
-      mockDb.query.payments.findFirst.mockResolvedValue({
-        id: 'p1',
-        orderId,
-        providerOrderId: rzpOrderId,
-        status: 'pending',
-        amount: '200.00',
-        currency: 'INR',
-        order: {
-          id: orderId,
-          customerId,
-          orderNumber: 'FL-20261029-9999',
-          status: 'pending_payment',
-        },
-      });
-
-      await expect(
-        service.verifyPayment(customerId, {
-          razorpayOrderId: rzpOrderId,
-          razorpayPaymentId: rzpPaymentId,
-          razorpaySignature: 'invalid_forged_sig',
-        }),
-      ).rejects.toThrow(BadRequestException);
-    });
-
-    it('should transactionally advance order to placed and payment to captured on valid signature', async () => {
-      mockDb.query.payments.findFirst.mockResolvedValue({
-        id: 'p1',
-        orderId,
-        providerOrderId: rzpOrderId,
-        status: 'pending',
-        amount: '200.00',
-        currency: 'INR',
-        order: {
-          id: orderId,
-          customerId,
-          orderNumber: 'FL-20261029-9999',
-          status: 'pending_payment',
-        },
-      });
-
-      mockDb.query.orders.findFirst.mockResolvedValue({
-        id: orderId,
-        orderNumber: 'FL-20261029-9999',
-        status: 'pending_payment',
-      });
-
-      const result = await service.verifyPayment(customerId, {
-        razorpayOrderId: rzpOrderId,
-        razorpayPaymentId: rzpPaymentId,
-        razorpaySignature: validSignature,
-      });
-
-      expect(result.verified).toBe(true);
-      expect(result.orderStatus).toBe('placed');
-      expect(result.paymentStatus).toBe('captured');
-    });
-
-    it('should be idempotent if payment is already captured', async () => {
-      mockDb.query.payments.findFirst.mockResolvedValue({
-        id: 'p1',
-        orderId,
-        providerOrderId: rzpOrderId,
-        status: 'captured',
-        amount: '200.00',
-        order: {
-          id: orderId,
-          customerId,
-          orderNumber: 'FL-20261029-9999',
-          status: 'placed',
-        },
-      });
-
-      const result = await service.verifyPayment(customerId, {
-        razorpayOrderId: rzpOrderId,
-        razorpayPaymentId: rzpPaymentId,
-        razorpaySignature: validSignature,
-      });
-
-      expect(result.verified).toBe(true);
-      expect(result.orderStatus).toBe('placed');
-      expect(result.paymentStatus).toBe('captured');
-      expect(mockDb.update).not.toHaveBeenCalled();
-    });
   });
 
   describe('Webhook Reconciliation Flow', () => {

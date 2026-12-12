@@ -11,7 +11,8 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { OrdersService } from './orders.service';
-import { PaymentsService } from '../payments/payments.service';
+import { DodoPaymentsService } from '../payments/dodo/dodo-payments.service';
+import { CreatePaymentSessionDto } from '../payments/dto/payment.dto';
 import { RiderOffersService } from '../riders/rider-offers.service';
 import { CheckoutDto, CancelOrderDto, OrderPaginationDto } from './dto/order.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -24,7 +25,7 @@ import { Roles, CurrentUser, AuthenticatedUserPayload } from '../auth/decorators
 export class OrdersController {
   constructor(
     private readonly ordersService: OrdersService,
-    private readonly paymentsService: PaymentsService,
+    private readonly dodoPayments: DodoPaymentsService,
     private readonly riderOffersService: RiderOffersService,
   ) {}
 
@@ -44,9 +45,10 @@ export class OrdersController {
   @HttpCode(HttpStatus.OK)
   async createPaymentSession(
     @CurrentUser() user: AuthenticatedUserPayload,
-    @Param('orderId') orderId: string,
+    @Param('orderId', new ParseUUIDPipe()) orderId: string,
+    @Body() dto: CreatePaymentSessionDto,
   ) {
-    return this.paymentsService.createPaymentSession(user.userId, orderId);
+    return this.dodoPayments.createSession(user.userId, orderId, dto?.returnUrl);
   }
 
   @Get()

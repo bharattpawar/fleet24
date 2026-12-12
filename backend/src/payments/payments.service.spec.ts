@@ -97,20 +97,7 @@ describe('PaymentsService - Step 1 Verification', () => {
       });
     });
 
-    it('keeps an authorized payment pending without publishing an order', async () => {
-      (service as any).razorpayClient.payments = {
-        fetch: jest.fn().mockResolvedValue({
-          amount: 10000, currency: 'INR', order_id: 'order_test', status: 'authorized',
-        }),
-      };
-      await expect(service.verifyPayment('customer', dto)).resolves.toMatchObject({
-        verified: false, orderStatus: 'pending_payment', paymentStatus: 'pending',
-      });
-      expect(mockDb.transaction).not.toHaveBeenCalled();
-      expect(mockTrackingPublisher.publishOrderCreated).not.toHaveBeenCalled();
-    });
-
-    it.each(['verify first', 'webhook first', 'concurrent'])(
+    it.each(['reconciliation first', 'webhook first', 'concurrent'])(
       'publishes exactly once when capture arrives %s',
       async (arrival) => {
         const order = {
@@ -150,11 +137,13 @@ describe('PaymentsService - Step 1 Verification', () => {
         }));
         const body = JSON.stringify({ event: 'payment.captured', payload: { payment: { entity } } });
         const signature = crypto.createHmac('sha256', TEST_WEBHOOK_SECRET).update(body).digest('hex');
-        const verify = () => service.verifyPayment('customer', dto);
+        const verify = () => service.finalizeCapturedPayment({
+          orderId: 'order', paymentId: 'payment', providerPaymentId: 'pay_test', source: 'reconciliation',
+        });
         const webhook = () => service.handleWebhook(body, signature);
         if (arrival === 'concurrent') {
           await Promise.all([verify(), webhook()]);
-        } else if (arrival === 'verify first') {
+        } else if (arrival === 'reconciliation first') {
           await verify();
           await webhook();
         } else {
@@ -167,26 +156,14 @@ describe('PaymentsService - Step 1 Verification', () => {
       },
     );
 
-    it('blocks retry when Razorpay already reports the order paid', async () => {
-      mockDb.query.orders.findFirst.mockResolvedValue({
-        id: 'order', status: 'pending_payment', totalPayable: '100.00',
-      });
-      mockDb.query.payments.findFirst.mockResolvedValue({
-        status: 'pending', providerOrderId: 'order_test',
-      });
+    it('reports a legacy Razorpay order as paid so no second checkout is opened', async () => {
       const gatewayOrders = (service as any).razorpayClient.orders;
       gatewayOrders.fetch.mockResolvedValue({ status: 'paid' });
-      await expect(service.createPaymentSession('customer', 'order')).rejects.toThrow('Payment is being confirmed');
-      expect(gatewayOrders.create).not.toHaveBeenCalled();
-    });
-
-    it('requires provider confirmation even in test mode', async () => {
-      (service as any).razorpayClient.payments = {
-        fetch: jest.fn().mockRejectedValue(new Error('Unavailable')),
-      };
-      await expect(service.verifyPayment('customer', dto)).rejects.toThrow(BadRequestException);
-      expect(mockDb.transaction).not.toHaveBeenCalled();
-      expect(mockTrackingPublisher.publishOrderCreated).not.toHaveBeenCalled();
+      await expect(service.isLegacyRazorpayOrderPaid('order_test')).resolves.toBe(true);
+      gatewayOrders.fetch.mockResolvedValue({ status: 'created', amount_paid: 0 });
+      await expect(service.isLegacyRazorpayOrderPaid('order_test')).resolves.toBe(false);
+      gatewayOrders.fetch.mockRejectedValue(new Error('down'));
+      await expect(service.isLegacyRazorpayOrderPaid('order_test')).rejects.toThrow(BadRequestException);
     });
   });
 
@@ -207,52 +184,6 @@ describe('PaymentsService - Step 1 Verification', () => {
       expect(() => service.convertRupeesToPaise(0)).toThrow(BadRequestException);
       expect(() => service.convertRupeesToPaise(-50)).toThrow(BadRequestException);
       expect(() => service.convertRupeesToPaise('invalid')).toThrow(BadRequestException);
-    });
-  });
-
-  describe('Payment Signature Verification', () => {
-    const orderId = 'order_DA2871Gsh82';
-    const paymentId = 'pay_294hsdg827H';
-
-    it('should verify a valid HMAC-SHA256 signature using timing-safe comparison', () => {
-      const validSignature = crypto
-        .createHmac('sha256', TEST_SECRET)
-        .update(`${orderId}|${paymentId}`)
-        .digest('hex');
-
-      const isValid = service.verifyPaymentSignature(orderId, paymentId, validSignature);
-      expect(isValid).toBe(true);
-    });
-
-    it('should reject a forged signature', () => {
-      const forgedSignature = crypto
-        .createHmac('sha256', 'wrong_secret')
-        .update(`${orderId}|${paymentId}`)
-        .digest('hex');
-
-      const isValid = service.verifyPaymentSignature(orderId, paymentId, forgedSignature);
-      expect(isValid).toBe(false);
-    });
-
-    it('should reject when orderId or paymentId is tampered with', () => {
-      const validSignature = crypto
-        .createHmac('sha256', TEST_SECRET)
-        .update(`${orderId}|${paymentId}`)
-        .digest('hex');
-
-      const isValidWithTamperedOrder = service.verifyPaymentSignature(
-        'order_TAMPERED',
-        paymentId,
-        validSignature,
-      );
-      expect(isValidWithTamperedOrder).toBe(false);
-
-      const isValidWithTamperedPayment = service.verifyPaymentSignature(
-        orderId,
-        'pay_TAMPERED',
-        validSignature,
-      );
-      expect(isValidWithTamperedPayment).toBe(false);
     });
   });
 
@@ -293,7 +224,7 @@ describe('PaymentsService - Step 1 Verification', () => {
     it('should reject if order does not exist or does not belong to customer', async () => {
       mockDb.query.orders.findFirst.mockResolvedValue(null);
 
-      await expect(service.createPaymentSession(customerId, orderId)).rejects.toThrow(
+      await expect(service.assertOrderPayable(customerId, orderId)).rejects.toThrow(
         NotFoundException,
       );
     });
@@ -307,33 +238,9 @@ describe('PaymentsService - Step 1 Verification', () => {
         totalPayable: '350.00',
       });
 
-      await expect(service.createPaymentSession(customerId, orderId)).rejects.toThrow(
+      await expect(service.assertOrderPayable(customerId, orderId)).rejects.toThrow(
         BadRequestException,
       );
-    });
-
-    it('should reuse existing pending Razorpay order on retry without creating duplicate gateway orders', async () => {
-      mockDb.query.orders.findFirst.mockResolvedValue({
-        id: orderId,
-        customerId,
-        orderNumber: 'FL-20261029-1111',
-        status: 'pending_payment',
-        totalPayable: '250.00',
-      });
-
-      mockDb.query.payments.findFirst.mockResolvedValue({
-        id: 'p123',
-        orderId,
-        provider: 'razorpay',
-        providerOrderId: 'order_EXISTING_RZP_123',
-        status: 'pending',
-      });
-
-      const session = await service.createPaymentSession(customerId, orderId);
-
-      expect(session.razorpayOrderId).toBe('order_EXISTING_RZP_123');
-      expect(session.amount).toBe(25000);
-      expect(session.currency).toBe('INR');
     });
   });
 });
