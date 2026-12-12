@@ -1,5 +1,8 @@
 # Architecture overview
 
+> **Payments update (Dec 2026):** customer payments moved from Razorpay to Dodo Payments hosted checkout. Where this file describes Razorpay checkout, `/payments/verify` or the checkout page, read [../DODO_PAYMENTS.md](../DODO_PAYMENTS.md) instead. Razorpay remains only for legacy payments and refunds.
+
+
 | Directory | Role | Entry and dependencies |
 | --- | --- | --- |
 | customer-app | Consumer discovery, checkout and tracking. Also contains an older rider workflow | `index.ts`, `App.tsx`. Expo/React Native, app-local REST client, Socket.IO tracking and Expo browser checkout |

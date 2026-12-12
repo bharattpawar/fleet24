@@ -1,5 +1,8 @@
 # End-to-end flows
 
+> **Payments update (Dec 2026):** customer payments moved from Razorpay to Dodo Payments hosted checkout. Where this file describes Razorpay checkout, `/payments/verify` or the checkout page, read [../DODO_PAYMENTS.md](../DODO_PAYMENTS.md) instead. Razorpay remains only for legacy payments and refunds.
+
+
 ## A. Authentication
 
 The mobile login screens call `AuthController.requestOtp` and `verifyOtp`. `AuthService.requestOtp` normalizes the phone and persists a hashed challenge through the auth schema and SMS abstraction. `verifyOtp` checks the challenge and creates or resolves the user and roles, then `createSession` persists a hashed refresh secret and issues an access JWT. The client stores the result and resolves profile/roles from /auth/me. The development bypass is a comparison branch in `verifyOtp`, gated by NODE_ENV differing from production and matching one of two hardcoded development inputs. Inspect the surrounding challenge checks there. `AuthService.refreshTokens` validates the compound session token and rotates the session. `logout` revokes the session. App-specific refresh behavior is in [frontend apps](03-frontend-apps.md).
