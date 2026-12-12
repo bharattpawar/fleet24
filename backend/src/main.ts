@@ -1,4 +1,5 @@
 import { isPrivateDevelopmentOrigin, parseCorsOrigins } from './config/cors-origins';
+import { activeDevLoginShortcuts } from './config/env.validation';
 import { NestFactory } from '@nestjs/core';
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -69,6 +70,19 @@ async function bootstrap() {
 
   const port = configService.get<number>('PORT', 4000);
   await app.listen(port);
+
+  const devShortcuts = activeDevLoginShortcuts({
+    NODE_ENV: configService.get<string>('NODE_ENV'),
+    ALLOW_DEV_AUTH_BYPASS: configService.get<string>('ALLOW_DEV_AUTH_BYPASS'),
+    DEV_FIXED_OTP: configService.get<string>('DEV_FIXED_OTP'),
+  });
+  if (devShortcuts.length > 0) {
+    logger.warn('================================================================');
+    logger.warn('DEVELOPMENT LOGIN SHORTCUTS ARE ON. Anyone can sign in to any account:');
+    devShortcuts.forEach((shortcut) => logger.warn(`  - ${shortcut}`));
+    logger.warn('Never run a public server like this: set NODE_ENV=production.');
+    logger.warn('================================================================');
+  }
 
   logger.log(`Fleet24 backend is listening on http://localhost:${port}/api/v1`);
   logger.log(`Health endpoint: http://localhost:${port}/api/v1/health`);

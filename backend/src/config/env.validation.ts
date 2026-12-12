@@ -1,7 +1,10 @@
+// Decorator type metadata must be available before the class below is defined, whichever file
+// imports this one first (implicit conversion of PORT and other numbers depends on it).
+import 'reflect-metadata';
 import { parseCorsOrigins } from './cors-origins';
 import { createHash } from 'crypto';
 import { plainToInstance } from 'class-transformer';
-import { IsEnum, IsNumber, IsOptional, IsString, validateSync } from 'class-validator';
+import { IsEnum, IsNumber, IsOptional, IsString, Matches, validateSync } from 'class-validator';
 
 export enum Environment {
   Development = 'development',
@@ -10,9 +13,12 @@ export enum Environment {
 }
 
 export class EnvironmentVariables {
+  /**
+   * Required, no default: a server that silently fell back to 'development' would accept the
+   * development login shortcuts (fixed OTP, master OTP, mock Google token).
+   */
   @IsEnum(Environment)
-  @IsOptional()
-  NODE_ENV: Environment = Environment.Development;
+  NODE_ENV!: Environment;
 
   @IsNumber()
   @IsOptional()
@@ -61,6 +67,11 @@ export class EnvironmentVariables {
   @IsString()
   @IsOptional()
   ALLOW_DEV_AUTH_BYPASS: string = 'false';
+
+  /** Fixed 6-digit OTP for local testing. Honoured only when NODE_ENV=development. */
+  @IsOptional()
+  @Matches(/^\d{6}$/, { message: 'DEV_FIXED_OTP must be exactly 6 digits' })
+  DEV_FIXED_OTP?: string;
 
   @IsString()
   @IsOptional()
@@ -154,6 +165,14 @@ export class EnvironmentVariables {
 }
 
 export function validate(config: Record<string, unknown>) {
+  if (config.NODE_ENV === undefined || config.NODE_ENV === null || String(config.NODE_ENV).trim() === '') {
+    throw new Error(
+      "[Fleet24 Backend Startup Error] NODE_ENV is not set. Set NODE_ENV=production on servers " +
+        "(or NODE_ENV=development on your own machine). It has no default on purpose: falling back to " +
+        'development would enable the development login shortcuts.',
+    );
+  }
+
   const validatedConfig = plainToInstance(EnvironmentVariables, config, {
     enableImplicitConversion: true,
   });
@@ -202,6 +221,25 @@ export function validate(config: Record<string, unknown>) {
   }
 
   return validatedConfig;
+}
+
+/**
+ * Names of the development-only login shortcuts active for this environment (empty outside
+ * development). Logged loudly at startup so a server accidentally running in development mode
+ * is noticed immediately.
+ */
+export function activeDevLoginShortcuts(env: {
+  NODE_ENV?: string;
+  ALLOW_DEV_AUTH_BYPASS?: string;
+  DEV_FIXED_OTP?: string;
+}): string[] {
+  if (env.NODE_ENV !== Environment.Development) return [];
+  const active: string[] = [];
+  if (env.DEV_FIXED_OTP) active.push(`DEV_FIXED_OTP (every phone OTP is ${env.DEV_FIXED_OTP})`);
+  if (isDevAuthBypassEnabled(env)) {
+    active.push('ALLOW_DEV_AUTH_BYPASS (OTP 123456/000000 and the mock Google token log anyone in)');
+  }
+  return active;
 }
 
 /** True only for an explicit development opt-in; never true in production, test or when NODE_ENV is unset. */

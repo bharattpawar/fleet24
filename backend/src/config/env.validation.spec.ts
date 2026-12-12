@@ -1,10 +1,31 @@
 import 'reflect-metadata';
-import { validate, Environment, isDevAuthBypassEnabled } from './env.validation';
+import { validate, Environment, isDevAuthBypassEnabled, activeDevLoginShortcuts } from './env.validation';
 
 describe('Environment Validation', () => {
+  it('refuses to start without NODE_ENV instead of defaulting to development', () => {
+    for (const value of [undefined, '', '  ']) {
+      expect(() => validate({ DATABASE_URL: 'postgresql://localhost:5432/a', NODE_ENV: value })).toThrow(
+        'NODE_ENV is not set',
+      );
+    }
+  });
+
+  it('accepts only a 6-digit DEV_FIXED_OTP', () => {
+    const base = { DATABASE_URL: 'postgresql://localhost:5432/a', NODE_ENV: 'development' };
+    expect(validate({ ...base, DEV_FIXED_OTP: '123456' }).DEV_FIXED_OTP).toBe('123456');
+    expect(() => validate({ ...base, DEV_FIXED_OTP: '1234' })).toThrow('DEV_FIXED_OTP must be exactly 6 digits');
+  });
+
+  it('lists active development login shortcuts only in development', () => {
+    expect(activeDevLoginShortcuts({ NODE_ENV: 'development', ALLOW_DEV_AUTH_BYPASS: 'true', DEV_FIXED_OTP: '123456' })).toHaveLength(2);
+    expect(activeDevLoginShortcuts({ NODE_ENV: 'development', ALLOW_DEV_AUTH_BYPASS: 'false' })).toEqual([]);
+    expect(activeDevLoginShortcuts({ NODE_ENV: 'production', ALLOW_DEV_AUTH_BYPASS: 'true', DEV_FIXED_OTP: '123456' })).toEqual([]);
+  });
+
   it('should validate valid configuration and apply defaults', () => {
     const config = {
       DATABASE_URL: 'postgresql://postgres:secret@localhost:5432/fleet24_test',
+      NODE_ENV: 'development',
     };
 
     const validated = validate(config);
@@ -15,14 +36,14 @@ describe('Environment Validation', () => {
   });
 
   it('never falls back to a JWT secret published in source code', () => {
-    const validated = validate({ DATABASE_URL: 'postgresql://localhost:5432/a' });
+    const validated = validate({ DATABASE_URL: 'postgresql://localhost:5432/a', NODE_ENV: 'development' });
     expect(validated.JWT_ACCESS_SECRET).toHaveLength(64);
     expect(validated.JWT_ACCESS_SECRET).not.toContain('fleet24_dev');
     // Stable per installation, different across installations
-    expect(validate({ DATABASE_URL: 'postgresql://localhost:5432/a' }).JWT_ACCESS_SECRET).toBe(
+    expect(validate({ DATABASE_URL: 'postgresql://localhost:5432/a', NODE_ENV: 'development' }).JWT_ACCESS_SECRET).toBe(
       validated.JWT_ACCESS_SECRET,
     );
-    expect(validate({ DATABASE_URL: 'postgresql://localhost:5432/b' }).JWT_ACCESS_SECRET).not.toBe(
+    expect(validate({ DATABASE_URL: 'postgresql://localhost:5432/b', NODE_ENV: 'development' }).JWT_ACCESS_SECRET).not.toBe(
       validated.JWT_ACCESS_SECRET,
     );
   });
