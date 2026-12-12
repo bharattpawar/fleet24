@@ -17,8 +17,9 @@ import {
 import { colors, spacing, typography, borderRadius } from '../theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
 import * as WebBrowser from 'expo-web-browser';
-import * as Linking from 'expo-linking';
-import { apiRequest, API_BASE_URL } from '../api/client';
+import { apiRequest } from '../api/client';
+import { runDodoCheckout } from '../api/dodoCheckout';
+import { isPaymentAttemptOver, paymentNoticeFor } from './OrdersScreen.notices';
 import { useAuth } from '../context/AuthContext';
 import { USE_MOCK_DATA, MOCK_ORDERS } from '../api/mockData';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -108,7 +109,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
   const hasPending = orders.some(
     (order) =>
       (order.status === 'pending_payment' &&
-        (order.paymentStatus !== 'failed' || order.id === verifyingOrderId)) ||
+        (!isPaymentAttemptOver(order.paymentStatus) || order.id === verifyingOrderId)) ||
       order.status === 'payment_conflict' ||
       (order.refund && order.refund.status === 'pending'),
   );
@@ -131,7 +132,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
   };
 
   const handlePayNow = async (order: OrderItemSummary) => {
-    if (retryLock.current || (verifyingOrderId === order.id && order.paymentStatus !== 'failed')) return;
+    if (retryLock.current || (verifyingOrderId === order.id && !isPaymentAttemptOver(order.paymentStatus))) return;
     if (USE_MOCK_DATA) {
       Alert.alert('Payment (Mock Mode)', 'Mock payment successful! Order marked as placed.');
       setOrders((prev) =>
@@ -150,65 +151,17 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
         return;
       }
 
-      // 1. Request Payment Session
-      const session = await apiRequest<{
-        orderId: string;
-        orderNumber: string;
-        razorpayOrderId: string;
-        keyId: string;
-        amount: number;
-        currency: string;
-        status: string;
-        checkoutUrl?: string;
-      }>(`/orders/${order.id}/payment-session`, {
-        method: 'POST',
-      });
+      // Open Dodo's hosted checkout; the result comes from the backend, which asks Dodo.
+      setVerifyingOrderId(order.id);
+      const checkout = await runDodoCheckout(order.id);
 
-      // 2. Open Hosted Razorpay Checkout
-      const returnUrl = Linking.createURL('payment-callback');
-      const checkoutEndpoint = `${API_BASE_URL}/payments/checkout/${order.id}?returnUrl=${encodeURIComponent(returnUrl)}`;
-
-      const browserResult = await WebBrowser.openAuthSessionAsync(checkoutEndpoint, returnUrl);
-
-      // 3. Process Result
-      if (browserResult.type === 'success' && browserResult.url) {
-        const parsed = Linking.parse(browserResult.url);
-        const params = parsed.queryParams || {};
-
-        if (params.status === 'cancelled') {
-          setPaymentNotice('Checkout cancelled. Check the order below for the latest payment status.');
-          return;
-        }
-
-        setVerifyingOrderId(order.id);
-        const rzpPaymentId = params.razorpay_payment_id as string;
-        const rzpOrderId = (params.razorpay_order_id as string) || session.razorpayOrderId;
-        const rzpSignature = params.razorpay_signature as string;
-
-        if (rzpPaymentId && rzpSignature) {
-          const verifyResult = await apiRequest<{
-            verified: boolean;
-            orderId: string;
-            orderStatus: string;
-            paymentStatus: string;
-          }>('/payments/verify', {
-            method: 'POST',
-            body: JSON.stringify({
-              razorpayOrderId: rzpOrderId,
-              razorpayPaymentId: rzpPaymentId,
-              razorpaySignature: rzpSignature,
-            }),
-          });
-
-          if (verifyResult.verified && verifyResult.orderId === order.id && verifyResult.paymentStatus === 'captured' && verifyResult.orderStatus === 'placed') {
-            Alert.alert('Payment Successful!', `Order #${order.orderNumber} is confirmed.`);
-            return;
-          }
-        }
-        setPaymentNotice('Verifying payment. This order will update once capture is confirmed.');
-      } else {
-        setPaymentNotice('Checkout closed. Check the order below for the latest payment status.');
+      if (checkout.outcome === 'placed') {
+        setVerifyingOrderId(undefined);
+        Alert.alert('Payment Successful!', `Order #${order.orderNumber} is confirmed.`);
+        return;
       }
+      if (checkout.outcome !== 'pending') setVerifyingOrderId(undefined);
+      setPaymentNotice(paymentNoticeFor(checkout.outcome));
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Payment attempt failed';
       setPaymentNotice(msg + ' Check the order below for the latest payment status.');
@@ -307,6 +260,10 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
             <Text style={[styles.statusBadgeText, { color: colors.accent }]}>
               {paymentStatus === 'failed'
                 ? 'PAYMENT FAILED'
+                : paymentStatus === 'cancelled'
+                ? 'PAYMENT CANCELLED'
+                : paymentStatus === 'expired'
+                ? 'CHECKOUT EXPIRED'
                 : verifying
                 ? 'VERIFYING PAYMENT'
                 : 'AWAITING PAYMENT'}
@@ -516,10 +473,10 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
                     <TouchableOpacity
                       style={styles.payNowBtn}
                       activeOpacity={0.88}
-                      disabled={Boolean(payingOrderId) || (verifyingOrderId === item.id && item.paymentStatus !== 'failed')}
+                      disabled={Boolean(payingOrderId) || (verifyingOrderId === item.id && !isPaymentAttemptOver(item.paymentStatus))}
                       onPress={() => handlePayNow(item)}
                     >
-                      {payingOrderId === item.id || (verifyingOrderId === item.id && item.paymentStatus !== 'failed') ? (
+                      {payingOrderId === item.id || (verifyingOrderId === item.id && !isPaymentAttemptOver(item.paymentStatus)) ? (
                         <ActivityIndicator size="small" color="#FFFFFF" />
                       ) : (
                         <>
