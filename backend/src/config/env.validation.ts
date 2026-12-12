@@ -4,7 +4,7 @@ import 'reflect-metadata';
 import { parseCorsOrigins } from './cors-origins';
 import { createHash } from 'crypto';
 import { plainToInstance } from 'class-transformer';
-import { IsEnum, IsNumber, IsOptional, IsString, Matches, validateSync } from 'class-validator';
+import { IsEnum, IsIn, IsNumber, IsOptional, IsString, Matches, validateSync } from 'class-validator';
 
 export enum Environment {
   Development = 'development',
@@ -98,6 +98,37 @@ export class EnvironmentVariables {
   @IsOptional()
   GOOGLE_CLIENT_SECRET?: string;
 
+  /** Dodo Payments API key (test key in test_mode, live key in live_mode). Backend only. */
+  @IsString()
+  @IsOptional()
+  DODO_PAYMENTS_API_KEY?: string;
+
+  /** Dodo webhook signing secret (Standard Webhooks, usually starts with whsec_). */
+  @IsString()
+  @IsOptional()
+  DODO_PAYMENTS_WEBHOOK_KEY?: string;
+
+  /** test_mode (https://test.dodopayments.com) or live_mode (https://live.dodopayments.com). */
+  @IsIn(['test_mode', 'live_mode'])
+  @IsOptional()
+  DODO_PAYMENTS_ENVIRONMENT: 'test_mode' | 'live_mode' = 'test_mode';
+
+  /** Dodo product used for every order: one-time, INR, pay-what-you-want (see pnpm dodo:setup). */
+  @IsString()
+  @IsOptional()
+  DODO_ORDER_PRODUCT_ID?: string;
+
+  /** Minutes after which an unpaid Dodo checkout is marked expired (the order stays payable). */
+  @IsNumber()
+  @IsOptional()
+  DODO_CHECKOUT_EXPIRY_MINUTES?: number;
+
+  /** Public https base of this backend, without /api/v1. Dodo returns customers here. */
+  @Matches(/^https?:\/\/[^\s/]+(\/[^\s]*)?$/, { message: 'PUBLIC_API_BASE_URL must be an http(s) URL' })
+  @IsOptional()
+  PUBLIC_API_BASE_URL?: string;
+
+  /** Legacy (Razorpay): only for payments and refunds started before the switch to Dodo. */
   @IsString()
   @IsOptional()
   RAZORPAY_KEY_ID?: string;
@@ -202,7 +233,17 @@ export function validate(config: Record<string, unknown>) {
     if (!validatedConfig.JWT_ACCESS_SECRET || validatedConfig.JWT_ACCESS_SECRET.length < 32) {
       missing.push('JWT_ACCESS_SECRET (at least 32 characters)');
     }
-    if (!validatedConfig.RAZORPAY_WEBHOOK_SECRET) missing.push('RAZORPAY_WEBHOOK_SECRET');
+    if (!validatedConfig.DODO_PAYMENTS_API_KEY) missing.push('DODO_PAYMENTS_API_KEY');
+    if (!validatedConfig.DODO_PAYMENTS_WEBHOOK_KEY) missing.push('DODO_PAYMENTS_WEBHOOK_KEY');
+    if (!validatedConfig.DODO_ORDER_PRODUCT_ID) missing.push('DODO_ORDER_PRODUCT_ID');
+    if (!validatedConfig.PUBLIC_API_BASE_URL?.startsWith('https://')) {
+      missing.push('PUBLIC_API_BASE_URL (https)');
+    }
+    // Razorpay is optional now. If its keys are still set (to finish legacy payments), its
+    // webhook secret must be set too, or legacy webhooks could not be verified.
+    if (validatedConfig.RAZORPAY_KEY_ID && !validatedConfig.RAZORPAY_WEBHOOK_SECRET) {
+      missing.push('RAZORPAY_WEBHOOK_SECRET (Razorpay keys are set)');
+    }
     if (!validatedConfig.CORS_ORIGINS) missing.push('CORS_ORIGINS');
     if (!validatedConfig.GOOGLE_CLIENT_IDS && !validatedConfig.GOOGLE_CLIENT_ID) {
       missing.push('GOOGLE_CLIENT_IDS');

@@ -53,7 +53,10 @@ describe('Environment Validation', () => {
       DATABASE_URL: 'postgresql://db/prod',
       NODE_ENV: 'production',
       JWT_ACCESS_SECRET: 'x'.repeat(40),
-      RAZORPAY_WEBHOOK_SECRET: 'whsec',
+      DODO_PAYMENTS_API_KEY: 'dodo_test_key',
+      DODO_PAYMENTS_WEBHOOK_KEY: 'whsec_test',
+      DODO_ORDER_PRODUCT_ID: 'pdt_test',
+      PUBLIC_API_BASE_URL: 'https://api.fleet24.in',
       CORS_ORIGINS: 'https://admin.fleet24.in',
       GOOGLE_CLIENT_IDS: 'web.apps.googleusercontent.com',
     };
@@ -62,10 +65,24 @@ describe('Environment Validation', () => {
       expect(() => validate(complete)).not.toThrow();
     });
 
+    it('no longer needs Razorpay, but needs its webhook secret while Razorpay keys are kept', () => {
+      expect(() => validate(complete)).not.toThrow();
+      expect(() => validate({ ...complete, RAZORPAY_KEY_ID: 'rzp_live_x' })).toThrow('RAZORPAY_WEBHOOK_SECRET');
+      expect(() => validate({ ...complete, RAZORPAY_KEY_ID: 'rzp_live_x', RAZORPAY_WEBHOOK_SECRET: 's' })).not.toThrow();
+    });
+
+    it('rejects an unknown Dodo environment', () => {
+      expect(() => validate({ ...complete, DODO_PAYMENTS_ENVIRONMENT: 'sandbox' })).toThrow('DODO_PAYMENTS_ENVIRONMENT');
+    });
+
     it.each([
       ['JWT_ACCESS_SECRET', undefined],
       ['JWT_ACCESS_SECRET', 'too-short'],
-      ['RAZORPAY_WEBHOOK_SECRET', undefined],
+      ['DODO_PAYMENTS_API_KEY', undefined],
+      ['DODO_PAYMENTS_WEBHOOK_KEY', undefined],
+      ['DODO_ORDER_PRODUCT_ID', undefined],
+      ['PUBLIC_API_BASE_URL', undefined],
+      ['PUBLIC_API_BASE_URL', 'http://api.fleet24.in'],
       ['CORS_ORIGINS', undefined],
       ['GOOGLE_CLIENT_IDS', undefined],
     ])('refuses to start when %s is %p', (key, value) => {
