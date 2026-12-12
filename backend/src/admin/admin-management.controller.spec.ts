@@ -1,3 +1,4 @@
+import { DRIZZLE_CONNECTION } from '../database/database.constants';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
@@ -45,6 +46,7 @@ describe('AdminManagementController & Customer / Restaurant Workflows', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [AdminManagementController],
       providers: [
+        { provide: DRIZZLE_CONNECTION, useValue: {} },
         {
           provide: AdminManagementService,
           useValue: mockAdminManagementService,

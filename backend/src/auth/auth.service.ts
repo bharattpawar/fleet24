@@ -281,7 +281,7 @@ export class AuthService {
   /**
    * Verifies submitted OTP, creates or retrieves user, assigns default role, and creates session.
    */
-  async verifyOtp(rawPhone: string, plainOtp: string, userAgent?: string, ipAddress?: string) {
+  async verifyOtp(rawPhone: string, plainOtp: string, userAgent?: string, ipAddress?: string, existingOnly = false) {
     const phone = this.validateOtpPhone(rawPhone);
     const candidateHash = this.hashValue(plainOtp);
 
@@ -303,6 +303,8 @@ export class AuthService {
     });
 
     let isNewUser = false;
+
+    if (!user && existingOnly) throw new UnauthorizedException('No account found for this phone number.');
 
     if (!user) {
       isNewUser = true;

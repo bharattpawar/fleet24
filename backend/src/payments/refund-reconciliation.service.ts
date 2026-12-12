@@ -85,7 +85,7 @@ export class RefundReconciliationService {
   }
 
   /**
-   * Reconciles a single claimed refund record against the payment's gateway.
+   * Reconciles a single claimed refund record against Razorpay gateway.
    */
   async reconcileSingleRefund(refundId: string): Promise<'processed' | 'pending' | 'failed' | 'manual_review'> {
     // 1. Fetch current refund with its associated payment and order
@@ -131,17 +131,19 @@ export class RefundReconciliationService {
       return 'manual_review';
     }
 
-    // 2. Ask the gateway that took this payment (Dodo, or Razorpay for legacy payments)
+    const razorpayClient = (this.paymentsService as any).razorpayClient;
+
+    // 2. Query Razorpay for actual status using fetchMultipleRefund
     let existingGatewayRefund: any = null;
     let gatewayLookupSucceeded = false;
 
-    if (this.paymentsService.canLookupGatewayRefunds(payment)) {
+    if (razorpayClient) {
       try {
-        const items = await this.paymentsService.lookupGatewayRefunds(payment);
+        const multiple = await razorpayClient.payments.fetchMultipleRefund(payment.providerPaymentId);
         gatewayLookupSucceeded = true;
 
-        if (items.length > 0) {
-          existingGatewayRefund = items.find(
+        if (multiple?.items && multiple.items.length > 0) {
+          existingGatewayRefund = multiple.items.find(
             (item: any) =>
               (refund.providerRefundId && item.id === refund.providerRefundId) ||
               (refund.operationKey && item.notes?.operationKey === refund.operationKey) ||
@@ -150,20 +152,13 @@ export class RefundReconciliationService {
         }
       } catch (lookupErr: any) {
         this.logger.warn(
-          `Gateway lookup failed during reconciliation for refund ${refundId}: ${lookupErr?.message || lookupErr}`,
+          `Razorpay lookup failed during reconciliation for refund ${refundId}: ${lookupErr?.message || lookupErr}`,
         );
         gatewayLookupSucceeded = false;
       }
     }
 
-    // The gateway definitively failed this refund: retrying with the same key cannot help.
-    if (existingGatewayRefund && existingGatewayRefund.status === 'failed') {
-      await this.paymentsService.markRefundFailedAtGateway(refundId, existingGatewayRefund.id);
-      this.logger.warn(`Refund ${refundId} failed at the gateway (${existingGatewayRefund.id}). Manual review required.`);
-      return 'manual_review';
-    }
-
-    // CASE A & B: Refund exists on the gateway
+    // CASE A & B: Refund exists on Razorpay
     if (existingGatewayRefund) {
       const isProcessed = existingGatewayRefund.status === 'processed';
       const newStatus = isProcessed ? 'processed' : 'pending';
@@ -246,7 +241,7 @@ export class RefundReconciliationService {
       return 'pending';
     }
 
-    // CASE C: Refund definitely does not exist on the gateway yet -> Dispatch idempotent retry
+    // CASE C: Refund definitely does not exist on Razorpay yet -> Dispatch idempotent retry
     this.logger.log(
       `Refund ${refundId} not found on gateway. Dispatching idempotent retry with key ${refund.idempotencyKey}`,
     );
@@ -261,7 +256,11 @@ export class RefundReconciliationService {
     };
 
     try {
-      const res = await this.paymentsService.dispatchGatewayRefund(payment, payload, refund.idempotencyKey);
+      const res = await this.paymentsService.executeRazorpayRefundHttp(
+        payment.providerPaymentId,
+        payload,
+        refund.idempotencyKey,
+      );
 
       const statusCode = res.status;
       const resData = res.data;

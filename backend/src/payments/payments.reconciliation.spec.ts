@@ -48,11 +48,6 @@ describe('RefundReconciliationService (Unit & Concurrency Tests)', () => {
       convertRupeesToPaise: jest.fn((amt: number) => Math.round(amt * 100)),
       executeRazorpayRefundHttp: jest.fn(),
     };
-    // Provider dispatch is real PaymentsService code; Razorpay calls underneath stay mocked.
-    for (const name of ['canLookupGatewayRefunds', 'lookupGatewayRefunds', 'dispatchGatewayRefund'] as const) {
-      mockPaymentsService[name] = (PaymentsService.prototype as any)[name].bind(mockPaymentsService);
-    }
-    mockPaymentsService.markRefundFailedAtGateway = jest.fn();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [

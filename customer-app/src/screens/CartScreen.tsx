@@ -25,8 +25,8 @@ import { Address, AddressSelectionModal } from '../components/AddressSelectionMo
 import { useDeliveryLocation } from '../context/DeliveryLocationContext';
 import { DeliveryEta, formatEta } from '../utils/deliveryEta';
 import * as WebBrowser from 'expo-web-browser';
-import { CheckoutResult, runDodoCheckout } from '../api/dodoCheckout';
-import { checkoutNoticeFor } from './CartScreen.notices';
+import * as Linking from 'expo-linking';
+import { API_BASE_URL } from '../api/client';
 import {
   ConfirmedOrderDetails,
   OrderConfirmationModal,
@@ -329,64 +329,175 @@ export const CartScreen: React.FC<CartScreenProps> = ({
       // Clear local/backend cart state now that order is safely created
       await fetchCart();
 
-      // 2. Open Dodo's hosted checkout, then ask the backend (which asks Dodo) for the result.
-      let checkout: CheckoutResult;
+      // 2. Request Payment Session for Razorpay
+      let paymentSession: {
+        orderId: string;
+        orderNumber: string;
+        razorpayOrderId: string;
+        keyId: string;
+        amount: number;
+        currency: string;
+        status: string;
+        checkoutUrl?: string;
+      };
+
       try {
-        checkout = await runDodoCheckout(order.id);
+        paymentSession = await apiRequest(`/orders/${order.id}/payment-session`, {
+          method: 'POST',
+        });
       } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : 'Failed to start payment';
+        const msg = err instanceof Error ? err.message : 'Failed to initialize payment session';
         setCheckoutNotice({ title: 'Payment Notice', message: `${msg}. Your order #${order.orderNumber} is saved under Orders. You can pay from there.` });
         return;
       }
 
-      // Case A: Dodo confirmed the payment and the order is placed
-      if (checkout.outcome === 'placed') {
-        const confirmedSummary: ConfirmedOrderDetails = {
-          id: order.id,
-          orderNumber: order.orderNumber,
-          status: 'placed',
-          totalPayable: order.totalPayable,
-          itemTotal: order.itemTotal,
-          deliveryFee: order.deliveryFee,
-          taxAmount: order.taxAmount,
-          discountAmount: order.discountAmount,
-          restaurantName: cart.restaurantName,
-          outletName: cart.outletName,
-          deliveryAddress: {
-            label: order.deliveryAddressSnapshot.label,
-            addressLine1: order.deliveryAddressSnapshot.addressLine1,
-            addressLine2: order.deliveryAddressSnapshot.addressLine2,
-            city: order.deliveryAddressSnapshot.city,
-            postalCode: order.deliveryAddressSnapshot.postalCode,
-          },
-          itemCount: cart.itemCount,
-          placedAt: order.placedAt,
-          paymentStatus: 'captured',
-          customerInstructions: customerInstructions.trim() || undefined,
-        };
+      // 3. Launch Razorpay Checkout in WebBrowser
+      const returnUrl = Linking.createURL('payment-callback');
+      const checkoutEndpoint = `${API_BASE_URL}/payments/checkout/${order.id}?returnUrl=${encodeURIComponent(returnUrl)}`;
 
-        setConfirmedOrder(confirmedSummary);
-        setIsConfirmationOpen(true);
-        return;
-      }
-
-      // Case B: Paid, but another order of yours is already active (refund review)
-      if (checkout.outcome === 'conflict') {
-        setConflictDetails({
-          orderId: order.id,
-          orderNumber: order.orderNumber,
-          capturedAmount: order.totalPayable,
-          currency: 'INR',
-          restaurantName: cart.restaurantName,
-          outletName: cart.outletName,
-          detectedAt: new Date().toISOString(),
+      let browserResult: WebBrowser.WebBrowserAuthSessionResult;
+      try {
+        browserResult = await WebBrowser.openAuthSessionAsync(checkoutEndpoint, returnUrl);
+      } catch (launchErr: unknown) {
+        const msg = launchErr instanceof Error ? launchErr.message : 'Browser launch failed';
+        const isPopupBlocked = msg.toLowerCase().includes('popup') || msg.toLowerCase().includes('blocked');
+        setCheckoutNotice({
+          title: isPopupBlocked ? 'Popup Blocked' : 'Checkout Notice',
+          message: isPopupBlocked
+            ? `Your browser blocked the payment popup for order #${order.orderNumber}. Allow popups or tap "View order & payment status" to complete payment.`
+            : `${msg}. You can complete payment later from Orders.`,
         });
-        setIsConflictModalOpen(true);
         return;
       }
 
-      // Case C: Not paid (yet)
-      setCheckoutNotice(checkoutNoticeFor(checkout.outcome, order.orderNumber));
+      // 4. Verify Gateway Callback Result
+      if (browserResult.type === 'success' && browserResult.url) {
+        const parsed = Linking.parse(browserResult.url);
+        const params = parsed.queryParams || {};
+
+        if (params.status === 'failed') {
+          const reason = typeof params.reason === 'string' && params.reason.trim() ? params.reason.trim() : 'Payment could not be completed.';
+          setCheckoutNotice({
+            title: 'Payment Failed',
+            message: `${reason} Order #${order.orderNumber} is saved in Orders so you can retry payment anytime.`,
+          });
+          return;
+        }
+
+        if (params.status === 'cancelled') {
+          setCheckoutNotice({ title: 'Checkout Cancelled', message: `Order #${order.orderNumber} is saved in your orders. You can complete payment whenever you are ready.` });
+          return;
+        }
+
+        const rzpPaymentId = params.razorpay_payment_id as string;
+        const rzpOrderId = (params.razorpay_order_id as string) || paymentSession.razorpayOrderId;
+        const rzpSignature = params.razorpay_signature as string;
+
+        if (!rzpPaymentId || !rzpSignature) {
+          setCheckoutNotice({ title: 'Verifying Payment', message: 'We did not receive a direct callback signature. Open Orders to check the latest payment status.',
+           });
+          return;
+        }
+
+        // 5. Submit to Backend for Authoritative HMAC Verification
+        try {
+          const verifyResult = await apiRequest<{
+            verified: boolean;
+            orderId: string;
+            orderNumber: string;
+            orderStatus: string;
+            paymentId: string;
+            paymentStatus: string;
+            amount: string;
+            isConflict?: boolean;
+          }>('/payments/verify', {
+            method: 'POST',
+            body: JSON.stringify({
+              razorpayOrderId: rzpOrderId,
+              razorpayPaymentId: rzpPaymentId,
+              razorpaySignature: rzpSignature,
+            }),
+          });
+
+          // Case A: Confirmed Placement into Fulfillment Queue
+          if (
+            verifyResult.verified &&
+            verifyResult.orderId === order.id &&
+            verifyResult.paymentStatus === 'captured' &&
+            verifyResult.orderStatus === 'placed'
+          ) {
+            const confirmedSummary: ConfirmedOrderDetails = {
+              id: order.id,
+              orderNumber: order.orderNumber,
+              status: 'placed',
+              totalPayable: order.totalPayable,
+              itemTotal: order.itemTotal,
+              deliveryFee: order.deliveryFee,
+              taxAmount: order.taxAmount,
+              discountAmount: order.discountAmount,
+              restaurantName: cart.restaurantName,
+              outletName: cart.outletName,
+              deliveryAddress: {
+                label: order.deliveryAddressSnapshot.label,
+                addressLine1: order.deliveryAddressSnapshot.addressLine1,
+                addressLine2: order.deliveryAddressSnapshot.addressLine2,
+                city: order.deliveryAddressSnapshot.city,
+                postalCode: order.deliveryAddressSnapshot.postalCode,
+              },
+              itemCount: cart.itemCount,
+              placedAt: order.placedAt,
+              paymentStatus: 'captured',
+              customerInstructions: customerInstructions.trim() || undefined,
+            };
+
+            setConfirmedOrder(confirmedSummary);
+            setIsConfirmationOpen(true);
+            return;
+          }
+
+          // Case B: Captured Payment Conflict (Dual Active Fulfillment Order Detected)
+          if (
+            verifyResult.verified &&
+            verifyResult.orderId === order.id &&
+            verifyResult.paymentStatus === 'captured' &&
+            (verifyResult.orderStatus === 'payment_conflict' || verifyResult.isConflict)
+          ) {
+            setConflictDetails({
+              orderId: order.id,
+              orderNumber: order.orderNumber,
+              capturedAmount: verifyResult.amount || order.totalPayable,
+              currency: 'INR',
+              paymentId: verifyResult.paymentId,
+              providerPaymentId: rzpPaymentId,
+              restaurantName: cart.restaurantName,
+              outletName: cart.outletName,
+              detectedAt: new Date().toISOString(),
+            });
+            setIsConflictModalOpen(true);
+            return;
+          }
+
+          // Case C: Authorized / Awaiting Webhook Finalization / Unresolved Gateway Capture
+          setCheckoutNotice({
+            title: 'Verifying Payment',
+            message:
+              'Payment capture is being confirmed by your bank. Check Orders for the latest status.',
+          });
+        } catch (verifyErr: unknown) {
+          const msg = verifyErr instanceof Error ? verifyErr.message : 'Verification failed';
+          setCheckoutNotice({
+            title: 'Payment Verification Notice',
+            message: `${msg}. If money was debited, your order will update automatically via webhook.`,
+          });
+          return;
+        }
+      } else {
+        // User closed the browser session manually
+        setCheckoutNotice({
+          title: 'Checkout Dismissed',
+          message: `Order #${order.orderNumber} is pending payment. You can pay from the Orders tab whenever you're ready.`,
+        });
+      }
     } catch (err: unknown) {
       if (err instanceof Error && 'code' in err && (err as any).code === 'ACTIVE_ORDER_IN_PROGRESS') {
         const activeOrd = (err as any).activeOrder;

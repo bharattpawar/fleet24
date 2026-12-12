@@ -54,7 +54,6 @@ import { OrdersScreen } from './src/screens/OrdersScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
 import { AuthModalScreen } from './src/screens/AuthModalScreen';
 import { DeliveryTrackingScreen } from './src/screens/DeliveryTrackingScreen';
-import { RiderDashboardScreen } from './src/screens/RiderDashboardScreen';
 
 type Tab = 'home' | 'eatlist' | 'orders' | 'profile';
 
@@ -79,7 +78,6 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
   const [featuredDishId, setFeaturedDishId] = useState<string>();
   const [selectedOutlet, setSelectedOutlet] = useState<OutletSummary | null>(null);
   const [trackingOrderId, setTrackingOrderId] = useState<string | null>(null);
-  const [isRiderMode, setIsRiderMode] = useState(false);
   const [isCartVisible, setIsCartVisible] = useState(false);
   const [isAuthModalVisible, setIsAuthModalVisible] = useState(false);
   // Veg mode is shared by Home and restaurant menus for the whole session.
@@ -91,7 +89,6 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
     // If we're deep in an outlet screen or cart, reset to standard tab screen
     setSelectedOutlet(null);
     setTrackingOrderId(null);
-    setIsRiderMode(false);
     setIsCartVisible(false);
     setActiveTab(tab);
     setSelectedNav(tab);
@@ -99,14 +96,6 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
 
   // Render current primary view
   const renderContent = () => {
-    if (isRiderMode) {
-      return (
-        <RiderDashboardScreen
-          onBackToCustomerMode={() => setIsRiderMode(false)}
-        />
-      );
-    }
-
     if (trackingOrderId) {
       return (
         <DeliveryTrackingScreen
@@ -189,13 +178,12 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
         return (
           <ProfileScreen
             onRequireAuth={() => setIsAuthModalVisible(true)}
-            onOpenRiderDashboard={() => setIsRiderMode(true)}
           />
         );
     }
   };
 
-  const onHome = activeTab === 'home' && !selectedOutlet && !isCartVisible && !trackingOrderId && !isRiderMode;
+  const onHome = activeTab === 'home' && !selectedOutlet && !isCartVisible && !trackingOrderId;
   const showNav = !selectedOutlet || isCartVisible;
 
   return (
@@ -218,7 +206,7 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
                 onPress={() => {
                   if (id === 'cart') {
                     if (isCartVisible) return;
-                    setIsRiderMode(false); setTrackingOrderId(null); setSelectedOutlet(null); setIsCartVisible(true);
+                    setTrackingOrderId(null); setSelectedOutlet(null); setIsCartVisible(true);
                     return;
                   }
                   if (id === 'home') {

@@ -1,13 +1,18 @@
-import { IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+  IsString,
+  IsNotEmpty,
+} from 'class-validator';
 
-/** Body for opening a Dodo checkout. The amount is never taken from the client. */
-export class CreatePaymentSessionDto {
-  /**
-   * Where the customer returns after checkout (the app's deep link, or the web app's URL).
-   * Must be on PAYMENT_RETURN_URL_ALLOWLIST; anything else falls back to fleet24://payment-callback.
-   */
-  @IsOptional()
+export class VerifyPaymentDto {
   @IsString()
-  @MaxLength(500)
-  returnUrl?: string;
+  @IsNotEmpty({ message: 'razorpayOrderId is required' })
+  razorpayOrderId!: string;
+
+  @IsString()
+  @IsNotEmpty({ message: 'razorpayPaymentId is required' })
+  razorpayPaymentId!: string;
+
+  @IsString()
+  @IsNotEmpty({ message: 'razorpaySignature is required' })
+  razorpaySignature!: string;
 }

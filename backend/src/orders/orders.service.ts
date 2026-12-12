@@ -336,13 +336,16 @@ export class OrdersService {
       return await this.db.transaction(async (tx) => {
         // 5A. Lock customer row FOR UPDATE to eliminate concurrent checkout entitlement race conditions
         const [lockedCustomer] = await tx
-          .select({ id: schema.users.id })
+          .select({ id: schema.users.id, isActive: schema.users.isActive })
           .from(schema.users)
           .where(eq(schema.users.id, customerId))
           .for('update');
 
         if (!lockedCustomer) {
           throw new NotFoundException('Customer account not found');
+        }
+        if (lockedCustomer.isActive === false) {
+          throw new BadRequestException('This account is closed.');
         }
 
         // 5B. Priority 2: Re-check idempotency key under the customer lock before processing cart

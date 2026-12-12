@@ -19,19 +19,20 @@ function assertProductionHttpsUrl(value, varName) {
 
 function assertProductionBuildConfig() {
   if (readBuildEnv('EAS_BUILD_PROFILE') !== 'production') return;
+  const usesGoogleLogin = readBuildEnv('EAS_BUILD_PLATFORM') !== 'ios';
   assertProductionHttpsUrl(readBuildEnv('EXPO_PUBLIC_API_URL'), 'EXPO_PUBLIC_API_URL');
   const socketUrl = readBuildEnv('EXPO_PUBLIC_SOCKET_URL');
   if (socketUrl) {
     assertProductionHttpsUrl(socketUrl, 'EXPO_PUBLIC_SOCKET_URL');
   }
-  if (!readBuildEnv('GOOGLE_MAPS_ANDROID_API_KEY')) {
+  if (usesGoogleLogin && !readBuildEnv('GOOGLE_MAPS_ANDROID_API_KEY')) {
     throw new Error(
       'GOOGLE_MAPS_ANDROID_API_KEY is required for production Android customer maps. ' +
         'Set an Android-restricted Maps SDK key (package com.fleet24.customer + signing SHA-1) in the EAS environment.',
     );
   }
   const webClientId = readBuildEnv('EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID');
-  if (!webClientId || !webClientId.endsWith('.apps.googleusercontent.com')) {
+  if (usesGoogleLogin && (!webClientId || !webClientId.endsWith('.apps.googleusercontent.com'))) {
     throw new Error(
       'EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID must be a valid *.apps.googleusercontent.com client ID for production builds.',
     );

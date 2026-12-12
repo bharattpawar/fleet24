@@ -1,8 +1,5 @@
 # Testing, deployment and known gaps
 
-> **Payments update (Dec 2026):** customer payments moved from Razorpay to Dodo Payments hosted checkout. Where this file describes Razorpay checkout, `/payments/verify` or the checkout page, read [../DODO_PAYMENTS.md](../DODO_PAYMENTS.md) instead. Razorpay remains only for legacy payments and refunds.
-
-
 ## Test and runtime inventory
 
 - Backend Jest specs live next to controllers and services. Auth and guard specs cover sessions/authorization, order specs cover checkout and kitchen actions, and the focused acceptance/radius spec lives under `backend/src/orders/test/`. Payment suites cover callbacks, refunds and reconciliation. Rider assignment, offers, expiry, GPS and gateway have dedicated specs.

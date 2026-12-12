@@ -13,7 +13,7 @@ jest.mock('react-native', () => {
     KeyboardAvoidingView: 'KeyboardAvoidingView',
     ScrollView: 'ScrollView',
     ActivityIndicator: 'ActivityIndicator',
-    Platform: { OS: 'ios', select: (opts: any) => opts.ios ?? opts.default },
+    Platform: { OS: 'android', select: (opts: any) => opts.android ?? opts.default },
     Alert: { alert: jest.fn() },
     StyleSheet: { create: (s: any) => s, absoluteFill: {} },
   };
@@ -93,12 +93,30 @@ import { AuthProvider, useAuth } from '../context/AuthContext';
 import { AuthModalScreen } from './AuthModalScreen';
 import { signInWithGoogleNative } from '../auth/googleSignIn';
 import { ApiError } from '../api/client';
+import { Platform } from 'react-native';
 
 describe('AuthModalScreen Google-to-phone linking', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     tokenStore.accessToken = null;
     tokenStore.refreshToken = null;
+  });
+
+  it('offers phone login without social login on iOS', async () => {
+    const platform = Platform as any;
+    const original = platform.OS;
+    platform.OS = 'ios';
+    let renderer!: TestRenderer.ReactTestRenderer;
+    try {
+      await act(async () => {
+        renderer = TestRenderer.create(<AuthProvider><AuthModalScreen onClose={jest.fn()} onSuccess={jest.fn()} /></AuthProvider>);
+      });
+      expect(findTouchableByText(renderer.root, 'Continue with Google')).toBeUndefined();
+      expect(findButtonByTitle(renderer.root, 'Send Verification Code')).toBeDefined();
+    } finally {
+      if (renderer) act(() => renderer.unmount());
+      platform.OS = original;
+    }
   });
 
   function readAllText(root: TestRenderer.ReactTestInstance): string {

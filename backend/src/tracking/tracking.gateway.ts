@@ -12,7 +12,7 @@ import { Server, Socket } from 'socket.io';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, gt } from 'drizzle-orm';
 import { DRIZZLE_CONNECTION } from '../database/database.constants';
 import * as schema from '../database/schema';
 import { AuthenticatedUserPayload } from '../auth/decorators/auth.decorators';
@@ -76,6 +76,10 @@ export class TrackingGateway implements OnGatewayConnection, OnGatewayDisconnect
    */
   static getDeliveryRoom(orderId: string): string {
     return `delivery:${orderId}`;
+  }
+
+  disconnectUser(userId: string) {
+    this.server?.in(`user:${userId}`).disconnectSockets(true);
   }
 
   /**
@@ -151,7 +155,7 @@ export class TrackingGateway implements OnGatewayConnection, OnGatewayDisconnect
         secret,
       });
 
-      if (!payload || !payload.userId || !Array.isArray(payload.roles)) {
+      if (!payload || !payload.userId || !payload.sessionId || !Array.isArray(payload.roles)) {
         this.logger.warn(`[TrackingGateway] Connection rejected: Malformed JWT payload (socket: ${client.id})`);
         client.emit(DELIVERY_WS_EVENTS.ERROR, {
           code: 'INVALID_TOKEN',
@@ -160,6 +164,16 @@ export class TrackingGateway implements OnGatewayConnection, OnGatewayDisconnect
         client.disconnect(true);
         return;
       }
+
+      await client.join?.(`user:${payload.userId}`);
+      const session = await this.db.query.userSessions.findFirst({
+        where: and(eq(schema.userSessions.id, payload.sessionId), eq(schema.userSessions.userId, payload.userId),
+          eq(schema.userSessions.isRevoked, false), gt(schema.userSessions.expiresAt, new Date())),
+      });
+      const user = session && await this.db.query.users.findFirst({
+        where: and(eq(schema.users.id, payload.userId), eq(schema.users.isActive, true)),
+      });
+      if (!session || !user) throw new Error('Session ended or account is closed.');
 
       // Attach verified user payload to the socket instance
       client.user = payload;

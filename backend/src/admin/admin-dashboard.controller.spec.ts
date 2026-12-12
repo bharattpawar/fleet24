@@ -1,3 +1,4 @@
+import { DRIZZLE_CONNECTION } from '../database/database.constants';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
@@ -38,6 +39,7 @@ describe('AdminDashboardController & RolesGuard Authorization', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [AdminDashboardController],
       providers: [
+        { provide: DRIZZLE_CONNECTION, useValue: {} },
         {
           provide: AdminDashboardService,
           useValue: mockDashboardService,

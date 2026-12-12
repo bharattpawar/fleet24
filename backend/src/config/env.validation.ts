@@ -5,7 +5,7 @@ import { parseCorsOrigins } from './cors-origins';
 import { parseTrustProxySetting } from './trust-proxy';
 import { createHash } from 'crypto';
 import { plainToInstance } from 'class-transformer';
-import { IsEnum, IsIn, IsNumber, IsOptional, IsString, Matches, validateSync } from 'class-validator';
+import { IsEmail, IsEnum, IsNumber, IsOptional, IsString, Matches, validateSync } from 'class-validator';
 
 export enum Environment {
   Development = 'development',
@@ -14,6 +14,14 @@ export enum Environment {
 }
 
 export class EnvironmentVariables {
+  @IsString()
+  @IsOptional()
+  BUSINESS_NAME?: string;
+
+  @IsEmail()
+  @IsOptional()
+  SUPPORT_EMAIL?: string;
+
   /**
    * Required, no default: a server that silently fell back to 'development' would accept the
    * development login shortcuts (fixed OTP, master OTP, mock Google token).
@@ -140,37 +148,7 @@ export class EnvironmentVariables {
   @IsOptional()
   GOOGLE_CLIENT_SECRET?: string;
 
-  /** Dodo Payments API key (test key in test_mode, live key in live_mode). Backend only. */
-  @IsString()
-  @IsOptional()
-  DODO_PAYMENTS_API_KEY?: string;
-
-  /** Dodo webhook signing secret (Standard Webhooks, usually starts with whsec_). */
-  @IsString()
-  @IsOptional()
-  DODO_PAYMENTS_WEBHOOK_KEY?: string;
-
-  /** test_mode (https://test.dodopayments.com) or live_mode (https://live.dodopayments.com). */
-  @IsIn(['test_mode', 'live_mode'])
-  @IsOptional()
-  DODO_PAYMENTS_ENVIRONMENT: 'test_mode' | 'live_mode' = 'test_mode';
-
-  /** Dodo product used for every order: one-time, INR, pay-what-you-want (see pnpm dodo:setup). */
-  @IsString()
-  @IsOptional()
-  DODO_ORDER_PRODUCT_ID?: string;
-
-  /** Minutes after which an unpaid Dodo checkout is marked expired (the order stays payable). */
-  @IsNumber()
-  @IsOptional()
-  DODO_CHECKOUT_EXPIRY_MINUTES?: number;
-
-  /** Public https base of this backend, without /api/v1. Dodo returns customers here. */
-  @Matches(/^https?:\/\/[^\s/]+(\/[^\s]*)?$/, { message: 'PUBLIC_API_BASE_URL must be an http(s) URL' })
-  @IsOptional()
-  PUBLIC_API_BASE_URL?: string;
-
-  /** Legacy (Razorpay): only for payments and refunds started before the switch to Dodo. */
+  /** Razorpay customer checkout and refunds. Backend credentials only. */
   @IsString()
   @IsOptional()
   RAZORPAY_KEY_ID?: string;
@@ -319,6 +297,9 @@ export function validate(config: Record<string, unknown>) {
 
   if (validatedConfig.NODE_ENV === Environment.Production) {
     const missing: string[] = [];
+    if (!validatedConfig.BUSINESS_NAME?.trim()) missing.push('BUSINESS_NAME');
+    if (!validatedConfig.SUPPORT_EMAIL?.trim()) missing.push('SUPPORT_EMAIL');
+    if (!validatedConfig.PUBLIC_API_URL?.trim()) missing.push('PUBLIC_API_URL');
     if (!validatedConfig.JWT_ACCESS_SECRET || validatedConfig.JWT_ACCESS_SECRET.trim().length < 32) {
       missing.push('JWT_ACCESS_SECRET (at least 32 characters)');
     }
@@ -336,17 +317,9 @@ export function validate(config: Record<string, unknown>) {
     if (validatedConfig.ALLOW_DEV_AUTH_BYPASS === 'true') {
       missing.push("ALLOW_DEV_AUTH_BYPASS (must be 'false' or unset in production)");
     }
-    if (!validatedConfig.DODO_PAYMENTS_API_KEY) missing.push('DODO_PAYMENTS_API_KEY');
-    if (!validatedConfig.DODO_PAYMENTS_WEBHOOK_KEY) missing.push('DODO_PAYMENTS_WEBHOOK_KEY');
-    if (!validatedConfig.DODO_ORDER_PRODUCT_ID) missing.push('DODO_ORDER_PRODUCT_ID');
-    if (!validatedConfig.PUBLIC_API_BASE_URL?.startsWith('https://')) {
-      missing.push('PUBLIC_API_BASE_URL (https)');
-    }
-    // Razorpay is optional now. If its keys are still set (to finish legacy payments), its
-    // webhook secret must be set too, or legacy webhooks could not be verified.
-    if (validatedConfig.RAZORPAY_KEY_ID && !validatedConfig.RAZORPAY_WEBHOOK_SECRET) {
-      missing.push('RAZORPAY_WEBHOOK_SECRET (Razorpay keys are set)');
-    }
+    if (!validatedConfig.RAZORPAY_KEY_ID?.trim()) missing.push('RAZORPAY_KEY_ID');
+    if (!validatedConfig.RAZORPAY_KEY_SECRET?.trim()) missing.push('RAZORPAY_KEY_SECRET');
+    if (!validatedConfig.RAZORPAY_WEBHOOK_SECRET?.trim()) missing.push('RAZORPAY_WEBHOOK_SECRET');
     if (validatedConfig.SMS_PROVIDER !== 'msg91') {
       missing.push("SMS_PROVIDER='msg91' (mock SMS is disabled in production)");
     } else {

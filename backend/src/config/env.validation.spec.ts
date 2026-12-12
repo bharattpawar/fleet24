@@ -52,6 +52,9 @@ describe('Environment Validation', () => {
     const complete = {
       DATABASE_URL: 'postgresql://db/prod',
       NODE_ENV: 'production',
+      BUSINESS_NAME: 'Fleet24 Test Business',
+      SUPPORT_EMAIL: 'support@example.com',
+      PUBLIC_API_URL: 'https://api.example.com',
       JWT_ACCESS_SECRET: 'x'.repeat(40),
       JWT_ACCESS_EXPIRY: '15m',
       ENCRYPTION_KEY: 'y'.repeat(40),
@@ -60,10 +63,10 @@ describe('Environment Validation', () => {
       MSG91_FLOW_ID: 'flow_123',
       GOOGLE_ROUTES_API_KEY: 'server_routes_key_123',
       PAYMENT_RETURN_URL_ALLOWLIST: 'fleet24://,https://app.fleet24.in',
-      DODO_PAYMENTS_API_KEY: 'dodo_test_key',
-      DODO_PAYMENTS_WEBHOOK_KEY: 'whsec_test',
-      DODO_ORDER_PRODUCT_ID: 'pdt_test',
-      PUBLIC_API_BASE_URL: 'https://api.fleet24.in',
+      RAZORPAY_KEY_ID: 'rzp_live_example',
+      RAZORPAY_KEY_SECRET: 'razorpay_example_secret',
+      RAZORPAY_WEBHOOK_SECRET: 'razorpay_example_webhook_secret',
+      RAZORPAY_MODE: 'live',
       CORS_ORIGINS: 'https://admin.fleet24.in',
       GOOGLE_CLIENT_IDS: 'web.apps.googleusercontent.com',
     };
@@ -72,17 +75,10 @@ describe('Environment Validation', () => {
       expect(() => validate(complete)).not.toThrow();
     });
 
-    it('no longer needs Razorpay, but needs its webhook secret while Razorpay keys are kept', () => {
-      expect(() => validate(complete)).not.toThrow();
-      expect(() => validate({ ...complete, RAZORPAY_KEY_ID: 'rzp_live_x' })).toThrow('RAZORPAY_WEBHOOK_SECRET');
-      expect(() => validate({ ...complete, RAZORPAY_KEY_ID: 'rzp_live_x', RAZORPAY_WEBHOOK_SECRET: 's' })).not.toThrow();
-    });
-
-    it('rejects an unknown Dodo environment', () => {
-      expect(() => validate({ ...complete, DODO_PAYMENTS_ENVIRONMENT: 'sandbox' })).toThrow('DODO_PAYMENTS_ENVIRONMENT');
-    });
-
     it.each([
+      ['BUSINESS_NAME', undefined],
+      ['SUPPORT_EMAIL', undefined],
+      ['PUBLIC_API_URL', undefined],
       ['JWT_ACCESS_SECRET', undefined],
       ['JWT_ACCESS_SECRET', 'too-short'],
       ['JWT_ACCESS_EXPIRY', '30d'],
@@ -97,11 +93,9 @@ describe('Environment Validation', () => {
       ['GOOGLE_ROUTES_API_KEY', undefined],
       ['PAYMENT_RETURN_URL_ALLOWLIST', undefined],
       ['PAYMENT_RETURN_URL_ALLOWLIST', 'exp://,http://localhost:8081'],
-      ['DODO_PAYMENTS_API_KEY', undefined],
-      ['DODO_PAYMENTS_WEBHOOK_KEY', undefined],
-      ['DODO_ORDER_PRODUCT_ID', undefined],
-      ['PUBLIC_API_BASE_URL', undefined],
-      ['PUBLIC_API_BASE_URL', 'http://api.fleet24.in'],
+      ['RAZORPAY_KEY_ID', undefined],
+      ['RAZORPAY_KEY_SECRET', undefined],
+      ['RAZORPAY_WEBHOOK_SECRET', undefined],
       ['CORS_ORIGINS', undefined],
       ['CORS_ORIGINS', 'http://localhost:3001'],
       ['GOOGLE_CLIENT_IDS', undefined],
@@ -119,6 +113,7 @@ describe('Environment Validation', () => {
       validate({
         DATABASE_URL: 'postgresql://localhost:5432/test',
         SMS_PROVIDER: 'msg91',
+        NODE_ENV: 'development',
       }),
     ).toThrow(/MSG91_AUTH_KEY, MSG91_FLOW_ID/);
   });
@@ -128,6 +123,7 @@ describe('Environment Validation', () => {
       validate({
         DATABASE_URL: 'postgresql://localhost:5432/test',
         RAZORPAY_MODE: 'live',
+        NODE_ENV: 'development',
         RAZORPAY_KEY_ID: 'rzp_test_abc',
         RAZORPAY_KEY_SECRET: 'secret',
       }),
@@ -139,12 +135,14 @@ describe('Environment Validation', () => {
       validate({
         DATABASE_URL: 'postgresql://localhost:5432/test',
         TRUST_PROXY: 'true',
+        NODE_ENV: 'development',
       }),
     ).toThrow(/X-Forwarded-For/);
     expect(() =>
       validate({
         DATABASE_URL: 'postgresql://localhost:5432/test',
         TRUST_PROXY: '1',
+        NODE_ENV: 'development',
       }),
     ).not.toThrow();
   });

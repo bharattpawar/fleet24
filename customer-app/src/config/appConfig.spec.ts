@@ -25,6 +25,15 @@ describe('customer-app app.config Google Maps key separation', () => {
     );
   });
 
+  it('allows iOS phone-login builds without Android Maps or Google login keys', () => {
+    process.env.EAS_BUILD_PROFILE = 'production';
+    process.env.EAS_BUILD_PLATFORM = 'ios';
+    process.env.EXPO_PUBLIC_API_URL = 'https://api.example.com/api/v1';
+    delete process.env.GOOGLE_MAPS_ANDROID_API_KEY;
+    delete process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
+    expect(() => loadAppConfig({ config: baseExpoConfig })).not.toThrow();
+  });
+
   it('injects only GOOGLE_MAPS_ANDROID_API_KEY into android.config.googleMaps and excludes server keys', () => {
     process.env.EAS_BUILD_PROFILE = 'production';
     process.env.EXPO_PUBLIC_API_URL = 'https://api.fleet24.in/api/v1';

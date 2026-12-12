@@ -18,6 +18,8 @@ RUN pnpm run build && pnpm prune --prod
 FROM node:20-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
+ENV RAZORPAY_MODE=live
+ENV SMS_PROVIDER=msg91
 ENV PORT=4000
 
 COPY --from=build /app/package.json ./package.json

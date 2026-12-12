@@ -23,6 +23,7 @@ import {
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser, AuthenticatedUserPayload } from '../auth/decorators/auth.decorators';
 import { NotificationService } from '../riders/notification.service';
+import { AccountDeletionService } from './account-deletion.service';
 
 @Controller('users')
 @UseGuards(JwtAuthGuard)
@@ -32,7 +33,14 @@ export class UsersController {
     private readonly usersService: UsersService,
     @Optional()
     private readonly notificationService?: NotificationService,
+    private readonly accountDeletion?: AccountDeletionService,
   ) {}
+
+  @Delete('me')
+  async deleteMe(@CurrentUser() user: AuthenticatedUserPayload) {
+    if (!this.accountDeletion) throw new Error('Account deletion service is unavailable.');
+    return this.accountDeletion.requestDeletion(user.userId);
+  }
 
   /**
    * Update permitted profile fields for the authenticated user

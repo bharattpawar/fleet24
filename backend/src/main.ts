@@ -62,6 +62,8 @@ async function bootstrap() {
 
   // CORS Configuration
   const allowedOrigins = parseCorsOrigins(configService.get<string>('CORS_ORIGINS'));
+  const publicApiUrl = configService.get<string>('PUBLIC_API_URL');
+  if (publicApiUrl) allowedOrigins.push(new URL(publicApiUrl).origin);
 
   app.enableCors({
     origin: (origin, callback) => {

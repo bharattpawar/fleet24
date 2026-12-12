@@ -9,6 +9,7 @@ describe('Security Guards', () => {
     let guard: JwtAuthGuard;
     let mockJwtService: any;
     let mockConfigService: any;
+    let mockDb: any;
 
     beforeEach(() => {
       mockJwtService = {
@@ -17,7 +18,11 @@ describe('Security Guards', () => {
       mockConfigService = {
         get: jest.fn().mockReturnValue('test-secret'),
       };
-      guard = new JwtAuthGuard(mockJwtService, mockConfigService);
+      mockDb = { query: {
+        userSessions: { findFirst: jest.fn().mockResolvedValue({ id: 'session-uuid-1' }) },
+        users: { findFirst: jest.fn().mockResolvedValue({ id: 'user-uuid-1', isActive: true }) },
+      } };
+      guard = new JwtAuthGuard(mockJwtService, mockConfigService, mockDb);
     });
 
     it('should throw UnauthorizedException when authorization header is missing', async () => {
@@ -46,6 +51,16 @@ describe('Security Guards', () => {
       );
     });
 
+    it.each(['session', 'account'])('rejects a valid JWT after its %s is removed', async (missing) => {
+      mockJwtService.verifyAsync.mockResolvedValue({ userId: 'user-uuid-1', sessionId: 'session-uuid-1' });
+      if (missing === 'session') mockDb.query.userSessions.findFirst.mockResolvedValue(undefined);
+      else mockDb.query.users.findFirst.mockResolvedValue(undefined);
+      const context = { switchToHttp: () => ({
+        getRequest: () => ({ headers: { authorization: 'Bearer old-token' } }),
+      }) } as unknown as ExecutionContext;
+      await expect(guard.canActivate(context)).rejects.toThrow(UnauthorizedException);
+    });
+
     it('should allow valid Bearer token and attach user to request', async () => {
       mockJwtService.verifyAsync.mockResolvedValueOnce({
         userId: 'user-uuid-1',
@@ -70,6 +85,16 @@ describe('Security Guards', () => {
         userId: 'user-uuid-1',
         sessionId: 'session-uuid-1',
       });
+    });
+
+    it('does not turn a database outage into an authentication rejection', async () => {
+      mockJwtService.verifyAsync.mockResolvedValue({ userId: 'u1', sessionId: 's1' });
+      const outage = new Error('Database temporarily unavailable');
+      mockDb.query.userSessions.findFirst.mockRejectedValue(outage);
+      const context = { switchToHttp: () => ({
+        getRequest: () => ({ headers: { authorization: 'Bearer valid-token' } }),
+      }) } as unknown as ExecutionContext;
+      await expect(guard.canActivate(context)).rejects.toBe(outage);
     });
   });
 

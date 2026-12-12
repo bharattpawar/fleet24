@@ -1,4 +1,15 @@
-# React + TypeScript + Vite
+# Fleet24 Admin Dashboard
+
+## Build
+
+Copy `.env.example` to `.env` for local development. Run `pnpm build:local`
+to build a local preview against that backend, then `pnpm preview` to serve it.
+
+For deployment, set `VITE_API_BASE_URL` to your public HTTPS API URL and
+`VITE_WS_URL` to your public HTTPS socket origin, then run `pnpm build`.
+The production build rejects localhost API URLs unless explicitly overridden.
+
+## Vite template notes
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 

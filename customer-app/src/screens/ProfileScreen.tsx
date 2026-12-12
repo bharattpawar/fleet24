@@ -18,15 +18,15 @@ import { Button } from '../components/Button';
 import { apiRequest } from '../api/client';
 import { USE_MOCK_DATA, MOCK_USER_PROFILE, MOCK_ADDRESSES } from '../api/mockData';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { openPublicPage } from '../utils/publicPages';
+import { preferenceStorage } from '../api/storage';
 
 interface ProfileScreenProps {
   onRequireAuth: () => void;
-  onOpenRiderDashboard?: () => void;
 }
 
 export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onRequireAuth,
-  onOpenRiderDashboard,
 }) => {
   const insets = useSafeAreaInsets();
   const { addresses } = useDeliveryLocation();
@@ -39,10 +39,38 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [isEditing, setIsEditing] = useState(false);
   const [fullName, setFullName] = useState(activeUser?.fullName || '');
   const [isSaving, setIsSaving] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const deleteAccount = () => {
+    Alert.alert('Delete your account?',
+      'Your profile, saved addresses, cart and saved items will be deleted. Required transaction records are retained for refunds and accounting. Outstanding orders or partner obligations can delay completion. This cannot be undone.', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete account', style: 'destructive', onPress: async () => {
+          if (USE_MOCK_DATA) { Alert.alert('Preview mode', 'Account deletion is unavailable with mock data.'); return; }
+          setIsDeleting(true);
+          try {
+            const result = await apiRequest<{ status: string; message: string }>('/users/me', { method: 'DELETE' });
+            await preferenceStorage.set('fleet24_selected_address_id', null);
+            await preferenceStorage.set('fleet24_guest_cart', null);
+            await logout();
+            Alert.alert(result.status === 'completed' ? 'Account deleted' : 'Deletion requested', result.message);
+          } catch (error) {
+            Alert.alert('Could not delete account', error instanceof Error ? error.message : 'Please try again.');
+          } finally { setIsDeleting(false); }
+        } },
+      ]);
+  };
 
   if (!isUserAuthenticated || !activeUser) {
     return (
-      <ScreenEmptyState icon="person-outline" title="Your Fleet24 account" subtitle="Your favourite kitchens, saved addresses and order history—all in one place." action="Sign In / Register" onPress={onRequireAuth} />
+      <View style={{ flex: 1 }}>
+        <ScreenEmptyState icon="person-outline" title="Your Fleet24 account" subtitle="Your favourite kitchens, saved addresses and order history—all in one place." action="Sign In / Register" onPress={onRequireAuth} />
+        <View style={{ padding: 20, gap: 16 }}>
+          <Text accessibilityRole="link" onPress={() => void openPublicPage('privacy')}>Privacy Policy</Text>
+          <Text accessibilityRole="link" onPress={() => void openPublicPage('support')}>Help & Support</Text>
+          <Text accessibilityRole="link" onPress={() => void openPublicPage('account-deletion')}>Request account deletion</Text>
+        </View>
+      </View>
     );
   }
 
@@ -225,26 +253,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
       {/* Help & Settings Group */}
       <View style={styles.card}>
-        <TouchableOpacity
-          style={styles.menuItem}
-          activeOpacity={0.7}
-          onPress={onOpenRiderDashboard}
-        >
-          <View style={[styles.menuIconCircle, { backgroundColor: colors.surfaceGreen }]}>
-            <Ionicons name="bicycle" size={17} color={colors.primary} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.menuText}>Fleet24 Rider Operations</Text>
-            <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 1 }}>
-              Delivery offers, active runs & live GPS status
-            </Text>
-          </View>
-          <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-        </TouchableOpacity>
-
-        <View style={styles.dividerLight} />
-
-        <TouchableOpacity style={styles.menuItem} activeOpacity={0.7}>
+        <TouchableOpacity style={styles.menuItem} activeOpacity={0.7} onPress={() => void openPublicPage('support')}>
           <View style={styles.menuIconCircle}>
             <Ionicons name="help-buoy-outline" size={17} color={colors.primary} />
           </View>
@@ -254,12 +263,23 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
         <View style={styles.dividerLight} />
 
-        <TouchableOpacity style={styles.menuItem} activeOpacity={0.7}>
+        <TouchableOpacity style={styles.menuItem} activeOpacity={0.7} onPress={() => void openPublicPage('privacy')}>
           <View style={styles.menuIconCircle}>
             <Ionicons name="document-text-outline" size={17} color={colors.primary} />
           </View>
-          <Text style={styles.menuText}>Terms of Service & Privacy</Text>
+          <Text style={styles.menuText}>Privacy Policy</Text>
           <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+        </TouchableOpacity>
+        <View style={styles.dividerLight} />
+        <TouchableOpacity style={styles.menuItem} activeOpacity={0.7} onPress={() => void openPublicPage('terms')}>
+          <View style={styles.menuIconCircle}><Ionicons name="document-text-outline" size={17} color={colors.primary} /></View>
+          <Text style={styles.menuText}>Terms of Service</Text>
+          <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+        </TouchableOpacity>
+        <View style={styles.dividerLight} />
+        <TouchableOpacity accessibilityRole="button" style={styles.menuItem} disabled={isDeleting} onPress={deleteAccount}>
+          <View style={styles.menuIconCircle}><Ionicons name="trash-outline" size={17} color={colors.error} /></View>
+          <Text style={[styles.menuText, { color: colors.error }]}>{isDeleting ? 'Deleting account…' : 'Delete account'}</Text>
         </TouchableOpacity>
       </View>
 

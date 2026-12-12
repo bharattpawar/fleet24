@@ -19,6 +19,8 @@ describe('TrackingGateway & TrackingPublisherService', () => {
   beforeEach(async () => {
     mockDb = {
       query: {
+        userSessions: { findFirst: jest.fn().mockResolvedValue({ id: 'active-session' }) },
+        users: { findFirst: jest.fn().mockResolvedValue({ id: 'active-user', isActive: true }) },
         orders: {
           findFirst: jest.fn(),
         },
@@ -55,6 +57,7 @@ describe('TrackingGateway & TrackingPublisherService', () => {
       in: jest.fn().mockReturnThis(),
       emit: jest.fn(),
       socketsLeave: jest.fn(),
+      disconnectSockets: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -156,6 +159,7 @@ describe('TrackingGateway & TrackingPublisherService', () => {
 
       mockJwtService.verifyAsync.mockResolvedValue({
         userId: 'staff-user-1',
+        sessionId: 'staff-session',
         roles: ['restaurant_staff'],
       });
       mockDb.query.restaurantStaff.findMany.mockResolvedValue([
@@ -481,6 +485,7 @@ describe('TrackingGateway & TrackingPublisherService', () => {
 
       mockJwtService.verifyAsync.mockResolvedValue({
         userId: 'staff-user-1',
+        sessionId: 'staff-session',
         roles: ['restaurant_staff'],
       });
 

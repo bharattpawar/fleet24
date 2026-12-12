@@ -23,16 +23,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { Button } from '../components/Button';
 import { useAuth } from '../context/AuthContext';
 import { USE_MOCK_DATA } from '../api/mockData';
+import { openPublicPage } from '../utils/publicPages';
 
 // Ensure WebBrowser finishes auth redirects if invoked via web modal
 WebBrowser.maybeCompleteAuthSession();
 
 const googleConfig = Constants.expoConfig?.extra;
-const googleClientId: string | undefined = Platform.select({
-  web: googleConfig?.googleWebClientId,
-  ios: googleConfig?.googleIosClientId,
-  android: googleConfig?.googleAndroidClientId,
-})?.trim();
 const isExpoGo = Platform.OS !== 'web' && Constants.appOwnership === 'expo';
 
 const GOOGLE_DISCOVERY: AuthSession.DiscoveryDocument = {
@@ -53,6 +49,11 @@ interface AuthModalScreenProps {
 }
 
 export const AuthModalScreen: React.FC<AuthModalScreenProps> = ({ onClose, onSuccess }) => {
+  // iOS uses Fleet24's own phone OTP login until an equivalent private login is available.
+  const googleClientId: string | undefined = Platform.OS === 'ios' ? undefined : Platform.select({
+    web: googleConfig?.googleWebClientId,
+    android: googleConfig?.googleAndroidClientId,
+  })?.trim();
   const serviceAreas = useServiceAreas();
   const { requestOtp, verifyOtp, requestLinkPhoneOtp, verifyLinkPhoneOtp, loginWithGoogle } = useAuth();
   const devAuthEnabled = isDevAuthBypassEnabled(__DEV__, process.env.EXPO_PUBLIC_DEV_AUTH_BYPASS);
@@ -398,8 +399,8 @@ export const AuthModalScreen: React.FC<AuthModalScreenProps> = ({ onClose, onSuc
 
             <Text style={styles.termsText}>
               By continuing, you agree to Fleet24{' '}
-              <Text style={styles.termsLink}>Terms of Service</Text> and{' '}
-              <Text style={styles.termsLink}>Privacy Policy</Text>.
+              <Text accessibilityRole="link" onPress={() => void openPublicPage('terms')} style={styles.termsLink}>Terms of Service</Text> and{' '}
+              <Text accessibilityRole="link" onPress={() => void openPublicPage('privacy')} style={styles.termsLink}>Privacy Policy</Text>.
             </Text>
           </>
         )}
