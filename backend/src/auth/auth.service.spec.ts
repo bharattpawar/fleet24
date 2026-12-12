@@ -34,7 +34,13 @@ describe('AuthService (Unit Tests)', () => {
       }),
       update: jest.fn().mockReturnValue({
         set: jest.fn().mockReturnValue({
-          where: jest.fn(),
+          // Awaitable for plain updates, with .returning() for conditional ones (attempt
+          // reservation and claiming the OTP): by default the row was updated.
+          where: jest.fn().mockImplementation(() =>
+            Object.assign(Promise.resolve(undefined), {
+              returning: jest.fn().mockResolvedValue([{ id: 'challenge-id-1', attemptsCount: 1, maxAttempts: 5 }]),
+            }),
+          ),
         }),
       }),
     };
@@ -219,6 +225,27 @@ describe('AuthService (Unit Tests)', () => {
         /Invalid OTP/,
       );
       expect(mockDb.update).toHaveBeenCalled();
+    });
+
+    it('refuses to compare once the database hands out no attempt slot (limit reached by parallel requests)', async () => {
+      const otp = '654321';
+      mockDb.query.phoneOtpChallenges.findFirst.mockResolvedValueOnce({
+        id: 'challenge-id-1',
+        isUsed: false,
+        expiresAt: new Date(Date.now() + 100000),
+        attemptsCount: 0,
+        maxAttempts: 5,
+        otpHash: service.hashValue(otp),
+      });
+      mockDb.update.mockReturnValueOnce({
+        set: jest.fn().mockReturnValue({
+          where: jest.fn().mockReturnValue({ returning: jest.fn().mockResolvedValue([]) }),
+        }),
+      });
+
+      // Even the correct code is refused: the slots were used up by other requests.
+      await expect(service.verifyOtp('+919876543210', otp)).rejects.toThrow('Maximum verification attempts exceeded.');
+      expect(mockDb.query.users.findFirst).not.toHaveBeenCalled();
     });
 
     it('should successfully verify OTP, create user session and issue tokens', async () => {

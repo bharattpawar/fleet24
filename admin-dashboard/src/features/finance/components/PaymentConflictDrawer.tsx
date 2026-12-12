@@ -141,7 +141,7 @@ export const PaymentConflictDrawer: React.FC<PaymentConflictDrawerProps> = ({
                     Dual Active Fulfillment Order Detected
                   </p>
                   <p className="text-xs leading-relaxed text-amber-800">
-                    This order was captured by Razorpay while the customer already had an active
+                    This order was paid through the payment gateway while the customer already had an active
                     fulfillment order. The payment is verified as captured, and this order is held
                     safely outside the kitchen/delivery queue awaiting Admin refund approval.
                   </p>
@@ -175,7 +175,7 @@ export const PaymentConflictDrawer: React.FC<PaymentConflictDrawerProps> = ({
                   <div>
                     <span className="text-slate-500 block">Gateway Provider:</span>
                     <span className="font-semibold text-slate-800 uppercase">
-                      {conflict.payment?.provider || 'Razorpay'}
+                      {conflict.payment?.provider || '—'}
                     </span>
                   </div>
                   <div>
@@ -331,8 +331,8 @@ export const PaymentConflictDrawer: React.FC<PaymentConflictDrawerProps> = ({
                   Confirm Full Refund Execution ({formatCurrency(conflict?.totalPayable)})
                 </p>
                 <p className="text-xs text-amber-800">
-                  This action will atomically reserve a full refund and initiate an authentic Razorpay
-                  refund transaction to the customer. Your Admin identity will be permanently logged.
+                  This action will atomically reserve a full refund and initiate a refund through the
+                  gateway that took the payment to the customer. Your Admin identity will be permanently logged.
                 </p>
               </div>
 

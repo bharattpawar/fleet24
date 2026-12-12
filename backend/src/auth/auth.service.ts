@@ -13,7 +13,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { eq, desc, and, isNull } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, lt, sql } from 'drizzle-orm';
 import * as crypto from 'crypto';
 import { OAuth2Client } from 'google-auth-library';
 import { DRIZZLE_CONNECTION } from '../database/database.constants';
@@ -168,6 +168,30 @@ export class AuthService {
       throw new BadRequestException('Maximum verification attempts exceeded. Please request a new OTP.');
     }
 
+    // Reserve one attempt atomically BEFORE comparing. Reading the count and writing it back
+    // separately let parallel requests all see the same count, so an attacker could send
+    // thousands of guesses at once and bypass the attempt limit. A single conditional UPDATE
+    // hands out at most maxAttempts slots per challenge, however many requests arrive together.
+    const [reserved] = await this.db
+      .update(schema.phoneOtpChallenges)
+      .set({ attemptsCount: sql`${schema.phoneOtpChallenges.attemptsCount} + 1` })
+      .where(
+        and(
+          eq(schema.phoneOtpChallenges.id, challenge.id),
+          eq(schema.phoneOtpChallenges.isUsed, false),
+          gt(schema.phoneOtpChallenges.expiresAt, now),
+          lt(schema.phoneOtpChallenges.attemptsCount, schema.phoneOtpChallenges.maxAttempts),
+        ),
+      )
+      .returning({
+        attemptsCount: schema.phoneOtpChallenges.attemptsCount,
+        maxAttempts: schema.phoneOtpChallenges.maxAttempts,
+      });
+
+    if (!reserved) {
+      throw new BadRequestException('Maximum verification attempts exceeded. Please request a new OTP.');
+    }
+
     const isMasterBypass =
       this.isDevAuthBypassEnabled() && (plainOtp === '123456' || plainOtp === '000000');
 
@@ -178,15 +202,21 @@ export class AuthService {
       (candidateBuf.length === storedBuf.length && crypto.timingSafeEqual(candidateBuf, storedBuf));
 
     if (!isMatch) {
-      await this.db
-        .update(schema.phoneOtpChallenges)
-        .set({ attemptsCount: challenge.attemptsCount + 1 })
-        .where(eq(schema.phoneOtpChallenges.id, challenge.id));
-
-      const attemptsRemaining = challenge.maxAttempts - (challenge.attemptsCount + 1);
+      const attemptsRemaining = reserved.maxAttempts - reserved.attemptsCount;
       throw new BadRequestException(
         `Invalid OTP. Attempts remaining: ${Math.max(0, attemptsRemaining)}`,
       );
+    }
+
+    // Claim the challenge once: of two simultaneous correct submissions only one may log in.
+    const [claimed] = await this.db
+      .update(schema.phoneOtpChallenges)
+      .set({ isUsed: true })
+      .where(and(eq(schema.phoneOtpChallenges.id, challenge.id), eq(schema.phoneOtpChallenges.isUsed, false)))
+      .returning({ id: schema.phoneOtpChallenges.id });
+
+    if (!claimed) {
+      throw new BadRequestException('This OTP has already been used. Please request a new OTP.');
     }
 
     return challenge;
@@ -263,11 +293,6 @@ export class AuthService {
 
     const verifiedChallenge = await this.verifyChallengeAttempt(challenge, candidateHash, plainOtp);
 
-    // Mark challenge as used
-    await this.db
-      .update(schema.phoneOtpChallenges)
-      .set({ isUsed: true })
-      .where(eq(schema.phoneOtpChallenges.id, verifiedChallenge.id));
 
     // Find or create user
     let user = await this.db.query.users.findFirst({
@@ -417,18 +442,14 @@ export class AuthService {
       ),
     });
 
-    const verifiedChallenge = await this.verifyChallengeAttempt(
+    // verifyChallengeAttempt reserves an attempt and claims the challenge atomically.
+    await this.verifyChallengeAttempt(
       challenge,
       this.phoneLinkOtpHash(userId, phone, plainOtp),
       plainOtp,
     );
 
     await this.ensureUserPhoneAvailableForLink(userId, phone);
-
-    await this.db
-      .update(schema.phoneOtpChallenges)
-      .set({ isUsed: true })
-      .where(eq(schema.phoneOtpChallenges.id, verifiedChallenge.id));
 
     try {
       await this.db

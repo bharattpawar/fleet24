@@ -51,6 +51,9 @@ export const paymentStatusEnum = pgEnum('payment_status', [
   'failed',
   'refunded',
   'partially_refunded',
+  // Added for Dodo Payments (migration 0028): checkout cancelled, or abandoned past its window.
+  'cancelled',
+  'expired',
 ]);
 
 export const refundStatusEnum = pgEnum('refund_status', [

@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { ConflictException, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { PaymentsService } from './payments.service';
 import { DRIZZLE_CONNECTION } from '../database/database.constants';
@@ -365,32 +365,8 @@ describe('PaymentsService - Phase 2B Shared Finalization Gate & Concurrency Test
     });
   });
 
-  describe('6. Amount or currency mismatch', () => {
-    it('rejects client verification if provider payment amount does not match', async () => {
-      const order = { id: 'ord-mismatch', orderNumber: 'FL-MISM', customerId, status: 'pending_payment', totalPayable: '100.00' };
-      const payment = { id: 'p-mismatch', orderId: order.id, providerOrderId: 'rzp_ord_mism', amount: '100.00', currency: 'INR', order };
-      mockDb.query.payments.findFirst.mockResolvedValue(payment);
-
-      const dto = {
-        razorpayOrderId: 'rzp_ord_mism',
-        razorpayPaymentId: 'rzp_pay_mism',
-        razorpaySignature: crypto.createHmac('sha256', TEST_SECRET).update('rzp_ord_mism|rzp_pay_mism').digest('hex'),
-      };
-
-      (service as any).razorpayClient.payments.fetch = jest.fn().mockResolvedValue({
-        amount: 5000, // 50.00 INR vs expected 100.00 INR
-        currency: 'INR',
-        order_id: 'rzp_ord_mism',
-        status: 'captured',
-      });
-
-      await expect(service.verifyPayment(customerId, dto)).rejects.toThrow(BadRequestException);
-      expect(mockTrackingPublisher.publishOrderCreated).not.toHaveBeenCalled();
-    });
-  });
-
   describe('7. Payment session advisory guard', () => {
-    it('rejects createPaymentSession when another order is in active fulfillment', async () => {
+    it('rejects paying for an order while another order is in active fulfillment', async () => {
       const pendingOrder = {
         id: 'ord-pending',
         orderNumber: 'FL-PENDING',
@@ -410,7 +386,7 @@ describe('PaymentsService - Phase 2B Shared Finalization Gate & Concurrency Test
         }),
       });
 
-      await expect(service.createPaymentSession(customerId, pendingOrder.id)).rejects.toThrow(ConflictException);
+      await expect(service.assertOrderPayable(customerId, pendingOrder.id)).rejects.toThrow(ConflictException);
     });
 
     it('allows retry for the SAME pending_payment order', async () => {
@@ -432,21 +408,8 @@ describe('PaymentsService - Phase 2B Shared Finalization Gate & Concurrency Test
         }),
       });
 
-      mockDb.query.payments.findFirst.mockResolvedValue({
-        id: 'pay-pending',
-        orderId: pendingOrder.id,
-        providerOrderId: 'rzp_ord_retry',
-        status: 'pending',
-      });
-
-      (service as any).razorpayClient.orders.fetch = jest.fn().mockResolvedValue({
-        id: 'rzp_ord_retry',
-        status: 'created',
-      });
-
-      const session = await service.createPaymentSession(customerId, pendingOrder.id);
-      expect(session.razorpayOrderId).toBe('rzp_ord_retry');
-      expect(session.orderId).toBe(pendingOrder.id);
+      const payable = await service.assertOrderPayable(customerId, pendingOrder.id);
+      expect(payable.id).toBe(pendingOrder.id);
     });
   });
 

@@ -1,5 +1,8 @@
 # Realtime, dispatch and payments
 
+> **Payments update (Dec 2026):** customer payments moved from Razorpay to Dodo Payments hosted checkout. Where this file describes Razorpay checkout, `/payments/verify` or the checkout page, read [../DODO_PAYMENTS.md](../DODO_PAYMENTS.md) instead. Razorpay remains only for legacy payments and refunds.
+
+
 ## Event contract
 
 `backend/src/tracking/tracking.gateway.ts` serves /tracking and validates socket authentication. Connections can join rider and outlet rooms. `handleSubscribe` and `handleSubscribeOutlet` check order/outlet scope before joining. Client subscription messages are subscribe:delivery and unsubscribe:delivery with orderId, and subscribe:outlet and unsubscribe:outlet with outletId. Acknowledgments are delivery.subscribed, delivery.unsubscribed, outlet.subscribed and outlet.unsubscribed. See `tracking.constants.ts` for the payload fields and `TrackingPublisherService` for broadcast calls.

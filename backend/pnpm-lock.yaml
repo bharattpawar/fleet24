@@ -41,6 +41,9 @@ importers:
       class-validator:
         specifier: ^0.14.4
         version: 0.14.4
+      dodopayments:
+        specifier: 2.65.0
+        version: 2.65.0
       dotenv:
         specifier: ^16.6.1
         version: 16.6.1
@@ -1606,6 +1609,10 @@ packages:
     resolution: {integrity: sha512-yS+Q5i3hBf7GBkd4KG8a7eBNNWNGLTaEwwYWUijIYM7zrlYDM0BFXHjjPWlWZ1Rg7UaddZeIDmi9jF3HmqiQ2w==}
     engines: {node: '>=6.0.0'}
 
+  dodopayments@2.65.0:
+    resolution: {integrity: sha512-8/1n2GH/fI1R+Z3CY72QOTK8hyaN8CaN1+IPWw5v6GraAV5Tag2724i5Wieayr9E987C1FgptuturhHDXpJeAA==}
+    hasBin: true
+
   dotenv-expand@10.0.0:
     resolution: {integrity: sha512-GopVGCpVS1UKH75VKHGuQFqS1Gusej0z4FyQkPdwjil2gNIv+LNsqBlboOzpJFZKVT95GkCyWJbBSdFEFUWI2A==}
     engines: {node: '>=12'}
@@ -3116,6 +3123,9 @@ packages:
   stack-utils@2.0.6:
     resolution: {integrity: sha512-XlkWvfIm6RmsWtNJx+uqtKLS8eqFbxUg0ZzLXqY0caEy9l7hruX8IpiDnjsLavoBgqCCR71TqWO8MaXYheJ3RQ==}
     engines: {node: '>=10'}
+
+  standardwebhooks@1.4.2:
+    resolution: {integrity: sha512-o+vfJtMhDfyEYh9d8qdPcr4OWN7uhru7CARM+sGaGtvc4c8+Sc/tCCFIsixuZK+lGFexM1TRXY4rAKUe7QUHbA==}
 
   statuses@2.0.2:
     resolution: {integrity: sha512-DvEy55V3DB7uknRo+4iOGT5fP1slR8wQohVdknigZPMpMstaKJQWhwiYBACJE3Ul2pTnATihhBYnRhZQHGBiRw==}
@@ -5161,6 +5171,10 @@ snapshots:
     dependencies:
       esutils: 2.0.3
 
+  dodopayments@2.65.0:
+    dependencies:
+      standardwebhooks: 1.4.2
+
   dotenv-expand@10.0.0: {}
 
   dotenv@16.4.5: {}
@@ -6928,6 +6942,8 @@ snapshots:
   stack-utils@2.0.6:
     dependencies:
       escape-string-regexp: 2.0.0
+
+  standardwebhooks@1.4.2: {}
 
   statuses@2.0.2: {}
 

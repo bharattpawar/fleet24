@@ -1,8 +1,11 @@
+// Decorator type metadata must be available before the class below is defined, whichever file
+// imports this one first (implicit conversion of PORT and other numbers depends on it).
+import 'reflect-metadata';
 import { parseCorsOrigins } from './cors-origins';
 import { parseTrustProxySetting } from './trust-proxy';
 import { createHash } from 'crypto';
 import { plainToInstance } from 'class-transformer';
-import { IsEnum, IsNumber, IsOptional, IsString, validateSync } from 'class-validator';
+import { IsEnum, IsIn, IsNumber, IsOptional, IsString, Matches, validateSync } from 'class-validator';
 
 export enum Environment {
   Development = 'development',
@@ -11,9 +14,12 @@ export enum Environment {
 }
 
 export class EnvironmentVariables {
+  /**
+   * Required, no default: a server that silently fell back to 'development' would accept the
+   * development login shortcuts (fixed OTP, master OTP, mock Google token).
+   */
   @IsEnum(Environment)
-  @IsOptional()
-  NODE_ENV: Environment = Environment.Development;
+  NODE_ENV!: Environment;
 
   @IsNumber()
   @IsOptional()
@@ -80,6 +86,11 @@ export class EnvironmentVariables {
   @IsOptional()
   SMS_PROVIDER: 'mock' | 'msg91' = 'mock';
 
+  /** Fixed 6-digit OTP for local testing. Honoured only when NODE_ENV=development. */
+  @IsOptional()
+  @Matches(/^\d{6}$/, { message: 'DEV_FIXED_OTP must be exactly 6 digits' })
+  DEV_FIXED_OTP?: string;
+
   @IsString()
   @IsOptional()
   MSG91_AUTH_KEY?: string;
@@ -129,6 +140,37 @@ export class EnvironmentVariables {
   @IsOptional()
   GOOGLE_CLIENT_SECRET?: string;
 
+  /** Dodo Payments API key (test key in test_mode, live key in live_mode). Backend only. */
+  @IsString()
+  @IsOptional()
+  DODO_PAYMENTS_API_KEY?: string;
+
+  /** Dodo webhook signing secret (Standard Webhooks, usually starts with whsec_). */
+  @IsString()
+  @IsOptional()
+  DODO_PAYMENTS_WEBHOOK_KEY?: string;
+
+  /** test_mode (https://test.dodopayments.com) or live_mode (https://live.dodopayments.com). */
+  @IsIn(['test_mode', 'live_mode'])
+  @IsOptional()
+  DODO_PAYMENTS_ENVIRONMENT: 'test_mode' | 'live_mode' = 'test_mode';
+
+  /** Dodo product used for every order: one-time, INR, pay-what-you-want (see pnpm dodo:setup). */
+  @IsString()
+  @IsOptional()
+  DODO_ORDER_PRODUCT_ID?: string;
+
+  /** Minutes after which an unpaid Dodo checkout is marked expired (the order stays payable). */
+  @IsNumber()
+  @IsOptional()
+  DODO_CHECKOUT_EXPIRY_MINUTES?: number;
+
+  /** Public https base of this backend, without /api/v1. Dodo returns customers here. */
+  @Matches(/^https?:\/\/[^\s/]+(\/[^\s]*)?$/, { message: 'PUBLIC_API_BASE_URL must be an http(s) URL' })
+  @IsOptional()
+  PUBLIC_API_BASE_URL?: string;
+
+  /** Legacy (Razorpay): only for payments and refunds started before the switch to Dodo. */
   @IsString()
   @IsOptional()
   RAZORPAY_KEY_ID?: string;
@@ -233,6 +275,14 @@ function isLocalhostHostname(hostname: string): boolean {
 }
 
 export function validate(config: Record<string, unknown>) {
+  if (config.NODE_ENV === undefined || config.NODE_ENV === null || String(config.NODE_ENV).trim() === '') {
+    throw new Error(
+      "[Fleet24 Backend Startup Error] NODE_ENV is not set. Set NODE_ENV=production on servers " +
+        "(or NODE_ENV=development on your own machine). It has no default on purpose: falling back to " +
+        'development would enable the development login shortcuts.',
+    );
+  }
+
   const validatedConfig = plainToInstance(EnvironmentVariables, config, {
     enableImplicitConversion: true,
   });
@@ -286,9 +336,17 @@ export function validate(config: Record<string, unknown>) {
     if (validatedConfig.ALLOW_DEV_AUTH_BYPASS === 'true') {
       missing.push("ALLOW_DEV_AUTH_BYPASS (must be 'false' or unset in production)");
     }
-    if (!validatedConfig.RAZORPAY_KEY_ID?.trim()) missing.push('RAZORPAY_KEY_ID');
-    if (!validatedConfig.RAZORPAY_KEY_SECRET?.trim()) missing.push('RAZORPAY_KEY_SECRET');
-    if (!validatedConfig.RAZORPAY_WEBHOOK_SECRET?.trim()) missing.push('RAZORPAY_WEBHOOK_SECRET');
+    if (!validatedConfig.DODO_PAYMENTS_API_KEY) missing.push('DODO_PAYMENTS_API_KEY');
+    if (!validatedConfig.DODO_PAYMENTS_WEBHOOK_KEY) missing.push('DODO_PAYMENTS_WEBHOOK_KEY');
+    if (!validatedConfig.DODO_ORDER_PRODUCT_ID) missing.push('DODO_ORDER_PRODUCT_ID');
+    if (!validatedConfig.PUBLIC_API_BASE_URL?.startsWith('https://')) {
+      missing.push('PUBLIC_API_BASE_URL (https)');
+    }
+    // Razorpay is optional now. If its keys are still set (to finish legacy payments), its
+    // webhook secret must be set too, or legacy webhooks could not be verified.
+    if (validatedConfig.RAZORPAY_KEY_ID && !validatedConfig.RAZORPAY_WEBHOOK_SECRET) {
+      missing.push('RAZORPAY_WEBHOOK_SECRET (Razorpay keys are set)');
+    }
     if (validatedConfig.SMS_PROVIDER !== 'msg91') {
       missing.push("SMS_PROVIDER='msg91' (mock SMS is disabled in production)");
     } else {
@@ -394,6 +452,25 @@ export function validate(config: Record<string, unknown>) {
   }
 
   return validatedConfig;
+}
+
+/**
+ * Names of the development-only login shortcuts active for this environment (empty outside
+ * development). Logged loudly at startup so a server accidentally running in development mode
+ * is noticed immediately.
+ */
+export function activeDevLoginShortcuts(env: {
+  NODE_ENV?: string;
+  ALLOW_DEV_AUTH_BYPASS?: string;
+  DEV_FIXED_OTP?: string;
+}): string[] {
+  if (env.NODE_ENV !== Environment.Development) return [];
+  const active: string[] = [];
+  if (env.DEV_FIXED_OTP) active.push(`DEV_FIXED_OTP (every phone OTP is ${env.DEV_FIXED_OTP})`);
+  if (isDevAuthBypassEnabled(env)) {
+    active.push('ALLOW_DEV_AUTH_BYPASS (OTP 123456/000000 and the mock Google token log anyone in)');
+  }
+  return active;
 }
 
 /** True only for an explicit development opt-in; never true in production, test or when NODE_ENV is unset. */

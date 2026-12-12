@@ -258,7 +258,7 @@ export const PaymentConflictsScreen: React.FC = () => {
                           {row.payment?.providerPaymentId || '—'}
                         </div>
                         <div className="text-[10px] text-slate-400 uppercase">
-                          {row.payment?.provider || 'Razorpay'}
+                          {row.payment?.provider || '—'}
                         </div>
                       </td>
 

@@ -1,7 +1,6 @@
 import {
   Injectable,
   Inject,
-  Optional,
   BadRequestException,
   NotFoundException,
   ConflictException,
@@ -9,6 +8,7 @@ import {
   InternalServerErrorException,
   HttpStatus,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
@@ -21,36 +21,14 @@ import { DRIZZLE_CONNECTION } from '../database/database.constants';
 import * as schema from '../database/schema';
 import { TrackingPublisherService } from '../tracking/tracking-publisher.service';
 import { NotificationService } from '../riders/notification.service';
-import { VerifyPaymentDto } from './dto/payment.dto';
-
-export interface PaymentSessionResult {
-  orderId: string;
-  orderNumber: string;
-  razorpayOrderId: string;
-  keyId: string;
-  amount: number; // in paise
-  currency: string;
-  status: string;
-  checkoutUrl?: string;
-}
-
-export interface VerifyPaymentResult {
-  verified: boolean;
-  orderId: string;
-  orderNumber: string;
-  orderStatus: string;
-  paymentId: string;
-  paymentStatus: string;
-  amount: string;
-  isConflict?: boolean;
-}
+import { DodoGateway } from './dodo/dodo.gateway';
 
 export interface FinalizeCapturedPaymentParams {
   orderId: string;
   paymentId: string;
   providerPaymentId: string;
   rawGatewayMetadata?: any;
-  source: 'client_verify' | 'webhook';
+  source: 'client_verify' | 'webhook' | 'reconciliation';
 }
 
 export interface FinalizeCapturedPaymentResult {
@@ -90,12 +68,14 @@ export class PaymentsService {
     @Inject(TrackingPublisherService)
     private readonly trackingPublisher?: TrackingPublisherService,
     @Optional()
+    private readonly dodoGateway?: DodoGateway,
+    @Optional()
     private readonly notificationService?: NotificationService,
   ) {
-    this.keyId = (this.configService.get<string>('RAZORPAY_KEY_ID', '') || '').trim();
-    this.keySecret = (this.configService.get<string>('RAZORPAY_KEY_SECRET', '') || '').trim();
-    this.webhookSecret = (this.configService.get<string>('RAZORPAY_WEBHOOK_SECRET', '') || '').trim();
-    this.mode = (this.configService.get<string>('RAZORPAY_MODE', 'test') || 'test').trim();
+    this.keyId = this.configService.get<string>('RAZORPAY_KEY_ID', '');
+    this.keySecret = this.configService.get<string>('RAZORPAY_KEY_SECRET', '');
+    this.webhookSecret = this.configService.get<string>('RAZORPAY_WEBHOOK_SECRET', '');
+    this.mode = this.configService.get<string>('RAZORPAY_MODE', 'test');
 
     if (this.keyId && this.keySecret) {
       try {
@@ -139,43 +119,6 @@ export class PaymentsService {
   }
 
   /**
-   * Cryptographically verifies Razorpay Checkout payment signatures using HMAC-SHA256
-   */
-  verifyPaymentSignature(
-    razorpayOrderId: string,
-    razorpayPaymentId: string,
-    signature: string,
-    secretOverride?: string,
-  ): boolean {
-    const secret = secretOverride || this.keySecret;
-    if (!secret) {
-      throw new InternalServerErrorException('Razorpay secret is not configured.');
-    }
-
-    if (!razorpayOrderId || !razorpayPaymentId || !signature) {
-      return false;
-    }
-
-    try {
-      const generatedSignature = crypto
-        .createHmac('sha256', secret)
-        .update(`${razorpayOrderId}|${razorpayPaymentId}`)
-        .digest('hex');
-
-      const expectedBuffer = Buffer.from(generatedSignature, 'utf8');
-      const actualBuffer = Buffer.from(signature, 'utf8');
-
-      if (expectedBuffer.length !== actualBuffer.length) {
-        return false;
-      }
-
-      return crypto.timingSafeEqual(expectedBuffer, actualBuffer);
-    } catch {
-      return false;
-    }
-  }
-
-  /**
    * Cryptographically verifies Razorpay Webhook signatures against raw request body
    */
   verifyWebhookSignature(rawBody: string | Buffer, signature: string, secretOverride?: string): boolean {
@@ -208,9 +151,11 @@ export class PaymentsService {
   }
 
   /**
-   * Creates or retrieves an existing Razorpay Order for an eligible pending order
+   * Loads an order the customer may pay for now: it must be theirs, still awaiting payment, and
+   * they must not have another order in active fulfilment (retries for the same order are fine).
+   * Used by the Dodo checkout session flow before talking to the gateway.
    */
-  async createPaymentSession(customerId: string, orderId: string): Promise<PaymentSessionResult> {
+  async assertOrderPayable(customerId: string, orderId: string) {
     const order = await this.db.query.orders.findFirst({
       where: and(eq(schema.orders.id, orderId), eq(schema.orders.customerId, customerId)),
     });
@@ -257,99 +202,23 @@ export class PaymentsService {
       });
     }
 
-    const amountInPaise = this.convertRupeesToPaise(order.totalPayable);
+    return order;
+  }
 
-    // Check if a payment record already exists for this order
-    const existingPayment = await this.db.query.payments.findFirst({
-      where: eq(schema.payments.orderId, order.id),
-    });
-
-    if (existingPayment?.status === 'captured') {
-      throw new BadRequestException('Payment is already captured. Refresh your order.');
-    }
-
-    // Keep the provider order available for a delayed capture webhook.
-    if (existingPayment?.providerOrderId) {
-      if (!this.razorpayClient) {
-        throw new InternalServerErrorException('Razorpay payment gateway is unavailable.');
-      }
-      const remoteOrder = await this.razorpayClient.orders.fetch(existingPayment.providerOrderId)
-        .catch(() => { throw new BadRequestException('Could not check the previous payment. Please try again shortly.'); });
-      if (remoteOrder.status === 'paid') {
-        throw new BadRequestException('Payment is being confirmed. Refresh your order shortly.');
-      }
-
-      return {
-        orderId: order.id,
-        orderNumber: order.orderNumber,
-        razorpayOrderId: existingPayment.providerOrderId,
-        keyId: this.keyId,
-        amount: amountInPaise,
-        currency: 'INR',
-        status: 'pending',
-        checkoutUrl: `/api/v1/payments/checkout/${order.id}`,
-      };
-    }
-
-    if (!this.razorpayClient) {
-      throw new InternalServerErrorException(
-        'Razorpay payment gateway is not initialized with valid credentials.',
-      );
-    }
-
+  /**
+   * Transition safety for orders whose checkout started on Razorpay before the switch to Dodo:
+   * true when Razorpay already reports that order paid (the Razorpay webhook will finalise it),
+   * so Fleet24 must not open a second, Dodo checkout and charge the customer twice.
+   */
+  async isLegacyRazorpayOrderPaid(providerOrderId: string): Promise<boolean> {
+    if (!this.razorpayClient) return false;
     try {
-      // Create Razorpay Order server-side with authoritative total
-      const rzpOrder = await this.razorpayClient.orders.create({
-        amount: amountInPaise,
-        currency: 'INR',
-        receipt: order.orderNumber,
-        notes: {
-          fleet24OrderId: order.id,
-          orderNumber: order.orderNumber,
-          customerId,
-        },
-      });
-
-      // Transactionally update/create payment record
-      await this.db.transaction(async (tx) => {
-        if (existingPayment) {
-          await tx
-            .update(schema.payments)
-            .set({
-              provider: 'razorpay',
-              providerOrderId: rzpOrder.id,
-              amount: order.totalPayable,
-              currency: 'INR',
-              status: 'pending',
-              updatedAt: new Date(),
-            })
-            .where(eq(schema.payments.id, existingPayment.id));
-        } else {
-          await tx.insert(schema.payments).values({
-            orderId: order.id,
-            provider: 'razorpay',
-            providerOrderId: rzpOrder.id,
-            amount: order.totalPayable,
-            currency: 'INR',
-            status: 'pending',
-          });
-        }
-      });
-
-      return {
-        orderId: order.id,
-        orderNumber: order.orderNumber,
-        razorpayOrderId: rzpOrder.id,
-        keyId: this.keyId,
-        amount: amountInPaise,
-        currency: 'INR',
-        status: 'pending',
-        checkoutUrl: `/api/v1/payments/checkout/${order.id}`,
-      };
+      const remoteOrder = await this.razorpayClient.orders.fetch(providerOrderId);
+      return remoteOrder?.status === 'paid' || Number(remoteOrder?.amount_paid || 0) > 0;
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      this.logger.error(`Error creating Razorpay order for ${order.orderNumber}: ${msg}`);
-      throw new InternalServerErrorException('Failed to create payment session with gateway.');
+      this.logger.warn(`Could not check legacy Razorpay order ${providerOrderId}: ${msg}`);
+      throw new BadRequestException('Could not check the previous payment attempt. Please try again shortly.');
     }
   }
 
@@ -713,136 +582,6 @@ export class PaymentsService {
   }
 
   /**
-   * Verifies Razorpay Checkout signature and reconciles payment state with gateway
-   */
-  async verifyPayment(customerId: string, dto: VerifyPaymentDto): Promise<VerifyPaymentResult> {
-    // 1. Locate payment by providerOrderId
-    const payment = await this.db.query.payments.findFirst({
-      where: eq(schema.payments.providerOrderId, dto.razorpayOrderId),
-      with: {
-        order: true,
-      },
-    });
-
-    if (!payment || !payment.order) {
-      throw new NotFoundException('No pending payment found for the provided Razorpay order ID.');
-    }
-
-    if (payment.order.customerId !== customerId) {
-      throw new UnauthorizedException('Payment does not belong to the current authenticated customer.');
-    }
-
-    // Idempotency: If already captured and finalized, return verified state immediately without repeated side effects
-    if (payment.status === 'captured' && payment.order.status !== 'pending_payment') {
-      return {
-        verified: true,
-        orderId: payment.order.id,
-        orderNumber: payment.order.orderNumber,
-        orderStatus: payment.order.status,
-        paymentId: payment.id,
-        paymentStatus: payment.status,
-        amount: payment.amount,
-        isConflict: payment.order.status === 'payment_conflict',
-      };
-    }
-
-    // 2. Cryptographic signature check
-    const isSignatureValid = this.verifyPaymentSignature(
-      dto.razorpayOrderId,
-      dto.razorpayPaymentId,
-      dto.razorpaySignature,
-    );
-
-    if (!isSignatureValid) {
-      this.logger.warn(
-        `Payment signature verification failed for order ${payment.order.orderNumber}, paymentId ${dto.razorpayPaymentId}`,
-      );
-
-      // Record failed attempt on payment record if still pending
-      await this.db
-        .update(schema.payments)
-        .set({
-          providerPaymentId: dto.razorpayPaymentId,
-          failedAt: new Date(),
-          updatedAt: new Date(),
-        })
-        .where(and(eq(schema.payments.id, payment.id), ne(schema.payments.status, 'captured')));
-
-      throw new BadRequestException('Invalid payment signature. Payment verification rejected.');
-    }
-
-    if (!this.razorpayClient) {
-      throw new BadRequestException('Payment verification is unavailable.');
-    }
-
-    // 3. Provider verification performed outside database transaction
-    const fetchedPayment = await this.razorpayClient.payments
-      .fetch(dto.razorpayPaymentId)
-      .catch(() => {
-        throw new BadRequestException('Could not confirm payment with Razorpay.');
-      });
-
-    if (
-      fetchedPayment.amount !== this.convertRupeesToPaise(payment.amount) ||
-      fetchedPayment.currency !== payment.currency ||
-      fetchedPayment.order_id !== dto.razorpayOrderId
-    ) {
-      throw new BadRequestException('Payment details do not match the order.');
-    }
-
-    if (fetchedPayment.status === 'authorized') {
-      return {
-        verified: false,
-        orderId: payment.orderId,
-        orderNumber: payment.order.orderNumber,
-        orderStatus: payment.order.status,
-        paymentId: payment.id,
-        paymentStatus: 'pending',
-        amount: payment.amount,
-        isConflict: false,
-      };
-    }
-
-    if (fetchedPayment.status === 'failed') {
-      await this.db
-        .update(schema.payments)
-        .set({
-          providerPaymentId: dto.razorpayPaymentId,
-          status: 'failed',
-          failedAt: new Date(),
-          rawResponseMetadata: fetchedPayment,
-          updatedAt: new Date(),
-        })
-        .where(and(eq(schema.payments.id, payment.id), ne(schema.payments.status, 'captured')));
-      throw new BadRequestException('Payment failed at Razorpay. Please retry payment.');
-    }
-
-    if (fetchedPayment.status !== 'captured') {
-      throw new BadRequestException('Razorpay has not captured this payment.');
-    }
-
-    // 4. Delegate to the centralized, transaction-safe finalization gate
-    const finalized = await this.finalizeCapturedPayment({
-      orderId: payment.order.id,
-      paymentId: payment.id,
-      providerPaymentId: dto.razorpayPaymentId,
-      rawGatewayMetadata: fetchedPayment,
-      source: 'client_verify',
-    });
-
-    return {
-      verified: true,
-      orderId: finalized.orderId,
-      orderNumber: finalized.orderNumber,
-      orderStatus: finalized.orderStatus,
-      paymentId: finalized.paymentId,
-      paymentStatus: finalized.paymentStatus,
-      amount: finalized.amount,
-      isConflict: finalized.isConflict,
-    };
-  }
-
-  /**
    * Idempotent webhook event processor using raw body signature verification
    */
   async handleWebhook(
@@ -881,13 +620,12 @@ export class PaymentsService {
     // 3. Process supported events
     if (eventType === 'payment.captured' || eventType === 'order.paid') {
       const paymentEntity = payload.payload?.payment?.entity;
-      const orderEntity = payload.payload?.order?.entity;
-      const rzpOrderId = paymentEntity?.order_id || orderEntity?.id;
+      const rzpOrderId = paymentEntity?.order_id || payload.payload?.order?.entity?.id;
       const rzpPaymentId = paymentEntity?.id;
 
       const captureReported = eventType === 'payment.captured'
         ? paymentEntity?.status === 'captured'
-        : orderEntity?.status === 'paid';
+        : payload.payload?.order?.entity?.status === 'paid';
 
       if (rzpOrderId && captureReported) {
         const payment = await this.db.query.payments.findFirst({
@@ -895,22 +633,39 @@ export class PaymentsService {
           with: { order: true },
         });
 
-        const expectedPaise = payment ? this.convertRupeesToPaise(payment.amount) : 0;
-        const amountMatches = paymentEntity
-          ? paymentEntity.amount === expectedPaise && paymentEntity.currency === payment?.currency
-          : Boolean(
-              orderEntity &&
-                orderEntity.amount === expectedPaise &&
-                orderEntity.currency === payment?.currency,
+        if (!payment) {
+          // Transition to Dodo: this order's checkout was moved to Dodo after a Razorpay order
+          // was created. A Razorpay capture now means the customer may have paid twice; record it
+          // for a manual refund instead of finalising on a row that belongs to Dodo.
+          const switched = await this.db.query.payments.findFirst({
+            where: sql`${schema.payments.rawResponseMetadata} -> 'legacyProvider' ->> 'providerOrderId' = ${rzpOrderId}`,
+          });
+          if (switched) {
+            await this.db.insert(schema.auditLogs).values({
+              action: 'legacy_razorpay_capture_after_switch',
+              entityType: 'order',
+              entityId: switched.orderId,
+              performedByUserId: null,
+              details: { razorpayOrderId: rzpOrderId, razorpayPaymentId: rzpPaymentId || null, amountInPaise: paymentEntity?.amount ?? null },
+            });
+            this.logger.error(
+              `Razorpay captured ${rzpPaymentId} for order ${switched.orderId} after it moved to Dodo. Manual review/refund required.`,
             );
+          }
+        }
 
-        if (payment && amountMatches) {
+        if (
+          payment &&
+          (!paymentEntity ||
+            (paymentEntity.amount === this.convertRupeesToPaise(payment.amount) &&
+              paymentEntity.currency === payment.currency))
+        ) {
           if (payment.order) {
             await this.finalizeCapturedPayment({
               orderId: payment.order.id,
               paymentId: payment.id,
               providerPaymentId: rzpPaymentId || payment.providerPaymentId || '',
-              rawGatewayMetadata: paymentEntity || orderEntity || null,
+              rawGatewayMetadata: paymentEntity || null,
               source: 'webhook',
             });
             this.logger.log(`Successfully reconciled payment and order via webhook: ${rzpOrderId}`);
@@ -1129,6 +884,76 @@ export class PaymentsService {
   }
 
   /**
+   * Whether the gateway that took this payment can be asked which refunds it holds.
+   * Each payment is refunded through the provider that charged it: Dodo for new payments,
+   * Razorpay for payments taken before the switch.
+   */
+  canLookupGatewayRefunds(payment: { provider?: string | null }): boolean {
+    if (payment.provider === 'dodo') return !!this.dodoGateway;
+    return !!this.razorpayClient;
+  }
+
+  /**
+   * Refunds the payment's gateway reports, normalised to { id, status, notes }.
+   * Throws when the gateway cannot be reached, so callers keep the refund pending.
+   */
+  async lookupGatewayRefunds(payment: {
+    provider?: string | null;
+    providerPaymentId?: string | null;
+  }): Promise<Array<{ id: string; status: 'processed' | 'pending' | 'failed'; notes: Record<string, any> }>> {
+    if (!payment.providerPaymentId) return [];
+    if (payment.provider === 'dodo') {
+      if (!this.dodoGateway) throw new Error('Dodo Payments gateway is not available.');
+      return this.dodoGateway.listRefundsForPayment(payment.providerPaymentId);
+    }
+    if (!this.razorpayClient) throw new Error('Razorpay client is not configured.');
+    const multiple = await this.razorpayClient.payments.fetchMultipleRefund(payment.providerPaymentId);
+    return (multiple?.items || []).map((item: any) => ({
+      id: item.id,
+      status: item.status === 'processed' ? 'processed' : item.status === 'failed' ? 'failed' : 'pending',
+      notes: item.notes || {},
+    }));
+  }
+
+  /**
+   * Sends a refund to the gateway that took the payment. Answers { status, data } like an HTTP
+   * response (2xx accepted, 4xx/5xx refused) and throws when the outcome is unknown.
+   */
+  async dispatchGatewayRefund(
+    payment: { provider?: string | null; providerPaymentId?: string | null; rawResponseMetadata?: any },
+    payload: { amount: number; notes: Record<string, any> },
+    idempotencyKey: string,
+  ): Promise<{ status: number; data: any }> {
+    if (!payment.providerPaymentId) {
+      return { status: 400, data: { error: { code: 'NO_PROVIDER_PAYMENT', description: 'Payment has no gateway payment id.' } } };
+    }
+    if (payment.provider === 'dodo') {
+      if (!this.dodoGateway) throw new Error('Dodo Payments gateway is not available.');
+      const productId = payment.rawResponseMetadata?.productId || this.dodoGateway.productId;
+      return this.dodoGateway.createRefundForEngine(payment.providerPaymentId, productId, payload, idempotencyKey);
+    }
+    return this.executeRazorpayRefundHttp(payment.providerPaymentId, payload, idempotencyKey);
+  }
+
+  /** Records a refund the gateway definitively failed, for manual review. */
+  async markRefundFailedAtGateway(refundId: string, providerRefundId: string): Promise<void> {
+    await this.db
+      .update(schema.refunds)
+      .set({
+        providerRefundId,
+        status: 'failed',
+        isManualReviewRequired: true,
+        processingLeaseExpiresAt: null,
+        nextRetryAt: null,
+        lastAttemptAt: new Date(),
+        lastErrorCode: 'GATEWAY_REFUND_FAILED',
+        lastErrorMessage: 'The payment gateway reported this refund as failed. Review and retry manually.',
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.refunds.id, refundId));
+  }
+
+  /**
    * Internal routine to execute an atomic refund reservation inside a given or new transaction client.
    * Allows caller transactions (such as AdminOperationsService.approvePaymentConflictRefund)
    * to atomically combine order validation, metadata updates, audit logs, and refund reservation.
@@ -1238,7 +1063,7 @@ export class PaymentsService {
   }
 
   /**
-   * Executes Razorpay HTTP refund API call outside database transaction using a pre-reserved refund row.
+   * Executes the gateway refund call (Dodo, or Razorpay for legacy payments) outside database transaction using a pre-reserved refund row.
    */
   async executeReservedRefund(reservation: {
     isNew: boolean;
@@ -1263,17 +1088,29 @@ export class PaymentsService {
       }
 
       // If active gateway reconciliation can determine if refund was already accepted:
-      if (this.razorpayClient) {
+      if (this.canLookupGatewayRefunds(payment)) {
         try {
-          const multiple = await this.razorpayClient.payments.fetchMultipleRefund(
-            payment.providerPaymentId,
-          );
-          const existingGatewayRefund = multiple?.items?.find(
+          const gatewayRefunds = await this.lookupGatewayRefunds(payment);
+          const existingGatewayRefund = gatewayRefunds.find(
             (item: any) =>
               item.notes?.operationKey === operationKey ||
               item.notes?.fleet24OrderId === orderId ||
               (currentRefund.providerRefundId && item.id === currentRefund.providerRefundId),
           );
+
+          if (existingGatewayRefund && existingGatewayRefund.status === 'failed') {
+            // The gateway definitively rejected this refund (Dodo reports refund status "failed").
+            // Retrying with the same idempotency key cannot change that, so hand it to a person.
+            await this.markRefundFailedAtGateway(currentRefund.id, existingGatewayRefund.id);
+            return {
+              refundId: currentRefund.id,
+              providerRefundId: existingGatewayRefund.id,
+              paymentId: payment.id,
+              amount: currentRefund.amount,
+              status: 'failed',
+              message: `Gateway refund ${existingGatewayRefund.id} failed. Manual review required.`,
+            };
+          }
 
           if (existingGatewayRefund) {
             const gatewayStatus =
@@ -1370,7 +1207,8 @@ export class PaymentsService {
       }
     }
 
-    // Call Razorpay API outside database transaction with X-Refund-Idempotency
+    // Call the payment's own gateway (Dodo, or Razorpay for legacy payments) outside the DB
+    // transaction, always with the refund's persisted idempotency key.
     const payload = (currentRefund.requestPayload as any) || {
       amount: this.convertRupeesToPaise(parseFloat(currentRefund.amount)),
       notes: {
@@ -1381,14 +1219,9 @@ export class PaymentsService {
     };
 
     const idempotencyKey = currentRefund.idempotencyKey;
-    const providerPaymentId = payment.providerPaymentId!;
 
     try {
-      const response = await this.executeRazorpayRefundHttp(
-        providerPaymentId,
-        payload,
-        idempotencyKey,
-      );
+      const response = await this.dispatchGatewayRefund(payment, payload, idempotencyKey);
 
       const statusCode = response.status;
       const resData = response.data;
@@ -1452,7 +1285,7 @@ export class PaymentsService {
         });
 
         this.logger.log(
-          `Initiated Razorpay refund ${resData.id} (${providerStatus}) with idempotency key ${idempotencyKey}`,
+          `Initiated gateway refund ${resData.id} (${providerStatus}) with idempotency key ${idempotencyKey}`,
         );
 
         return {
@@ -1468,7 +1301,7 @@ export class PaymentsService {
       // Category B: 408 Request Timeout / 429 Rate Limit (Ambiguous/Transient - keep pending for retry)
       if (statusCode === 408 || statusCode === 429) {
         const retryAfter = (resData && resData.retry_after) || 5;
-        this.logger.warn(`Razorpay transient HTTP ${statusCode} for payment ${payment.providerPaymentId}. Preserving pending state.`);
+        this.logger.warn(`Gateway transient HTTP ${statusCode} for payment ${payment.providerPaymentId}. Preserving pending state.`);
         await this.db
           .update(schema.refunds)
           .set({
@@ -1493,7 +1326,7 @@ export class PaymentsService {
 
       // Category B: 409 Conflict (Request is currently processing on gateway)
       if (statusCode === 409) {
-        this.logger.warn(`Razorpay 409 Conflict for payment ${payment.providerPaymentId}: In-progress.`);
+        this.logger.warn(`Gateway 409 Conflict for payment ${payment.providerPaymentId}: In-progress.`);
         await this.db
           .update(schema.refunds)
           .set({
@@ -1546,7 +1379,7 @@ export class PaymentsService {
       // Category C: Authentication or Permissions Failure (401/403)
       if (statusCode === 401 || statusCode === 403) {
         const authErrMsg = resData?.error?.description || 'Gateway authentication or permission error';
-        this.logger.error(`Razorpay Authentication / Authorization failure (${statusCode}): ${authErrMsg}`);
+        this.logger.error(`Gateway Authentication / Authorization failure (${statusCode}): ${authErrMsg}`);
         await this.db
           .update(schema.refunds)
           .set({
@@ -1564,7 +1397,7 @@ export class PaymentsService {
 
       // Category C: Definitive Rejection (400 Bad Request, un-refundable, invalid state)
       const clientErrMsg = resData?.error?.description || JSON.stringify(resData);
-      this.logger.error(`Definitive Razorpay refund rejection (HTTP ${statusCode}): ${clientErrMsg}`);
+      this.logger.error(`Definitive gateway refund rejection (HTTP ${statusCode}): ${clientErrMsg}`);
 
       await this.db
         .update(schema.refunds)
@@ -1578,7 +1411,7 @@ export class PaymentsService {
         })
         .where(eq(schema.refunds.id, currentRefund.id));
 
-      throw new BadRequestException(`Razorpay refund rejected: ${clientErrMsg}`);
+      throw new BadRequestException(`Refund rejected by the payment gateway: ${clientErrMsg}`);
     } catch (networkErr: unknown) {
       // Category B: Ambiguous Network Timeout / Connection Drop
       if (networkErr instanceof BadRequestException) {
@@ -1629,34 +1462,4 @@ export class PaymentsService {
     return this.executeReservedRefund(reservation);
   }
 
-  /**
-   * Retrieves order payment details for safe checkout rendering
-   */
-  async getOrderForCheckout(orderId: string) {
-    const order = await this.db.query.orders.findFirst({
-      where: eq(schema.orders.id, orderId),
-      with: {
-        outlet: {
-          with: {
-            restaurant: true,
-          },
-        },
-      },
-    });
-
-    if (!order) {
-      throw new NotFoundException('Order not found.');
-    }
-
-    const payment = await this.db.query.payments.findFirst({
-      where: eq(schema.payments.orderId, order.id),
-    });
-
-    return {
-      order,
-      payment,
-      keyId: this.keyId,
-      amountInPaise: this.convertRupeesToPaise(order.totalPayable),
-    };
-  }
 }

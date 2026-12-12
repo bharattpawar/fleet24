@@ -33,6 +33,18 @@ export const OrderStatusBadge: React.FC<OrderStatusBadgeProps> = ({ type, status
             FAILED
           </span>
         );
+      case 'cancelled':
+        return (
+          <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] tabular-nums font-semibold bg-slate-100 text-slate-600 border border-[#E3E7EC]">
+            CANCELLED
+          </span>
+        );
+      case 'expired':
+        return (
+          <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] tabular-nums font-semibold bg-slate-100 text-slate-600 border border-[#E3E7EC]">
+            EXPIRED
+          </span>
+        );
       default:
         return (
           <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] tabular-nums font-semibold bg-slate-100 text-slate-600 border border-[#E3E7EC]">
