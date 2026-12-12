@@ -7,7 +7,7 @@ import type { PaymentStatus } from '@/types/orders';
 import { OrderDetailDrawer } from '@/features/orders/components/OrderDetailDrawer';
 import { OrderStatusBadge } from '@/features/orders/components/OrderStatusBadge';
 
-const paymentStatuses: PaymentStatus[] = ['pending', 'captured', 'failed', 'refunded', 'partially_refunded'];
+const paymentStatuses: PaymentStatus[] = ['pending', 'captured', 'failed', 'cancelled', 'expired', 'refunded', 'partially_refunded'];
 const refundStatuses: RefundStatus[] = ['pending', 'processed', 'failed'];
 export const ist = (date: string | null) => date ? new Date(date).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : '—';
 export const money = (amount: string | number, currency: string) => new Intl.NumberFormat('en-IN', { style: 'currency', currency }).format(Number(amount));
@@ -142,7 +142,7 @@ export function TransactionsScreen({ mode }: { mode: 'payments' | 'refunds' }) {
         <div className="flex flex-wrap items-end gap-3">
           <label className="grid min-w-48 flex-1 gap-1 text-xs font-semibold">Search
             <input className="admin-control" value={search} maxLength={120} onChange={updateFilter(setSearch)}
-              placeholder={payments ? 'Order, customer or Razorpay reference' : 'Order or provider refund reference'} />
+              placeholder={payments ? 'Order, customer or provider reference' : 'Order or provider refund reference'} />
           </label>
           <label className="grid gap-1 text-xs font-semibold">Status
             <select className="admin-control" value={status} onChange={updateFilter(setStatus)}>

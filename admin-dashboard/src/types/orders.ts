@@ -15,7 +15,9 @@ export type PaymentStatus =
   | 'captured'
   | 'failed'
   | 'refunded'
-  | 'partially_refunded';
+  | 'partially_refunded'
+  | 'cancelled'
+  | 'expired';
 
 export type DeliveryStatus =
   | 'unassigned'
