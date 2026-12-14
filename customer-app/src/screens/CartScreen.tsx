@@ -1,8 +1,13 @@
 import { appStyles } from '../theme/appStyles';
 import { ScreenHeader } from '../components/ScreenHeader';
+import { GuestSyncBanner } from '../components/GuestSyncBanner';
+import { UnconfirmedAddsBanner } from '../components/UnconfirmedAddsBanner';
+import { promptUnconfirmedAdd } from '../hooks/promptUnconfirmedAdd';
+import { UnconfirmedAddError } from '../context/unconfirmedAdds';
+import { confirmCartForCheckout } from '../context/checkoutPreflight';
 import { ScreenEmptyState } from '../components/ScreenEmptyState';
 import { useServiceAreas } from '../context/DeliveryLocationContext';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -61,7 +66,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
 }) => {
   const serviceAreas = useServiceAreas();
   const insets = useSafeAreaInsets();
-  const { cart, updateQuantity, removeItem, clearCart, fetchCart, applyPromo, removePromo } = useCart();
+  const { cart, updateQuantity, removeItem, clearCart, fetchCart, applyPromo, removePromo, isSyncing, flushCart, addItem, unconfirmedAdds, retryConfirmation } = useCart();
   const { isAuthenticated } = useAuth();
 
   const delivery = useDeliveryLocation();
@@ -83,6 +88,9 @@ export const CartScreen: React.FC<CartScreenProps> = ({
 
   // Confirmed order modal state
   const [checkoutNotice, setCheckoutNotice] = useState<{ title: string; message: string }>();
+  // Read at the end of the pre-flight, after pending changes have settled.
+  const unconfirmedRef = useRef(0);
+  unconfirmedRef.current = unconfirmedAdds.length;
   const [confirmedOrder, setConfirmedOrder] = useState<ConfirmedOrderDetails | null>(null);
   const [isConfirmationOpen, setIsConfirmationOpen] = useState(false);
   const [conflictDetails, setConflictDetails] = useState<PaymentConflictDetails | null>(null);
@@ -215,6 +223,8 @@ export const CartScreen: React.FC<CartScreenProps> = ({
     return (
       <View style={[styles.emptyContainer, { paddingTop: Math.max(insets.top, 14) }]}>
         <View style={styles.pageHeader}><ScreenHeader title="Your cart" subtitle="A good meal starts here" onBack={onBack} /></View>
+        <GuestSyncBanner />
+        <UnconfirmedAddsBanner />
         <ScreenEmptyState icon="cart-outline" title="Your cart is empty" subtitle={`Find your next favourite meal from neighbourhood kitchens in ${serviceAreas}.`} action="Browse Restaurants" onPress={onBack} />
         {checkoutFeedback}
       </View>
@@ -301,6 +311,14 @@ export const CartScreen: React.FC<CartScreenProps> = ({
           setConfirmedOrder(createdSummary);
           setIsConfirmationOpen(true);
         }, 600);
+        return;
+      }
+
+      // 0. Wait for every pending cart change and confirm the server's own cart matches what is
+      //    on screen. The order is built by the server from that cart with server pricing.
+      const preflight = await confirmCartForCheckout(flushCart, cart, () => unconfirmedRef.current > 0);
+      if (!preflight.ok) {
+        setCheckoutNotice({ title: preflight.title, message: preflight.message });
         return;
       }
 
@@ -522,6 +540,8 @@ export const CartScreen: React.FC<CartScreenProps> = ({
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        <GuestSyncBanner />
+        <UnconfirmedAddsBanner />
         <View style={styles.checkoutOverview}>
           <Text style={styles.checkoutEyebrow}>YOUR NEXT MEAL</Text>
           <Text style={styles.checkoutHeading}>Review your order</Text>
@@ -660,7 +680,16 @@ export const CartScreen: React.FC<CartScreenProps> = ({
               <View style={styles.itemActions}>
                 <QuantityStepper
                   quantity={item.quantity}
-                  onIncrement={() => updateQuantity(item.id, item.quantity + 1)}
+                  onIncrement={() =>
+                    updateQuantity(item.id, item.quantity + 1).catch((err) => {
+                      if (!(err instanceof UnconfirmedAddError)) return;
+                      promptUnconfirmedAdd(err, {
+                        retry: () => retryConfirmation(err.unconfirmed.mutationId).catch(() => undefined),
+                        addSeparately: () =>
+                          addItem(cart.outletId, item.menuItemId, 1, undefined, { separate: true }).catch(() => undefined),
+                      });
+                    })
+                  }
                   onDecrement={() => {
                     if (item.quantity <= 1) {
                       removeItem(item.id);
@@ -758,9 +787,9 @@ export const CartScreen: React.FC<CartScreenProps> = ({
         <TouchableOpacity
           style={styles.checkoutBtn}
           accessibilityRole="button"
-          accessibilityState={{ busy: isPlacingOrder, disabled: isPlacingOrder }}
+          accessibilityState={{ busy: isPlacingOrder || isSyncing, disabled: isPlacingOrder || isSyncing }}
           activeOpacity={0.88}
-          disabled={isPlacingOrder}
+          disabled={isPlacingOrder || isSyncing}
           onPress={handleCheckout}
         >
           {isPlacingOrder ? (
@@ -776,6 +805,8 @@ export const CartScreen: React.FC<CartScreenProps> = ({
                   ? 'Confirm delivery location'
                   : selectedAddress.isServiceable === false
                   ? 'Change address'
+                  : isSyncing
+                  ? 'Updating cart…'
                   : 'Proceed to Pay'}
               </Text>
               <Ionicons name="arrow-forward" size={15} color="#FFFFFF" />

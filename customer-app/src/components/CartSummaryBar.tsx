@@ -12,10 +12,11 @@ interface CartSummaryBarProps {
 }
 
 export const CartSummaryBar: React.FC<CartSummaryBarProps> = ({ onPress, bottomOffset }) => {
-  const { cart } = useCart();
+  const { cart, isSyncing, guestSync, unconfirmedAdds } = useCart();
   const insets = useSafeAreaInsets();
+  const unresolvedCount = guestSync.unresolved.length + unconfirmedAdds.length;
 
-  if (!cart || cart.items.length === 0) {
+  if ((!cart || cart.items.length === 0) && unresolvedCount === 0) {
     return null;
   }
 
@@ -29,10 +30,15 @@ export const CartSummaryBar: React.FC<CartSummaryBarProps> = ({ onPress, bottomO
           <View style={styles.badgePill}>
             <Ionicons name="bag-handle" size={12} color="#FFFFFF" />
             <Text style={styles.countText}>
-              {cart.itemCount} {cart.itemCount === 1 ? 'ITEM' : 'ITEMS'}
+              {cart && cart.items.length > 0
+                ? `${cart.itemCount} ${cart.itemCount === 1 ? 'ITEM' : 'ITEMS'}`
+                : `${unresolvedCount} TO CONFIRM`}
             </Text>
           </View>
-          <Text style={styles.totalText}>₹{cart.totalPayable.toFixed(0)}</Text>
+          {/* The total of a cart still being confirmed is only an estimate, so it is not shown as final. */}
+          <Text style={styles.totalText}>
+            {cart && cart.items.length > 0 && unconfirmedAdds.length === 0 ? (isSyncing ? 'Updating…' : `₹${cart.totalPayable.toFixed(0)}`) : 'Needs attention'}
+          </Text>
         </View>
 
         <View style={styles.rightCol}>

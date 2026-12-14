@@ -1,0 +1,876 @@
+import React from 'react';
+import TestRenderer, { act } from 'react-test-renderer';
+
+/**
+ * React-level wiring tests for the customer cart. They render the REAL CartProvider, the real menu
+ * card (ADD button + quantity stepper) through the real useMenuCartActions hook, the real cart bar,
+ * the guest-sync banner and the checkout pre-flight, against an in-memory fake of the cart API that
+ * can delay, fail, or "drop the connection" (applied or not) on any call.
+ *
+ * What this does NOT cover: CartScreen itself (it is not rendered; it only calls
+ * confirmCartForCheckout, which is exercised here), real network behaviour, or a real device.
+ */
+(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+
+jest.mock('react-native', () => ({
+  View: 'View',
+  Text: 'Text',
+  TouchableOpacity: 'TouchableOpacity',
+  ScrollView: 'ScrollView',
+  ActivityIndicator: 'ActivityIndicator',
+  TextInput: 'TextInput',
+  AppState: { addEventListener: () => ({ remove: () => undefined }) },
+  Alert: { alert: jest.fn() },
+  Platform: { OS: 'ios', select: (o: any) => o.ios ?? o.default },
+  StyleSheet: { create: (styles: any) => styles },
+}));
+jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
+jest.mock('../components/ExplorePhoto', () => ({ ExplorePhoto: 'ExplorePhoto' }));
+jest.mock('../components/VegBadge', () => ({ VegBadge: 'VegBadge' }));
+jest.mock('../components/eat-list/SaveDishButton', () => ({ SaveDishButton: 'SaveDishButton' }));
+jest.mock('../api/mockData', () => ({ USE_MOCK_DATA: false, MOCK_CART: null, MOCK_MENUS: {}, DEFAULT_MOCK_MENU: [], MOCK_ADDRESSES: [], MOCK_ORDERS: [] }));
+// CartScreen's surroundings (its own checkout logic is the real code under test).
+const mockAddress = { id: 'addr-1', label: 'Home', addressLine1: 'Flat 1', city: 'Greater Noida', postalCode: '201310', isServiceable: true };
+jest.mock('./DeliveryLocationContext', () => ({
+  useServiceAreas: () => 'Greater Noida',
+  useDeliveryLocation: () => ({ addresses: [mockAddress], selectedAddress: mockAddress, isLoading: false, selectAddress: () => undefined }),
+}));
+jest.mock('../components/ScreenHeader', () => ({ ScreenHeader: 'ScreenHeader' }));
+jest.mock('../components/ScreenEmptyState', () => ({ ScreenEmptyState: 'ScreenEmptyState' }));
+jest.mock('../components/Button', () => ({ Button: 'Button' }));
+jest.mock('../components/AddressSelectionModal', () => ({ AddressSelectionModal: 'AddressSelectionModal' }));
+jest.mock('../components/OrderConfirmationModal', () => ({ OrderConfirmationModal: 'OrderConfirmationModal' }));
+jest.mock('../components/PaymentConflictModal', () => ({ PaymentConflictModal: 'PaymentConflictModal' }));
+jest.mock('../components/ActiveOrderWarningModal', () => ({ ActiveOrderWarningModal: 'ActiveOrderWarningModal' }));
+jest.mock('../components/CouponSection', () => ({ CouponSection: 'CouponSection' }));
+jest.mock('expo-web-browser', () => ({ maybeCompleteAuthSession: () => undefined, openAuthSessionAsync: async () => ({ type: 'cancel' }) }));
+jest.mock('expo-linking', () => ({ createURL: () => 'fleet24://payment-callback', parse: () => ({ queryParams: {} }) }));
+
+// Guest cart storage (SecureStore on native).
+const mockStore = new Map<string, string>();
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: async (key: string) => mockStore.get(key) ?? null,
+  setItemAsync: async (key: string, value: string) => void mockStore.set(key, value),
+  deleteItemAsync: async (key: string) => void mockStore.delete(key),
+}));
+
+const mockAuth = { isAuthenticated: true, user: { id: 'acct-a' } };
+jest.mock('./AuthContext', () => ({ useAuth: () => mockAuth }));
+
+// ---------------------------------------------------------------------------------------------
+// Fake cart API
+// ---------------------------------------------------------------------------------------------
+type Fault =
+  | { kind: 'delay'; gate: Promise<void> }
+  | { kind: 'fail'; status: number; message: string }
+  | { kind: 'drop-after-apply' }
+  | { kind: 'drop-before-apply' };
+
+const mockServer = {
+  outletId: 'outlet-1' as string,
+  items: [] as Array<{ id: string; menuItemId: string; quantity: number }>,
+  unavailable: new Set<string>(),
+  calls: [] as string[],
+  inFlight: 0,
+  maxInFlight: 0,
+  faults: new Map<string, Fault[]>(),
+  applied: new Set<string>(),
+  sentIds: [] as string[],
+  nextId: 1,
+  reset() {
+    this.applied = new Set();
+    this.sentIds = [];
+    this.outletId = 'outlet-1';
+    this.items = [];
+    this.unavailable = new Set();
+    this.calls = [];
+    this.inFlight = 0;
+    this.maxInFlight = 0;
+    this.faults = new Map();
+    this.nextId = 1;
+  },
+  fault(route: string, fault: Fault) {
+    this.faults.set(route, [...(this.faults.get(route) ?? []), fault]);
+  },
+  snapshot() {
+    if (this.items.length === 0) return null;
+    const items = this.items.map((i) => ({
+      id: i.id,
+      menuItemId: i.menuItemId,
+      name: i.menuItemId,
+      quantity: i.quantity,
+      unitPrice: 100,
+      totalPrice: 100 * i.quantity,
+      isAvailable: true,
+      imageUrl: null,
+    }));
+    const itemTotal = items.reduce((sum, i) => sum + i.totalPrice, 0);
+    return {
+      cartId: 'cart-1',
+      outletId: this.outletId,
+      restaurantName: 'Kulcha Hub',
+      outletName: 'Alpha',
+      isOutletOperational: true,
+      items,
+      itemCount: items.reduce((sum, i) => sum + i.quantity, 0),
+      itemTotal,
+      deliveryFee: 30,
+      deliveryFeePending: false,
+      taxAmount: 0,
+      discountAmount: 0,
+      totalPayable: itemTotal + 30,
+    };
+  },
+  apply(method: string, path: string, body: any) {
+    if (method === 'GET' && path === '/orders/active') return { hasActiveOrder: false, activeOrder: null };
+    if (method === 'GET' && path.startsWith('/cart/delivery-estimate')) return { deliveryEta: null };
+    if (method === 'POST' && path === '/orders') {
+      return { id: 'order-1', orderNumber: 'F24-1', status: 'pending_payment', totalPayable: '130.00', deliveryAddressSnapshot: mockAddress };
+    }
+    if (method === 'GET' && path === '/cart') return this.snapshot();
+    if (method === 'POST' && path === '/cart/items') {
+      if (body.mutationId && this.applied.has(body.mutationId)) return this.snapshot(); // server-side idempotency
+      if (this.items.length > 0 && this.outletId !== body.outletId) {
+        throw new MockApiError('Your cart contains items from another outlet. Clear your cart before switching outlets.', 409);
+      }
+      if (this.unavailable.has(body.menuItemId)) throw new MockApiError(`'${body.menuItemId}' is currently unavailable.`, 400);
+      this.outletId = body.outletId;
+      if (body.mutationId) this.applied.add(body.mutationId);
+      const existing = this.items.find((i) => i.menuItemId === body.menuItemId);
+      if (existing) {
+        if (existing.quantity + body.quantity > 50) throw new MockApiError('Maximum quantity of 50 exceeded for this item.', 400);
+        existing.quantity += body.quantity;
+      } else {
+        this.items.push({ id: `line-${this.nextId++}`, menuItemId: body.menuItemId, quantity: body.quantity });
+      }
+      return this.snapshot();
+    }
+    const lineMatch = path.match(/^\/cart\/items\/(.+)$/);
+    if (lineMatch && method === 'PATCH') {
+      const line = this.items.find((i) => i.id === lineMatch[1]);
+      if (!line) throw new MockApiError('Item not found in your cart.', 404);
+      line.quantity = body.quantity;
+      return this.snapshot();
+    }
+    if (lineMatch && method === 'DELETE') {
+      this.items = this.items.filter((i) => i.id !== lineMatch[1]);
+      return this.snapshot();
+    }
+    if (method === 'DELETE' && path === '/cart') {
+      this.items = [];
+      return { message: 'Cart cleared successfully' };
+    }
+    throw new MockApiError(`Unhandled ${method} ${path}`, 500);
+  },
+};
+
+jest.mock('../api/client', () => {
+  // Defined inside the factory: the provider checks `instanceof ApiError` against this class.
+  class ApiError extends Error {
+    statusCode: number;
+    constructor(message: string, statusCode: number) {
+      super(message);
+      this.name = 'ApiError';
+      this.statusCode = statusCode;
+    }
+  }
+  return {
+  ApiError,
+  API_BASE_URL: 'https://test/api/v1',
+  apiRequest: async (path: string, options: { method?: string; body?: string } = {}) => {
+    const method = options.method ?? 'GET';
+    const route = `${method} ${path.replace(/\/cart\/items\/[^/]+$/, '/cart/items/:id')}`;
+    const body = options.body ? JSON.parse(options.body) : undefined;
+    mockServer.calls.push(route);
+    if (route === 'POST /cart/items') mockServer.sentIds.push(body.mutationId);
+    mockServer.inFlight += 1;
+    mockServer.maxInFlight = Math.max(mockServer.maxInFlight, mockServer.inFlight);
+    try {
+      const fault = mockServer.faults.get(route)?.shift();
+      if (fault?.kind === 'fail') throw new ApiError(fault.message, fault.status);
+      if (fault?.kind === 'drop-before-apply') throw new ApiError('Network error', 0);
+      if (fault?.kind === 'delay') await fault.gate;
+      const result = mockServer.apply(method, path, body);
+      if (fault?.kind === 'drop-after-apply') throw new ApiError('Network error', 0);
+      return result;
+    } finally {
+      mockServer.inFlight -= 1;
+    }
+  },
+  };
+});
+
+const MockApiError = jest.requireMock('../api/client').ApiError as new (message: string, statusCode: number) => Error;
+
+import { Alert } from 'react-native';
+import { CartProvider, useCart } from './CartContext';
+import { CartSummaryBar } from '../components/CartSummaryBar';
+import { GuestSyncBanner } from '../components/GuestSyncBanner';
+import { MenuItemCard, type MenuItemData } from '../components/MenuItemCard';
+import { useMenuCartActions } from '../hooks/useMenuCartActions';
+import { confirmCartForCheckout } from './checkoutPreflight';
+import { CartScreen } from '../screens/CartScreen';
+import { UnconfirmedAddsBanner } from '../components/UnconfirmedAddsBanner';
+
+const alertMock = Alert.alert as jest.Mock;
+
+const outlet = { id: 'outlet-1', outletName: 'Alpha', restaurantName: 'Kulcha Hub', isAcceptingOrders: true };
+const dish = (id: string): MenuItemData => ({
+  id,
+  name: id,
+  description: null,
+  basePrice: '100.00',
+  effectivePrice: '100.00',
+  isVeg: true,
+  imageUrl: null,
+  effectiveIsAvailable: true,
+});
+
+let cartApi: ReturnType<typeof useCart>;
+let renderer: TestRenderer.ReactTestRenderer;
+
+const Harness: React.FC<{ dishes: MenuItemData[] }> = ({ dishes }) => {
+  const cartCtx = useCart();
+  cartApi = cartCtx;
+  const { handleAddItem, getQuantityForMenu, handleIncrement, handleDecrement } = useMenuCartActions(outlet, cartCtx);
+  return (
+    <>
+      {dishes.map((item) => (
+        <MenuItemCard
+          key={item.id}
+          outletId={outlet.id}
+          restaurantName={outlet.restaurantName}
+          item={item}
+          isOutletOpen
+          quantityInCart={getQuantityForMenu(item.id)}
+          onAdd={() => handleAddItem(item)}
+          onIncrement={() => handleIncrement(item.id)}
+          onDecrement={() => handleDecrement(item.id)}
+        />
+      ))}
+      <GuestSyncBanner />
+      <CartSummaryBar onPress={() => undefined} />
+    </>
+  );
+};
+
+const flush = async () => {
+  for (let i = 0; i < 12; i += 1) await Promise.resolve();
+};
+const settle = async () => {
+  await act(async () => {
+    await flush();
+    await new Promise<void>((resolve) => setImmediate(() => resolve()));
+    await flush();
+  });
+};
+
+/** The client re-sends an unconfirmed add after 0.5 s and 2 s. */
+const waitForRetries = async () => {
+  for (let i = 0; i < 2; i += 1) {
+    await act(async () => {
+      await new Promise<void>((resolve) => setTimeout(resolve, i === 0 ? 700 : 2200));
+      await flush();
+    });
+  }
+  await settle();
+};
+
+const texts = () =>
+  renderer.root
+    .findAllByType('Text' as any)
+    .map((node) => [].concat(node.props.children).join(''))
+    .join(' | ');
+
+const pressByLabel = async (label: string) => {
+  const node = renderer.root.findAllByProps({ accessibilityLabel: label }).find((n) => typeof n.props.onPress === 'function')!;
+  await act(async () => {
+    node.props.onPress();
+    await flush();
+  });
+};
+const pressStepper = async (symbol: '+' | '−', index = 0) => {
+  const buttons = renderer.root
+    .findAllByType('TouchableOpacity' as any)
+    .filter((node) => node.findAllByType('Text' as any).some((t) => t.props.children === symbol));
+  await act(async () => {
+    buttons[index].props.onPress();
+    await flush();
+  });
+};
+const pressText = async (label: string) => {
+  const node = renderer.root
+    .findAllByType('TouchableOpacity' as any)
+    .find((n) => n.findAllByType('Text' as any).some((t) => [].concat(t.props.children).join('').includes(label)))!;
+  await act(async () => {
+    node.props.onPress();
+    await flush();
+  });
+};
+
+const deferred = () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  return { gate, release };
+};
+
+async function mountCart(dishes = [dish('kulcha')]) {
+  await act(async () => {
+    renderer = TestRenderer.create(
+      <CartProvider>
+        <Harness dishes={dishes} />
+      </CartProvider>,
+    );
+    await flush();
+  });
+  await settle();
+}
+
+beforeEach(() => {
+  mockServer.reset();
+  mockStore.clear();
+  mockAuth.isAuthenticated = true;
+  mockAuth.user = { id: 'acct-a' };
+  alertMock.mockClear();
+});
+afterEach(() => act(() => renderer?.unmount()));
+
+describe('menu ADD, stepper and cart bar (real components)', () => {
+  it('ADD shows in the cart bar immediately, before the server answers, and settles when it does', async () => {
+    const hold = deferred();
+    mockServer.fault('POST /cart/items', { kind: 'delay', gate: hold.gate });
+    await mountCart();
+
+    await pressByLabel('Add kulcha to cart');
+
+    // Optimistic: the line and the bar already show it; the total is labelled as an estimate.
+    expect(texts()).toContain('1 ITEM');
+    expect(texts()).toContain('Updating…');
+    expect(mockServer.items).toHaveLength(0); // the server has not even finished the request
+
+    await act(async () => {
+      hold.release();
+      await flush();
+    });
+    await settle();
+
+    expect(mockServer.items.map((i) => [i.menuItemId, i.quantity])).toEqual([['kulcha', 1]]);
+    expect(texts()).toContain('₹130'); // confirmed server pricing, no longer an estimate
+    expect(texts()).not.toContain('Updating…');
+  });
+
+  it('rapid + taps show the latest quantity at once and reach the server one request at a time, in order', async () => {
+    const firstAdd = deferred();
+    mockServer.fault('POST /cart/items', { kind: 'delay', gate: firstAdd.gate });
+    await mountCart();
+    await pressByLabel('Add kulcha to cart'); // line is optimistic: pending id
+
+    await pressStepper('+');
+    await pressStepper('+');
+    await pressStepper('+');
+    expect(texts()).toContain('4 ITEMS');
+
+    await act(async () => {
+      firstAdd.release();
+      await flush();
+    });
+    await settle();
+
+    // Requests never overlapped, and the confirmed quantity equals what was tapped.
+    expect(mockServer.maxInFlight).toBe(1);
+    expect(mockServer.items.map((i) => i.quantity)).toEqual([4]);
+    expect(mockServer.calls.filter((c) => c === 'POST /cart/items')).toHaveLength(1);
+    expect(texts()).toContain('4 ITEMS');
+  });
+
+  it('a refused add is undone alone and the customer is told why; a change made after it still goes through', async () => {
+    mockServer.unavailable.add('sold-out');
+    await mountCart([dish('kulcha'), dish('sold-out')]);
+
+    await pressByLabel('Add sold-out to cart');
+    await pressByLabel('Add kulcha to cart');
+    await settle();
+
+    expect(alertMock).toHaveBeenCalledWith('Unable to add item', expect.stringContaining('unavailable'));
+    expect(mockServer.items.map((i) => i.menuItemId)).toEqual(['kulcha']);
+    expect(texts()).toContain('1 ITEM');
+  });
+
+  it('a failed stepper change snaps back and shows the reason, without an unhandled rejection', async () => {
+    await mountCart();
+    await pressByLabel('Add kulcha to cart');
+    await settle();
+    mockServer.fault('PATCH /cart/items/:id', { kind: 'fail', status: 400, message: 'Maximum quantity of 50 exceeded for this item.' });
+
+    await pressStepper('+');
+    await settle();
+
+    expect(alertMock).toHaveBeenCalledWith('Could not update your cart', expect.stringContaining('Maximum quantity'));
+    expect(mockServer.items[0].quantity).toBe(1);
+    expect(texts()).toContain('1 ITEM');
+  });
+
+  it('after a dropped connection where the add DID land, the same id is re-sent and it is counted once', async () => {
+    mockServer.fault('POST /cart/items', { kind: 'drop-after-apply' });
+    await mountCart();
+
+    await pressByLabel('Add kulcha to cart');
+    await waitForRetries();
+
+    expect(mockServer.items.map((i) => [i.menuItemId, i.quantity])).toEqual([['kulcha', 1]]);
+    expect(mockServer.calls.filter((c) => c === 'POST /cart/items')).toHaveLength(2);
+    expect(texts()).toContain('1 ITEM');
+    expect(alertMock).not.toHaveBeenCalled();
+  });
+
+  it('after a connection that keeps dropping, the customer is told the add is unconfirmed', async () => {
+    for (let i = 0; i < 3; i += 1) mockServer.fault('POST /cart/items', { kind: 'drop-before-apply' });
+    await mountCart();
+
+    await pressByLabel('Add kulcha to cart');
+    await waitForRetries();
+
+    expect(alertMock).toHaveBeenCalledWith('Unable to add item', expect.stringContaining('could not confirm'));
+    expect(mockServer.items).toHaveLength(0);
+    expect(mockServer.calls.filter((c) => c === 'POST /cart/items')).toHaveLength(3); // re-sent with the same id, then reported as unknown
+    expect(texts()).not.toContain('1 ITEM');
+    expect(texts()).toContain('1 TO CONFIRM');
+  });
+
+  it('adding from another restaurant offers to replace the cart, and "Clear & Add" runs in order', async () => {
+    mockServer.items.push({ id: 'line-0', menuItemId: 'old', quantity: 1 });
+    mockServer.outletId = 'outlet-other';
+    await mountCart();
+
+    await pressByLabel('Add kulcha to cart');
+    await settle();
+
+    expect(alertMock).toHaveBeenCalledWith('Replace Cart?', expect.any(String), expect.any(Array));
+    const buttons = alertMock.mock.calls.find((c) => c[0] === 'Replace Cart?')![2] as Array<{ text: string; onPress?: () => Promise<void> }>;
+    await act(async () => {
+      await buttons.find((b) => b.text === 'Clear & Add')!.onPress!();
+      await flush();
+    });
+    await settle();
+
+    expect(mockServer.items.map((i) => i.menuItemId)).toEqual(['kulcha']);
+    expect(mockServer.outletId).toBe('outlet-1');
+  });
+});
+
+describe('checkout waits for the cart to be confirmed', () => {
+  it('flushCart waits for a delayed change, then returns the server cart that checkout uses', async () => {
+    const hold = deferred();
+    mockServer.fault('POST /cart/items', { kind: 'delay', gate: hold.gate });
+    await mountCart();
+    await pressByLabel('Add kulcha to cart');
+
+    let result: Awaited<ReturnType<typeof confirmCartForCheckout>> | undefined;
+    const displayed = cartApi.cart!; // what the customer is looking at (provisional)
+    const pending = confirmCartForCheckout(cartApi.flushCart, displayed).then((r) => (result = r));
+    await act(async () => {
+      await flush();
+    });
+    expect(result).toBeUndefined(); // still waiting for the in-flight change
+
+    await act(async () => {
+      hold.release();
+      await pending;
+    });
+
+    expect(mockServer.items).toHaveLength(1);
+    // The provisional view and the confirmed cart differ (estimate vs server price), so checkout asks
+    // the customer to look again rather than charging from the estimate.
+    expect(result).toMatchObject({ ok: false, title: 'Cart updated' });
+  });
+
+  it('lets checkout continue when the confirmed cart is exactly what is on screen', async () => {
+    mockServer.items.push({ id: 'line-0', menuItemId: 'kulcha', quantity: 2 });
+    await mountCart();
+
+    const result = await confirmCartForCheckout(cartApi.flushCart, cartApi.cart!);
+
+    expect(result.ok).toBe(true);
+  });
+
+  it('stops checkout with an explanation when the confirmed cart differs from the screen', async () => {
+    mockServer.items.push({ id: 'line-0', menuItemId: 'kulcha', quantity: 2 });
+    await mountCart();
+    const displayed = { ...cartApi.cart!, itemCount: 5, totalPayable: 999 };
+
+    const result = await confirmCartForCheckout(cartApi.flushCart, displayed);
+
+    expect(result).toMatchObject({ ok: false, title: 'Cart updated' });
+  });
+
+  it('stops checkout when a pending change failed and left the cart empty', async () => {
+    mockServer.fault('POST /cart/items', { kind: 'fail', status: 400, message: 'unavailable' });
+    await mountCart();
+    await pressByLabel('Add kulcha to cart');
+
+    const result = await confirmCartForCheckout(cartApi.flushCart, { ...(cartApi.cart ?? ({} as any)), items: [], itemCount: 0, totalPayable: 0 });
+    await settle();
+
+    expect(result).toMatchObject({ ok: false });
+  });
+
+  it('reports an unreachable server instead of proceeding', async () => {
+    await mountCart();
+    const result = await confirmCartForCheckout(async () => {
+      throw new MockApiError('Network error', 0);
+    }, { ...(({ items: [], itemCount: 0, totalPayable: 0 }) as any) });
+
+    expect(result).toMatchObject({ ok: false, title: 'Could not confirm your cart' });
+  });
+});
+
+describe('guest cart sync on login (real provider, banner and storage)', () => {
+  const guestKey = 'fleet24_guest_cart';
+  const saveGuest = (items: Array<[string, number]>, outletId = 'outlet-1') =>
+    mockStore.set(
+      guestKey,
+      JSON.stringify({
+        cartId: 'guest',
+        outletId,
+        restaurantName: 'Kulcha Hub',
+        outletName: 'Alpha',
+        isOutletOperational: true,
+        deliveryFeePending: true,
+        items: items.map(([menuItemId, quantity]) => ({
+          id: `g-${menuItemId}`, menuItemId, name: menuItemId, quantity, unitPrice: 100, totalPrice: 100 * quantity, isAvailable: true, imageUrl: null,
+        })),
+        itemCount: 0, itemTotal: 0, deliveryFee: 0, taxAmount: 0, discountAmount: 0, totalPayable: 0,
+      }),
+    );
+  const transfer = 'fleet24_guest_transfer_acct-a';
+  const hasSavedGuest = () => mockStore.has(guestKey) || mockStore.has(transfer);
+  const savedGuestNames = () => (mockStore.has(transfer) ? JSON.parse(mockStore.get(transfer)!).items.map((i: any) => i.menuItemId) : null);
+
+  it('moves every saved item into the account cart, once, and clears the saved copy', async () => {
+    saveGuest([['kulcha', 2], ['naan', 1]]);
+
+    await mountCart();
+
+    expect(mockServer.items.map((i) => [i.menuItemId, i.quantity])).toEqual([['kulcha', 2], ['naan', 1]]);
+    expect(hasSavedGuest()).toBe(false);
+    expect(texts()).toContain('3 ITEMS');
+    expect(texts()).not.toContain('still to add');
+  });
+
+  it('keeps an item that could not be added, shows it with Retry, and never re-adds what already landed', async () => {
+    saveGuest([['kulcha', 2], ['naan', 1]]);
+    mockServer.unavailable.add('naan');
+
+    await mountCart();
+
+    // Partial success: kulcha is in the account cart, naan is still saved and visible to the customer.
+    expect(mockServer.items.map((i) => i.menuItemId)).toEqual(['kulcha']);
+    expect(savedGuestNames()).toEqual(['naan']);
+    expect(texts()).toContain('1 saved item still to add');
+    expect(texts()).toContain('naan ×1');
+
+    // The item becomes available; Retry sends only the leftover item.
+    mockServer.unavailable.delete('naan');
+    mockServer.calls = [];
+    await pressText('Try again');
+    await settle();
+
+    expect(mockServer.items.map((i) => [i.menuItemId, i.quantity])).toEqual([['kulcha', 2], ['naan', 1]]);
+    expect(mockServer.calls.filter((c) => c === 'POST /cart/items')).toHaveLength(1);
+    expect(hasSavedGuest()).toBe(false);
+    expect(texts()).not.toContain('still to add');
+  });
+
+  it('removes unsynced items only when the customer chooses to', async () => {
+    saveGuest([['naan', 1]]);
+    mockServer.unavailable.add('naan');
+    await mountCart();
+    expect(savedGuestNames()).toEqual(['naan']);
+
+    await pressText('Remove items');
+    const confirm = (alertMock.mock.calls.find((c) => c[0] === 'Remove these items?')![2] as Array<{ text: string; onPress?: () => void }>).find((b) => b.text === 'Remove')!;
+    await act(async () => {
+      confirm.onPress!();
+      await flush();
+    });
+    await settle();
+
+    expect(hasSavedGuest()).toBe(false);
+    expect(texts()).not.toContain('still to add');
+  });
+
+  it('with the account cart on another restaurant, sends nothing and asks which cart to keep', async () => {
+    mockServer.items.push({ id: 'line-0', menuItemId: 'old', quantity: 1 });
+    mockServer.outletId = 'outlet-other';
+    saveGuest([['kulcha', 2]]);
+
+    await mountCart();
+
+    expect(mockServer.calls.filter((c) => c === 'POST /cart/items')).toHaveLength(0);
+    expect(savedGuestNames()).toEqual(['kulcha']);
+    expect(texts()).toContain('Choose which cart to keep');
+
+    await pressText('Use saved items');
+    await settle();
+
+    expect(mockServer.items.map((i) => [i.menuItemId, i.quantity])).toEqual([['kulcha', 2]]);
+    expect(mockServer.outletId).toBe('outlet-1');
+    expect(hasSavedGuest()).toBe(false);
+  });
+
+  it('when the connection drops mid-sync after the add landed, it is not added twice and nothing is lost', async () => {
+    saveGuest([['kulcha', 2]]);
+    mockServer.fault('POST /cart/items', { kind: 'drop-after-apply' });
+
+    await mountCart();
+
+    expect(mockServer.items.map((i) => [i.menuItemId, i.quantity])).toEqual([['kulcha', 2]]);
+    expect(mockServer.calls.filter((c) => c === 'POST /cart/items')).toHaveLength(2); // same id re-sent
+    expect(hasSavedGuest()).toBe(false);
+  });
+
+  it('when the connection keeps dropping, the item stays saved as uncertain with a retry', async () => {
+    saveGuest([['kulcha', 2]]);
+    mockServer.fault('POST /cart/items', { kind: 'drop-before-apply' });
+    mockServer.fault('POST /cart/items', { kind: 'drop-before-apply' });
+
+    await mountCart();
+
+    expect(mockServer.items).toHaveLength(0);
+    expect(savedGuestNames()).toEqual(['kulcha']);
+    expect(texts()).toContain('still to add');
+    expect(texts()).toContain('1 TO CONFIRM');
+  });
+});
+
+describe('CartScreen checkout (real screen, mocked surroundings)', () => {
+  const Screen: React.FC = () => {
+    cartApi = useCart();
+    return <CartScreen onBack={() => undefined} onViewOrders={() => undefined} onTrackOrder={() => undefined} />;
+  };
+  const mountScreen = async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(
+        <CartProvider>
+          <Screen />
+        </CartProvider>,
+      );
+      await flush();
+    });
+    await settle();
+  };
+  const checkoutButton = () =>
+    renderer.root
+      .findAllByType('TouchableOpacity' as any)
+      .find((n) => n.findAllByType('Text' as any).some((x) => ['Proceed to Pay', 'Updating cart…'].includes([].concat(x.props.children).join(''))))!;
+  const ordersPlaced = () => mockServer.calls.filter((c) => c === 'POST /orders').length;
+  const seed = () => mockServer.items.push({ id: 'line-0', menuItemId: 'kulcha', quantity: 1 });
+  const tapCheckout = async () => {
+    await act(async () => {
+      await checkoutButton().props.onPress();
+      await flush();
+    });
+    await settle();
+  };
+
+  it('is disabled and reads "Updating cart…" while a change is pending, then works once confirmed', async () => {
+    seed();
+    await mountScreen();
+    const hold = deferred();
+    mockServer.fault('POST /cart/items', { kind: 'delay', gate: hold.gate });
+
+    await act(async () => {
+      void cartApi.addItem('outlet-1', 'kulcha', 1);
+      await flush();
+    });
+
+    expect(checkoutButton().props.disabled).toBe(true);
+    expect(texts()).toContain('Updating cart…');
+    expect(ordersPlaced()).toBe(0);
+
+    await act(async () => {
+      hold.release();
+      await flush();
+    });
+    await settle();
+    expect(checkoutButton().props.disabled).toBe(false);
+  });
+
+  it('stays disabled while re-sending, then refuses to pay until the unconfirmed add is retried with the same id', async () => {
+    seed();
+    await mountScreen();
+    for (let i = 0; i < 3; i += 1) mockServer.fault('POST /cart/items', { kind: 'drop-before-apply' });
+    let outcome = '';
+
+    await act(async () => {
+      void cartApi.addItem('outlet-1', 'naan', 1).catch((e: Error) => (outcome = e.message));
+      await flush();
+    });
+    expect(checkoutButton().props.disabled).toBe(true);
+
+    await waitForRetries();
+    expect(outcome).toMatch(/could not confirm/);
+    expect(checkoutButton().props.disabled).toBe(false);
+    expect(ordersPlaced()).toBe(0);
+
+    await tapCheckout();
+    expect(ordersPlaced()).toBe(0);
+    expect(texts()).toContain('Confirm your cart first');
+
+    await pressText('Retry confirmation');
+    await settle();
+    expect(new Set(mockServer.sentIds).size).toBe(1); // every send carried the original id
+    expect(mockServer.items.map((i) => [i.menuItemId, i.quantity])).toEqual([['kulcha', 1], ['naan', 1]]);
+    expect(texts()).not.toContain('| Retry confirmation |'); // the banner button is gone
+    expect(mockStore.has('fleet24_unconfirmed_adds_acct-a')).toBe(false);
+
+    await tapCheckout(); // the screen already shows the confirmed cart
+    expect(ordersPlaced()).toBe(1);
+  }, 15000);
+
+  it('does not place an order when the server cart differs from what is on screen', async () => {
+    seed();
+    await mountScreen();
+    mockServer.items[0].quantity = 3; // changed on another device
+
+    await tapCheckout();
+
+    expect(ordersPlaced()).toBe(0);
+    expect(texts()).toContain('Cart updated');
+  });
+});
+
+describe('unconfirmed adds: retry with the same id, across restarts, per account', () => {
+  const Screen: React.FC = () => (
+    <>
+      <Harness dishes={[dish('kulcha')]} />
+      <UnconfirmedAddsBanner />
+    </>
+  );
+  const mount = async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(
+        <CartProvider>
+          <Screen />
+        </CartProvider>,
+      );
+      await flush();
+    });
+    await settle();
+  };
+  const saved = (account = 'acct-a') => JSON.parse(mockStore.get(`fleet24_unconfirmed_adds_${account}`) ?? '[]');
+  const makeUnconfirmed = async (kind: 'drop-before-apply' | 'drop-after-apply' = 'drop-before-apply') => {
+    for (let i = 0; i < 3; i += 1) mockServer.fault('POST /cart/items', { kind });
+    await pressByLabel('Add kulcha to cart');
+    await waitForRetries();
+  };
+  const restart = async () => {
+    await act(async () => renderer.unmount());
+    await mount();
+  };
+
+  it('keeps the id on the device and "Retry confirmation" re-sends exactly that id', async () => {
+    await mount();
+    await makeUnconfirmed();
+    const [record] = saved();
+    expect(record.menuItemId).toBe('kulcha');
+    expect(texts()).toContain('Retry confirmation');
+
+    await pressText('Retry confirmation');
+    await settle();
+
+    expect(new Set(mockServer.sentIds)).toEqual(new Set([record.mutationId]));
+    expect(mockServer.items.map((i) => i.quantity)).toEqual([1]);
+    expect(saved()).toEqual([]);
+    expect(texts()).not.toContain('Retry confirmation');
+  }, 20000);
+
+  it('tapping ADD again does not send a new add; an extra one must be chosen deliberately', async () => {
+    await mount();
+    await makeUnconfirmed();
+    const sends = mockServer.sentIds.length;
+
+    await pressByLabel('Add kulcha to cart');
+    await settle();
+
+    expect(mockServer.sentIds).toHaveLength(sends); // nothing was sent
+    const prompt = alertMock.mock.calls.find((c) => c[0] === 'Not confirmed yet')!;
+    const buttons = prompt[2] as Array<{ text: string; onPress?: () => void }>;
+    expect(buttons.map((b) => b.text)).toEqual(['Cancel', 'Add 1 more (separate)', 'Retry confirmation']);
+
+    await act(async () => {
+      buttons[1].onPress!();
+      await flush();
+    });
+    await settle();
+    expect(mockServer.sentIds[mockServer.sentIds.length - 1]).not.toBe(saved()[0].mutationId);
+    expect(saved()).toHaveLength(1); // the unknown one is still unknown
+  }, 20000);
+
+  it('survives an app restart, and retrying an add that had landed does not add it twice', async () => {
+    await mount();
+    // The server applied it, but every reply was lost.
+    await makeUnconfirmed('drop-after-apply');
+    const [record] = saved();
+
+    await restart();
+    expect(texts()).toContain('Retry confirmation');
+    await pressText('Retry confirmation');
+    await settle();
+
+    expect(mockServer.sentIds[mockServer.sentIds.length - 1]).toBe(record.mutationId);
+    expect(mockServer.items.map((i) => i.quantity)).toEqual([1]);
+    expect(saved()).toEqual([]);
+  }, 20000);
+
+  it('saves the id before the request, so being killed mid-request still leaves it retryable', async () => {
+    const hold = deferred();
+    mockServer.fault('POST /cart/items', { kind: 'delay', gate: hold.gate });
+    await mount();
+    await pressByLabel('Add kulcha to cart');
+    await settle();
+
+    expect(saved()).toHaveLength(1);
+    expect(saved()[0].mutationId).toBe(mockServer.sentIds[0]);
+    await act(async () => {
+      hold.release();
+      await flush();
+    });
+    await settle();
+    expect(saved()).toEqual([]);
+  });
+
+  it('is shown only to the account that made it', async () => {
+    await mount();
+    await makeUnconfirmed();
+
+    mockAuth.user = { id: 'acct-b' };
+    await restart();
+    expect(texts()).not.toContain('Retry confirmation');
+
+    mockAuth.user = { id: 'acct-a' };
+    await restart();
+    expect(texts()).toContain('Retry confirmation');
+  }, 20000);
+
+  it('a claimed guest cart is never transferred into a different account', async () => {
+    mockStore.set(
+      'fleet24_guest_cart',
+      JSON.stringify({ cartId: 'g', outletId: 'outlet-1', restaurantName: 'K', outletName: 'A', isOutletOperational: true, deliveryFeePending: true,
+        items: [{ id: 'g1', menuItemId: 'kulcha', name: 'kulcha', quantity: 1, unitPrice: 100, totalPrice: 100, isAvailable: true, imageUrl: null }],
+        itemCount: 1, itemTotal: 100, deliveryFee: 0, taxAmount: 0, discountAmount: 0, totalPayable: 100 }),
+    );
+    mockServer.unavailable.add('kulcha');
+    await mount();
+    expect(mockStore.has('fleet24_guest_transfer_acct-a')).toBe(true);
+
+    mockServer.unavailable.clear();
+    mockServer.calls = [];
+    mockAuth.user = { id: 'acct-b' };
+    await restart();
+
+    expect(mockServer.calls).not.toContain('POST /cart/items');
+    expect(mockStore.has('fleet24_guest_transfer_acct-a')).toBe(true);
+  });
+});

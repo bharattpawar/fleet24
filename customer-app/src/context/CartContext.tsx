@@ -1,10 +1,22 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useMemo } from 'react';
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
-import { apiRequest } from '../api/client';
+import { apiRequest, ApiError } from '../api/client';
 import { useAuth } from './AuthContext';
 import { USE_MOCK_DATA, MOCK_CART, MOCK_MENUS, DEFAULT_MOCK_MENU } from '../api/mockData';
-import { estimateTaxes, type CartTaxes } from '../utils/taxes';
+import { type CartTaxes } from '../utils/taxes';
+import {
+  recalculateCart,
+  CartMutationQueue,
+  CartMutationFailed,
+  syncGuestCart,
+  newMutationId,
+  type CartMutation,
+  type GuestSyncResult,
+} from './cartSync';
+import { UnconfirmedAddStore, UnconfirmedAddError, isDefiniteAddRefusal, type UnconfirmedAdd } from './unconfirmedAdds';
+
+export { recalculateCart };
 
 export interface CartItem {
   id: string; // cart item id
@@ -20,6 +32,10 @@ export interface CartItem {
   totalPrice: number;
   isAvailable: boolean;
   imageUrl: string | null;
+  /** Guest-cart sync bookkeeping (see cartSync.ts); never sent to the server. */
+  syncMutationId?: string;
+  syncError?: string;
+  syncUncertain?: boolean;
 }
 
 /** Coupon applied to the cart; `applied: false` with a message when it does not apply now. */
@@ -54,8 +70,42 @@ export interface CartData {
   totalPayable: number;
 }
 
+/** Where the move of a guest cart into the account cart stands. Unresolved items are never dropped. */
+export interface GuestSyncState {
+  status: 'idle' | 'syncing' | 'partial' | 'conflict' | 'unreachable';
+  unresolved: Array<{ menuItemId: string; name: string; quantity: number; error?: string; uncertain?: boolean }>;
+  message?: string;
+  /** For 'conflict': the restaurant the account cart currently holds. */
+  accountRestaurant?: string;
+}
+
+const GUEST_SYNC_IDLE: GuestSyncState = { status: 'idle', unresolved: [] };
+
+function toGuestSyncState(result: GuestSyncResult): GuestSyncState {
+  if (result.status === 'done' || !result.remaining) return GUEST_SYNC_IDLE;
+  return {
+    status: result.status,
+    message: result.message,
+    accountRestaurant: result.serverCart?.restaurantName,
+    unresolved: result.remaining.items.map((item) => ({
+      menuItemId: item.menuItemId,
+      name: item.name,
+      quantity: item.quantity,
+      error: item.syncError,
+      uncertain: item.syncUncertain,
+    })),
+  };
+}
+
 interface CartContextType {
   cart: CartData | null;
+  /** Items saved while signed out that are not yet in the account cart (retry / remove / resolve). */
+  guestSync: GuestSyncState;
+  retryGuestSync: () => Promise<void>;
+  /** Removes the saved items that could not be added. Only ever called by the customer's own choice. */
+  discardUnsyncedGuestItems: () => Promise<void>;
+  /** The account cart holds another restaurant: keep it (drop saved items) or replace it with the saved items. */
+  resolveGuestConflict: (choice: 'keep_account_cart' | 'use_saved_items') => Promise<void>;
   isLoading: boolean;
   error: string | null;
   fetchCart: () => Promise<void>;
@@ -70,10 +120,24 @@ interface CartContextType {
       outletName?: string;
       restaurantName?: string;
     },
+    options?: { separate?: boolean },
   ) => Promise<void>;
   updateQuantity: (cartItemId: string, quantity: number) => Promise<void>;
+  /** Adds whose outcome is unknown (kept across restarts, per account). */
+  unconfirmedAdds: UnconfirmedAdd[];
+  /** Re-sends an unconfirmed add with its ORIGINAL mutation id, so it cannot be added twice. */
+  retryConfirmation: (mutationId: string) => Promise<void>;
+  /** Forget an unconfirmed add. It may still appear in the cart if it did reach the server. */
+  dismissUnconfirmedAdd: (mutationId: string) => Promise<void>;
   removeItem: (cartItemId: string) => Promise<void>;
   clearCart: () => Promise<void>;
+  /** True while cart changes are still being confirmed by the server. */
+  isSyncing: boolean;
+  /**
+   * Waits for every pending change, then returns the server's own cart. Use before checkout so
+   * the order is built from confirmed contents and server pricing, never from a provisional view.
+   */
+  flushCart: () => Promise<CartData | null>;
   /** Applies a coupon code; throws with the reason when it cannot be used. */
   applyPromo: (code: string) => Promise<void>;
   removePromo: () => Promise<void>;
@@ -127,36 +191,162 @@ const getGuestCartFromStorage = async (): Promise<CartData | null> => {
   }
 };
 
-// Helper to recalculate cart totals
-export const recalculateCart = (currentCart: CartData, items: CartItem[]): CartData => {
-  const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
-  const itemTotal = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
-  const deliveryFeePending = currentCart.deliveryFeePending === true;
-  const deliveryFee = items.length > 0 && !deliveryFeePending ? currentCart.deliveryFee : 0;
-  const taxes = estimateTaxes(itemTotal, deliveryFee, currentCart.taxes);
-  const taxAmount = taxes.taxAmount;
-  const discountAmount = 0.0;
-  const totalPayable = Number((itemTotal + deliveryFee + taxAmount - discountAmount).toFixed(2));
+const CART_REQUEST_TIMEOUT_MS = 15000;
 
-  return {
-    ...currentCart,
-    items,
-    itemCount,
-    itemTotal,
-    deliveryFee,
-    deliveryFeePending,
-    taxAmount,
-    taxes,
-    discountAmount,
-    totalPayable,
-  };
+/** apiRequest with a hard timeout so one hung request can never block every later cart change. */
+async function timedRequest<T>(endpoint: string, init: RequestInit = {}): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), CART_REQUEST_TIMEOUT_MS);
+  try {
+    return await apiRequest<T>(endpoint, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * A failure whose outcome is unknown: no response at all (timeout, dropped connection) or a proxy
+ * timeout. The server may have processed the request, so the real cart is checked before anything
+ * is reported or retried. A normal HTTP error (400/404/409/500) means the change did not happen.
+ */
+function isAmbiguousFailure(error: unknown): boolean {
+  return error instanceof ApiError && [0, 408, 502, 504].includes(error.statusCode);
+}
+
+function sendCartMutation(mutation: CartMutation, confirmed: CartData | null): Promise<CartData | null> {
+  if (mutation.kind === 'add') {
+    return timedRequest<CartData>('/cart/items', {
+      method: 'POST',
+      body: JSON.stringify({
+        outletId: mutation.outletId,
+        menuItemId: mutation.menuItemId,
+        quantity: mutation.quantity,
+        mutationId: mutation.mutationId,
+      }),
+    });
+  }
+  // Lines are addressed by dish; the server line id is looked up in the confirmed cart at send time.
+  const line = confirmed?.items.find((item) => item.menuItemId === mutation.menuItemId);
+  if (!line) {
+    return Promise.reject(new ApiError('This item is no longer in your cart.', 404));
+  }
+  if (mutation.kind === 'set') {
+    return timedRequest<CartData>(`/cart/items/${line.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ quantity: mutation.quantity }),
+    });
+  }
+  return timedRequest<CartData | null>(`/cart/items/${line.id}`, { method: 'DELETE' });
+}
+
+/** Plain string storage: SecureStore on native, localStorage on web. */
+const deviceStorage = {
+  get: async (key: string) => (Platform.OS === 'web' ? localStorage.getItem(key) : SecureStore.getItemAsync(key)),
+  set: async (key: string, value: string) => {
+    if (Platform.OS === 'web') localStorage.setItem(key, value);
+    else await SecureStore.setItemAsync(key, value);
+  },
+  remove: async (key: string) => {
+    if (Platform.OS === 'web') localStorage.removeItem(key);
+    else await SecureStore.deleteItemAsync(key);
+  },
 };
 
+const unconfirmedStore = new UnconfirmedAddStore(deviceStorage);
+
+/** A guest cart being moved into one account. Once claimed it is never offered to another account. */
+const transferKey = (accountId: string) => `fleet24_guest_transfer_${accountId}`;
+const readTransfer = async (accountId: string): Promise<CartData | null> => {
+  const raw = await deviceStorage.get(transferKey(accountId));
+  return raw ? (JSON.parse(raw) as CartData) : null;
+};
+const writeTransfer = (accountId: string, cart: CartData | null) =>
+  cart ? deviceStorage.set(transferKey(accountId), JSON.stringify(cart)) : deviceStorage.remove(transferKey(accountId));
+
+/** Moves the signed-out cart under this account (ids first, so a crash cannot duplicate items). */
+async function claimGuestCart(accountId: string): Promise<CartData | null> {
+  const mine = await readTransfer(accountId);
+  if (mine) return mine;
+  const guest = await getGuestCartFromStorage();
+  if (!guest || guest.items.length === 0) return null;
+  const identified = { ...guest, items: guest.items.map((item) => ({ ...item, syncMutationId: item.syncMutationId ?? newMutationId() })) };
+  await saveGuestCartToStorage(identified);
+  await writeTransfer(accountId, identified);
+  await saveGuestCartToStorage(null);
+  return identified;
+}
+
 export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
+  const accountId: string | null = isAuthenticated ? (user?.id ?? null) : null;
   const [cart, setCart] = useState<CartData | null>(USE_MOCK_DATA ? MOCK_CART : null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [guestSync, setGuestSync] = useState<GuestSyncState>(GUEST_SYNC_IDLE);
+
+  const isAuthenticatedRef = useRef(isAuthenticated);
+  isAuthenticatedRef.current = isAuthenticated;
+  const accountRef = useRef(accountId);
+  accountRef.current = accountId;
+
+  const [unconfirmedAdds, setUnconfirmedAdds] = useState<UnconfirmedAdd[]>([]);
+  const unconfirmedRef = useRef<UnconfirmedAdd[]>([]);
+  const showUnconfirmed = (adds: UnconfirmedAdd[]) => {
+    unconfirmedRef.current = adds;
+    setUnconfirmedAdds(adds);
+  };
+  const reloadUnconfirmed = async (owner: string | null) => {
+    const adds = owner ? await unconfirmedStore.list(owner) : [];
+    if (accountRef.current === owner) showUnconfirmed(adds);
+  };
+
+  // One queue per account: nothing queued for one account is ever sent with another's session.
+  const queueRef = useRef<CartMutationQueue | null>(null);
+  const queue = useMemo(() => {
+    const owner = accountId;
+    const created: CartMutationQueue = new CartMutationQueue({
+      send: async (mutation, confirmed) => {
+        // Status 0 = "unknown", so a saved id is kept for when this account is back.
+        if (accountRef.current !== owner) throw new ApiError('Signed out before this change was confirmed.', 0);
+        if (mutation.kind !== 'add' || !owner || !mutation.mutationId) return sendCartMutation(mutation, confirmed);
+        await unconfirmedStore.put(owner, {
+          mutationId: mutation.mutationId,
+          outletId: mutation.outletId,
+          menuItemId: mutation.menuItemId,
+          quantity: mutation.quantity,
+          name: mutation.details?.name ?? 'this item',
+          createdAt: Date.now(),
+        });
+        try {
+          const cart = await sendCartMutation(mutation, confirmed);
+          await unconfirmedStore.remove(owner, mutation.mutationId);
+          return cart;
+        } catch (err) {
+          if (err instanceof ApiError && isDefiniteAddRefusal(err.statusCode)) {
+            await unconfirmedStore.remove(owner, mutation.mutationId);
+          }
+          throw err;
+        }
+      },
+      fetchCart: () =>
+        accountRef.current === owner
+          ? timedRequest<CartData | null>('/cart')
+          : Promise.reject(new ApiError('Signed out.', 0)),
+      isAmbiguousFailure: (error, mutation) =>
+        mutation?.kind === 'add'
+          ? !(error instanceof ApiError && isDefiniteAddRefusal(error.statusCode))
+          : isAmbiguousFailure(error),
+      onChange: () => {
+        // Guest and mock carts are managed locally; a replaced account's queue is ignored.
+        if (queueRef.current !== created || USE_MOCK_DATA || !isAuthenticatedRef.current) return;
+        setCart(created.getVisibleCart());
+        setIsSyncing(created.isBusy());
+      },
+    });
+    queueRef.current = created;
+    return created;
+  }, [accountId]);
 
   const fetchCart = async () => {
     if (USE_MOCK_DATA) {
@@ -174,28 +364,27 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setIsLoading(true);
       setError(null);
 
-      // Check if there was a guest cart waiting to be synced to backend
-      const storedGuestCart = await getGuestCartFromStorage();
-      if (storedGuestCart && storedGuestCart.items.length > 0) {
-        for (const item of storedGuestCart.items) {
-          try {
-            await apiRequest('/cart/items', {
-              method: 'POST',
-              body: JSON.stringify({
-                outletId: storedGuestCart.outletId,
-                menuItemId: item.menuItemId,
-                quantity: item.quantity,
-              }),
-            });
-          } catch (syncErr) {
-            console.warn('Guest cart item sync notice:', syncErr);
-          }
+      // In order with any pending cart changes: move a waiting guest cart into the account cart,
+      // then read the real cart. Items that cannot be confirmed stay saved and are shown to the customer.
+      await queue.runInOrder(async () => {
+        const owner = accountRef.current;
+        const storedGuestCart = owner ? await claimGuestCart(owner) : null;
+        if (owner && storedGuestCart && storedGuestCart.items.length > 0) {
+          setGuestSync((previous) => ({ ...previous, status: 'syncing' }));
+          const result = await syncGuestCart(storedGuestCart, {
+            fetchServerCart: () => timedRequest<CartData | null>('/cart'),
+            addItem: (outletId, menuItemId, quantity, mutationId) =>
+              timedRequest('/cart/items', { method: 'POST', body: JSON.stringify({ outletId, menuItemId, quantity, mutationId }) }),
+            saveRemaining: (remaining) => writeTransfer(owner, remaining),
+            isAmbiguousFailure: (error) => !(error instanceof ApiError && isDefiniteAddRefusal(error.statusCode)),
+            isOutletConflict: (error) => error instanceof ApiError && error.statusCode === 409,
+          });
+          setGuestSync(toGuestSyncState(result));
+        } else {
+          setGuestSync(GUEST_SYNC_IDLE);
         }
-        await saveGuestCartToStorage(null);
-      }
-
-      const data = await apiRequest<CartData | null>('/cart');
-      setCart(data);
+        return timedRequest<CartData | null>('/cart');
+      });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to fetch cart';
       setError(msg);
@@ -205,8 +394,13 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   useEffect(() => {
+    // A different account (or none) must never inherit the previous cart's confirmed state.
+    queue.reset(null);
+    showUnconfirmed([]);
+    setGuestSync(GUEST_SYNC_IDLE);
+    void reloadUnconfirmed(accountId);
     void Promise.resolve().then(() => fetchCart());
-  }, [isAuthenticated]);
+  }, [isAuthenticated, accountId]);
 
   const addItem = async (
     outletId: string,
@@ -219,6 +413,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       outletName?: string;
       restaurantName?: string;
     },
+    options?: { separate?: boolean },
   ) => {
     if (USE_MOCK_DATA) {
       setCart((prev) => {
@@ -330,21 +525,17 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
 
-    // Authenticated Mode: persistent backend DB cart
+    // Authenticated Mode: shown at once, confirmed by the server in order (see cartSync.ts)
+    const unresolved = unconfirmedRef.current.find((add) => add.menuItemId === menuItemId);
+    if (unresolved && !options?.separate) throw new UnconfirmedAddError(unresolved);
     try {
-      setIsLoading(true);
       setError(null);
-      const updatedCart = await apiRequest<CartData>('/cart/items', {
-        method: 'POST',
-        body: JSON.stringify({ outletId, menuItemId, quantity }),
-      });
-      setCart(updatedCart);
+      await queue.enqueue({ kind: 'add', outletId, menuItemId, quantity, details: itemDetails });
     } catch (err: unknown) {
+      if (err instanceof CartMutationFailed) await reloadUnconfirmed(accountId);
       const msg = err instanceof Error ? err.message : 'Failed to add item';
       setError(msg);
       throw err;
-    } finally {
-      setIsLoading(false);
     }
   };
 
@@ -366,20 +557,20 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
 
+    const line = queue.getVisibleCart()?.items.find((item) => item.id === cartItemId);
+    if (!line) return; // already gone
+    if (quantity <= 0) {
+      return removeItem(cartItemId);
+    }
+    const unresolved = unconfirmedRef.current.find((add) => add.menuItemId === line.menuItemId);
+    if (unresolved && quantity > line.quantity) throw new UnconfirmedAddError(unresolved);
     try {
-      setIsLoading(true);
       setError(null);
-      const updatedCart = await apiRequest<CartData>(`/cart/items/${cartItemId}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ quantity }),
-      });
-      setCart(updatedCart);
+      await queue.enqueue({ kind: 'set', menuItemId: line.menuItemId, quantity });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to update quantity';
       setError(msg);
       throw err;
-    } finally {
-      setIsLoading(false);
     }
   };
 
@@ -401,19 +592,15 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
 
+    const line = queue.getVisibleCart()?.items.find((item) => item.id === cartItemId);
+    if (!line) return; // already gone
     try {
-      setIsLoading(true);
       setError(null);
-      const updatedCart = await apiRequest<CartData | null>(`/cart/items/${cartItemId}`, {
-        method: 'DELETE',
-      });
-      setCart(updatedCart);
+      await queue.enqueue({ kind: 'remove', menuItemId: line.menuItemId });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to remove item';
       setError(msg);
       throw err;
-    } finally {
-      setIsLoading(false);
     }
   };
 
@@ -429,8 +616,10 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       setIsLoading(true);
       setError(null);
-      await apiRequest('/cart', { method: 'DELETE' });
-      setCart(null);
+      await queue.runInOrder(async () => {
+        await timedRequest('/cart', { method: 'DELETE' });
+        return null;
+      });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to clear cart';
       setError(msg);
@@ -443,23 +632,103 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!isAuthenticated || USE_MOCK_DATA) {
       throw new Error('Log in to use a coupon.');
     }
-    const updatedCart = await apiRequest<CartData | null>('/cart/promo', {
-      method: 'POST',
-      body: JSON.stringify({ code: code.trim() }),
-    });
-    setCart(updatedCart);
+    await queue.runInOrder(() =>
+      timedRequest<CartData | null>('/cart/promo', {
+        method: 'POST',
+        body: JSON.stringify({ code: code.trim() }),
+      }),
+    );
   };
 
   const removePromo = async () => {
     if (!isAuthenticated || USE_MOCK_DATA) return;
-    const updatedCart = await apiRequest<CartData | null>('/cart/promo', { method: 'DELETE' });
-    setCart(updatedCart);
+    await queue.runInOrder(() => timedRequest<CartData | null>('/cart/promo', { method: 'DELETE' }));
+  };
+
+  const retryConfirmation = async (mutationId: string) => {
+    const add = unconfirmedRef.current.find((a) => a.mutationId === mutationId);
+    if (!add) return;
+    try {
+      await queue.enqueue({
+        kind: 'add',
+        outletId: add.outletId,
+        menuItemId: add.menuItemId,
+        quantity: add.quantity,
+        mutationId: add.mutationId,
+        details: { name: add.name },
+      });
+    } finally {
+      await reloadUnconfirmed(accountId);
+    }
+  };
+
+  const dismissUnconfirmedAdd = async (mutationId: string) => {
+    if (accountId) await unconfirmedStore.remove(accountId, mutationId);
+    await reloadUnconfirmed(accountId);
+  };
+
+  const retryGuestSync = async () => {
+    await fetchCart();
+  };
+
+  const discardUnsyncedGuestItems = async () => {
+    if (accountId) await writeTransfer(accountId, null);
+    setGuestSync(GUEST_SYNC_IDLE);
+  };
+
+  const resolveGuestConflict = async (choice: 'keep_account_cart' | 'use_saved_items') => {
+    if (choice === 'keep_account_cart') {
+      await discardUnsyncedGuestItems();
+      return;
+    }
+    // Replace the account cart with the saved items: clear it (in order), then sync again. An item
+    // that may already have been sent is settled with its ORIGINAL id first; only when every
+    // outcome is known do the items get new ids for the cart being built.
+    const saved = accountId ? await readTransfer(accountId) : null;
+    if (accountId && saved) {
+      for (const item of saved.items.filter((i) => i.syncUncertain && i.syncMutationId)) {
+        try {
+          await timedRequest('/cart/items', {
+            method: 'POST',
+            body: JSON.stringify({ outletId: saved.outletId, menuItemId: item.menuItemId, quantity: item.quantity, mutationId: item.syncMutationId }),
+          });
+        } catch (err) {
+          if (!(err instanceof ApiError && isDefiniteAddRefusal(err.statusCode))) {
+            throw new Error('We could not confirm an earlier item yet. Check your connection and try again.');
+          }
+        }
+      }
+      await writeTransfer(accountId, {
+        ...saved,
+        items: saved.items.map(({ syncUncertain: _uncertain, ...item }) => ({ ...item, syncMutationId: newMutationId() })),
+      });
+    }
+    await queue.runInOrder(async () => {
+      await timedRequest('/cart', { method: 'DELETE' });
+      return null;
+    });
+    await fetchCart();
+  };
+
+  const flushCart = async (): Promise<CartData | null> => {
+    if (USE_MOCK_DATA || !isAuthenticated) return cart;
+    await queue.whenIdle();
+    const confirmed = await queue.refresh();
+    await reloadUnconfirmed(accountId);
+    return confirmed;
   };
 
   return (
     <CartContext.Provider
       value={{
         cart,
+        unconfirmedAdds,
+        retryConfirmation,
+        dismissUnconfirmedAdd,
+        guestSync,
+        retryGuestSync,
+        discardUnsyncedGuestItems,
+        resolveGuestConflict,
         isLoading,
         error,
         fetchCart,
@@ -467,6 +736,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         updateQuantity,
         removeItem,
         clearCart,
+        isSyncing,
+        flushCart,
         applyPromo,
         removePromo,
       }}

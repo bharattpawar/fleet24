@@ -28,6 +28,7 @@ import {
   DeliveryErrorEvent,
 } from '../api/trackingSocket';
 import { TrackingMap } from '../components/tracking/TrackingMap';
+import { TrackingSubscriptionRecovery, TrackingSnapshotStatus } from '../api/trackingRecovery';
 import { toMapPoint } from '../utils/trackingMap';
 import { ConfirmDeliveryCard } from '../components/ConfirmDeliveryCard';
 import { confirmDeliveryReceived } from '../api/deliveryConfirmation';
@@ -100,7 +101,7 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
   const isSubscribedRef = useRef(false);
 
   // 1. Initial REST Snapshot fetch
-  const fetchDeliverySnapshot = useCallback(async () => {
+  const fetchDeliverySnapshot = useCallback(async (options?: { silent?: boolean }): Promise<TrackingSnapshotStatus | null> => {
     try {
       const [res, order] = await Promise.all([
         apiRequest<CustomerDeliveryResponse>(`/orders/${orderId}/delivery`),
@@ -118,8 +119,13 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
         setIsStaleLocation(res.rider.location.freshness === 'stale');
         setLastLocationTime(res.rider.location.updatedAt);
       }
+      return { deliveryStatus: res.deliveryStatus, orderStatus: res.orderStatus };
     } catch (err: any) {
-      Alert.alert('Tracking Unavailable', err.message || 'Could not load order tracking details.');
+      // Background recovery refreshes must not spam alerts; only the user-visible load does.
+      if (!options?.silent) {
+        Alert.alert('Tracking Unavailable', err.message || 'Could not load order tracking details.');
+      }
+      return null;
     } finally {
       setIsLoading(false);
       setIsReconnecting(false);
@@ -151,6 +157,9 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
   // 2. Setup WebSocket Connection & Event Subscriptions
   useEffect(() => {
     let isMounted = true;
+    let recovery: TrackingSubscriptionRecovery | null = null;
+    let detachSocketListeners: (() => void) | null = null;
+    let hasConnectedBefore = false;
 
     async function initSocket() {
       // First fetch the REST snapshot
@@ -163,6 +172,13 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
 
       socketRef.current = socket;
 
+      recovery = new TrackingSubscriptionRecovery({
+        subscribe: () => {
+          if (isMounted && socket.connected) socket.emit(DELIVERY_WS_EVENTS.SUBSCRIBE, { orderId });
+        },
+        refreshSnapshot: () => fetchDeliverySnapshot({ silent: true }),
+      });
+
       function onConnect() {
         if (!isMounted || !socket) return;
         setIsWsConnected(true);
@@ -170,6 +186,10 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
 
         // Subscribe to this order's delivery room
         socket.emit(DELIVERY_WS_EVENTS.SUBSCRIBE, { orderId });
+
+        // Events sent while the socket was down are lost: refetch the REST snapshot.
+        if (hasConnectedBefore) void recovery?.handleReconnect();
+        hasConnectedBefore = true;
       }
 
       function onDisconnect() {
@@ -182,6 +202,7 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
       function onSubscribed() {
         if (!isMounted) return;
         isSubscribedRef.current = true;
+        recovery?.handleSubscribed();
       }
 
       function onLocationUpdated(evt: DeliveryLocationEvent) {
@@ -266,6 +287,10 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
           // Normal when order reaches terminal state
           setIsWsConnected(false);
         }
+        // No rider yet (DELIVERY_UNASSIGNED) or a delivery waiting for a new rider
+        // (DELIVERY_NOT_TRACKABLE): keep retrying the subscription until it is accepted,
+        // the order ends, or the screen closes.
+        recovery?.handleSubscribeError(evt.code);
       }
 
       socket.on('connect', onConnect);
@@ -277,6 +302,20 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
       socket.on(DELIVERY_WS_EVENTS.COMPLETED, onCompleted);
       socket.on(DELIVERY_WS_EVENTS.CANCELLED, onCancelled);
       socket.on(DELIVERY_WS_EVENTS.ERROR, onError);
+
+      // Remove only THIS screen's listeners. The socket is a shared singleton whose own
+      // 'connect'/'disconnect' handlers (token-refresh recovery) must survive leaving the screen.
+      detachSocketListeners = () => {
+        socket.off('connect', onConnect);
+        socket.off('disconnect', onDisconnect);
+        socket.off(DELIVERY_WS_EVENTS.SUBSCRIBED, onSubscribed);
+        socket.off(DELIVERY_WS_EVENTS.LOCATION_UPDATED, onLocationUpdated);
+        socket.off(DELIVERY_WS_EVENTS.RIDER_ASSIGNED, onRiderAssigned);
+        socket.off(DELIVERY_WS_EVENTS.STATUS_UPDATED, onStatusUpdated);
+        socket.off(DELIVERY_WS_EVENTS.COMPLETED, onCompleted);
+        socket.off(DELIVERY_WS_EVENTS.CANCELLED, onCancelled);
+        socket.off(DELIVERY_WS_EVENTS.ERROR, onError);
+      };
 
       if (socket.connected) {
         onConnect();
@@ -298,18 +337,12 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
     return () => {
       isMounted = false;
       appStateSub.remove();
+      recovery?.dispose();
+      detachSocketListeners?.();
       if (socketRef.current) {
         socketRef.current.emit(DELIVERY_WS_EVENTS.UNSUBSCRIBE, { orderId });
-        socketRef.current.off('connect');
-        socketRef.current.off('disconnect');
-        socketRef.current.off(DELIVERY_WS_EVENTS.SUBSCRIBED);
-        socketRef.current.off(DELIVERY_WS_EVENTS.LOCATION_UPDATED);
-        socketRef.current.off(DELIVERY_WS_EVENTS.RIDER_ASSIGNED);
-        socketRef.current.off(DELIVERY_WS_EVENTS.STATUS_UPDATED);
-        socketRef.current.off(DELIVERY_WS_EVENTS.COMPLETED);
-        socketRef.current.off(DELIVERY_WS_EVENTS.CANCELLED);
-        socketRef.current.off(DELIVERY_WS_EVENTS.ERROR);
       }
+      isSubscribedRef.current = false;
     };
   }, [orderId, fetchDeliverySnapshot]);
 

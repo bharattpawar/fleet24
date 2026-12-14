@@ -19,6 +19,7 @@ import { fallbackArt } from '../utils/imageRef';
 import { OutletSummary } from '../components/RestaurantCard';
 import { CartSummaryBar } from '../components/CartSummaryBar';
 import { useCart } from '../context/CartContext';
+import { useMenuCartActions } from '../hooks/useMenuCartActions';
 import { USE_MOCK_DATA, MOCK_MENUS, DEFAULT_MOCK_MENU } from '../api/mockData';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatEta } from '../utils/deliveryEta';
@@ -43,7 +44,7 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
   onToggleVegOnly,
 }) => {
   const insets = useSafeAreaInsets();
-  const { cart, addItem, updateQuantity, removeItem, clearCart } = useCart();
+  const { cart, addItem, updateQuantity, removeItem, clearCart, retryConfirmation } = useCart();
   const [items, setItems] = useState<MenuItemData[]>([]);
   const [categories, setCategories] = useState<string[]>(['All']);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
@@ -92,66 +93,14 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
     return () => { active = false; };
   }, [outlet.id, reload]);
 
-  const handleAddItem = async (item: MenuItemData) => {
-    const itemDetails = {
-      name: item.name,
-      unitPrice: parseFloat(item.finalPrice ?? item.effectivePrice),
-      imageUrl: item.imageUrl,
-      outletName: outlet.outletName,
-      restaurantName: outlet.restaurantName,
-    };
-
-    try {
-      await addItem(outlet.id, item.id, 1, itemDetails);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : '';
-      if (msg.includes('another outlet')) {
-        Alert.alert(
-          'Replace Cart?',
-          'Your cart has items from another outlet. Do you want to clear your cart and add this item?',
-          [
-            { text: 'Cancel', style: 'cancel' },
-            {
-              text: 'Clear & Add',
-              style: 'destructive',
-              onPress: async () => {
-                await clearCart();
-                await addItem(outlet.id, item.id, 1, itemDetails);
-              },
-            },
-          ],
-        );
-      } else {
-        Alert.alert('Unable to add item', msg || 'Please try again.');
-      }
-    }
-  };
-
-  const getQuantityForMenu = (menuItemId: string): number => {
-    if (!cart || cart.outletId !== outlet.id) return 0;
-    const found = cart.items.find((i) => i.menuItemId === menuItemId);
-    return found ? found.quantity : 0;
-  };
-
-  const handleIncrement = (menuItemId: string) => {
-    if (!cart) return;
-    const cartItem = cart.items.find((i) => i.menuItemId === menuItemId);
-    if (cartItem) {
-      updateQuantity(cartItem.id, cartItem.quantity + 1);
-    }
-  };
-
-  const handleDecrement = (menuItemId: string) => {
-    if (!cart) return;
-    const cartItem = cart.items.find((i) => i.menuItemId === menuItemId);
-    if (cartItem) {
-      if (cartItem.quantity <= 1) {
-        removeItem(cartItem.id);
-      } else {
-        updateQuantity(cartItem.id, cartItem.quantity - 1);
-      }
-    }
-  };
+  const { handleAddItem, getQuantityForMenu, handleIncrement, handleDecrement } = useMenuCartActions(outlet, {
+    cart,
+    addItem,
+    updateQuantity,
+    removeItem,
+    clearCart,
+    retryConfirmation,
+  });
 
   const filteredItems = items.filter((item) => {
     const matchesCat =
