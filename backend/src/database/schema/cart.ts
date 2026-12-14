@@ -5,6 +5,8 @@ import {
   timestamp,
   uniqueIndex,
   index,
+  varchar,
+  primaryKey,
 } from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm';
 import { users } from './users';
@@ -31,6 +33,23 @@ export const customerCarts = pgTable(
     uniqueIndex('customer_carts_customer_id_idx').on(table.customerId),
     index('customer_carts_outlet_id_idx').on(table.outletId),
   ],
+);
+
+/**
+ * Idempotency record for a client-identified cart add (see CartService.addItem). Written in the
+ * same transaction as the change, so it exists exactly when the change was committed.
+ */
+export const cartMutations = pgTable(
+  'cart_mutations',
+  {
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    mutationId: uuid('mutation_id').notNull(),
+    requestHash: varchar('request_hash', { length: 64 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [primaryKey({ name: 'cart_mutations_pkey', columns: [table.customerId, table.mutationId] })],
 );
 
 export const cartItems = pgTable(

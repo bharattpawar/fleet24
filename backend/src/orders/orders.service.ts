@@ -864,6 +864,15 @@ export class OrdersService {
   ) {
     const orderId = order.id;
     const result = await this.db.transaction(async (tx) => {
+      // Customer row first, then order, delivery, rider: the same order as payment capture and
+      // checkout. Updating the order first would deadlock with a payment being captured, because
+      // the status-history insert below needs a (foreign key) lock on this same customer row.
+      await tx
+        .select({ id: schema.users.id })
+        .from(schema.users)
+        .where(eq(schema.users.id, order.customerId))
+        .for('update');
+
       const [cancelledOrder] = await tx
         .update(schema.orders)
         .set({

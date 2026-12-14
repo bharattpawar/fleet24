@@ -20,6 +20,9 @@ describe('UsersService addresses', () => {
       },
       insert: jest.fn(() => ({ values: jest.fn(() => ({ returning })) })),
       update: jest.fn(() => ({ set: jest.fn(() => ({ where: jest.fn(() => ({ returning })) })) })),
+      // Address changes run in one transaction that first locks the customer row.
+      select: jest.fn(() => ({ from: () => ({ where: () => ({ for: async () => [{ id: 'u1' }] }) }) })),
+      transaction: jest.fn(async (callback: (tx: any) => Promise<unknown>) => callback(db)),
     };
     const zones = { locate: jest.fn().mockResolvedValue({ enforced: true, zone: { name: 'Knowledge Park III' } }) };
     return { service: new UsersService(db, zones as any), db, zones };

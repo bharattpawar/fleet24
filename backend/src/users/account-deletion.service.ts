@@ -53,6 +53,7 @@ export class AccountDeletionService {
       if (status === 'completed') {
         await tx.delete(schema.customerAddresses).where(eq(schema.customerAddresses.userId, userId));
         await tx.delete(schema.customerCarts).where(eq(schema.customerCarts.customerId, userId));
+        await tx.delete(schema.cartMutations).where(eq(schema.cartMutations.customerId, userId));
         await tx.delete(schema.customerEatListItems).where(eq(schema.customerEatListItems.userId, userId));
         await tx.delete(schema.customerFavoriteOutlets).where(eq(schema.customerFavoriteOutlets.userId, userId));
         await tx.delete(schema.orderFeedback).where(eq(schema.orderFeedback.customerId, userId));

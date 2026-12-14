@@ -5,8 +5,10 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  UnprocessableEntityException,
   Logger,
 } from '@nestjs/common';
+import { createHash } from 'crypto';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { eq, and, inArray, sql } from 'drizzle-orm';
 import { DRIZZLE_CONNECTION } from '../database/database.constants';
@@ -299,103 +301,180 @@ export class CartService {
   }
 
   /**
+   * Runs one cart mutation as a single transaction that holds the customer's row lock.
+   *
+   * Every cart mutation for a customer therefore runs one at a time, and also serializes with
+   * order creation, which takes the same lock first (users -> cart rows; never the reverse, so no
+   * deadlock). Without it two overlapping requests both read the same quantity and one increment
+   * is lost, two first-time adds race to create the cart (the unique index turns the loser into a
+   * 500), and removing the last item can delete a cart another request just added to.
+   * The cart summary (which may call routing providers) is built by callers AFTER the commit so the
+   * lock is never held across network calls.
+   */
+  private async withCartLock<T>(customerId: string, work: (tx: any) => Promise<T>): Promise<T> {
+    try {
+      return await this.db.transaction(async (tx) => {
+        const [customer] = await tx
+          .select({ id: schema.users.id })
+          .from(schema.users)
+          .where(eq(schema.users.id, customerId))
+          .for('update');
+        if (!customer) {
+          throw new NotFoundException('Account not found.');
+        }
+        return work(tx);
+      });
+    } catch (err: any) {
+      // Defence in depth: the lock makes this unreachable, but a unique violation must never
+      // surface as an unhandled 500.
+      if (err?.code === '23505' || err?.cause?.code === '23505') {
+        throw new ConflictException('Your cart was just updated by another request. Please try again.');
+      }
+      throw err;
+    }
+  }
+
+  /**
    * Adds an item to the customer's cart. Enforces single-outlet constraint.
    */
   async addItem(customerId: string, dto: AddCartItemDto) {
-    // 1. Verify outlet and parent restaurant are active and accepting orders
-    const outlet = await this.db.query.restaurantOutlets.findFirst({
-      where: eq(schema.restaurantOutlets.id, dto.outletId),
-      with: { restaurant: true },
-    });
+    const requestHash = createHash('sha256')
+      .update(JSON.stringify([dto.outletId, dto.menuItemId, dto.quantity]))
+      .digest('hex');
 
-    if (!outlet) {
-      throw new NotFoundException(`Outlet '${dto.outletId}' not found.`);
-    }
-
-    if (!outlet.isActive || !outlet.restaurant.isActive) {
-      throw new BadRequestException('This restaurant outlet is currently inactive.');
-    }
-
-    if (!outlet.isAcceptingOrders) {
-      throw new BadRequestException('This outlet is currently not accepting orders.');
-    }
-
-    // 2. Verify menu item belongs to this outlet's restaurant and is available
-    const menuItem = await this.db.query.menuItems.findFirst({
-      where: and(
-        eq(schema.menuItems.id, dto.menuItemId),
-        eq(schema.menuItems.restaurantId, outlet.restaurantId),
-      ),
-      with: {
-        outletOverrides: {
-          where: eq(schema.outletMenuItemOverrides.outletId, dto.outletId),
-        },
-      },
-    });
-
-    if (!menuItem) {
-      throw new NotFoundException(`Menu item '${dto.menuItemId}' does not belong to this outlet.`);
-    }
-
-    const override = menuItem.outletOverrides?.[0];
-    const isAvailable = override ? override.isAvailable : menuItem.isAvailable;
-
-    if (!isAvailable) {
-      throw new BadRequestException(`'${menuItem.name}' is currently unavailable.`);
-    }
-
-    // 3. Check existing cart
-    let cart = await this.db.query.customerCarts.findFirst({
-      where: eq(schema.customerCarts.customerId, customerId),
-    });
-
-    if (cart && cart.outletId !== dto.outletId) {
-      throw new ConflictException({
-        message: 'Your cart contains items from another outlet. Clear your cart before switching outlets.',
-        currentOutletId: cart.outletId,
-        newOutletId: dto.outletId,
-      });
-    }
-
-    if (!cart) {
-      const [newCart] = await this.db
-        .insert(schema.customerCarts)
-        .values({
-          customerId,
-          outletId: dto.outletId,
-        })
-        .returning();
-      cart = newCart;
-    }
-
-    // 4. Upsert cart item
-    const existingItem = await this.db.query.cartItems.findFirst({
-      where: and(
-        eq(schema.cartItems.cartId, cart.id),
-        eq(schema.cartItems.menuItemId, dto.menuItemId),
-      ),
-    });
-
-    if (existingItem) {
-      const newQuantity = existingItem.quantity + dto.quantity;
-      if (newQuantity > 50) {
-        throw new BadRequestException('Maximum quantity of 50 exceeded for this item.');
+    await this.withCartLock(customerId, async (tx) => {
+      // 0. Idempotency. We hold the customer's lock, so a duplicate of this request cannot be
+      //    half-way through: its record is either committed or does not exist. A replay changes
+      //    nothing, even if the dish has since become unavailable or the cart was checked out.
+      if (dto.mutationId) {
+        const [applied] = await tx
+          .select({ requestHash: schema.cartMutations.requestHash })
+          .from(schema.cartMutations)
+          .where(
+            and(
+              eq(schema.cartMutations.customerId, customerId),
+              eq(schema.cartMutations.mutationId, dto.mutationId),
+            ),
+          );
+        if (applied) {
+          if (applied.requestHash !== requestHash) {
+            throw new UnprocessableEntityException('This mutationId was already used for a different cart change.');
+          }
+          return;
+        }
       }
 
-      await this.db
-        .update(schema.cartItems)
-        .set({
-          quantity: newQuantity,
-          updatedAt: new Date(),
-        })
-        .where(eq(schema.cartItems.id, existingItem.id));
-    } else {
-      await this.db.insert(schema.cartItems).values({
-        cartId: cart.id,
-        menuItemId: dto.menuItemId,
-        quantity: dto.quantity,
+      // 1. Verify outlet and parent restaurant are active and accepting orders
+      const outlet = await tx.query.restaurantOutlets.findFirst({
+        where: eq(schema.restaurantOutlets.id, dto.outletId),
+        with: { restaurant: true },
       });
-    }
+
+      if (!outlet) {
+        throw new NotFoundException(`Outlet '${dto.outletId}' not found.`);
+      }
+
+      if (!outlet.isActive || !outlet.restaurant.isActive) {
+        throw new BadRequestException('This restaurant outlet is currently inactive.');
+      }
+
+      if (!outlet.isAcceptingOrders) {
+        throw new BadRequestException('This outlet is currently not accepting orders.');
+      }
+
+      // 2. Verify menu item belongs to this outlet's restaurant and is available
+      const menuItem = await tx.query.menuItems.findFirst({
+        where: and(
+          eq(schema.menuItems.id, dto.menuItemId),
+          eq(schema.menuItems.restaurantId, outlet.restaurantId),
+        ),
+        with: {
+          outletOverrides: {
+            where: eq(schema.outletMenuItemOverrides.outletId, dto.outletId),
+          },
+        },
+      });
+
+      if (!menuItem) {
+        throw new NotFoundException(`Menu item '${dto.menuItemId}' does not belong to this outlet.`);
+      }
+
+      const override = menuItem.outletOverrides?.[0];
+      const isAvailable = override ? override.isAvailable : menuItem.isAvailable;
+
+      if (!isAvailable) {
+        throw new BadRequestException(`'${menuItem.name}' is currently unavailable.`);
+      }
+
+      // 3. Existing cart (single outlet only)
+      const outletConflict = (current: string) =>
+        new ConflictException({
+          message: 'Your cart contains items from another outlet. Clear your cart before switching outlets.',
+          currentOutletId: current,
+          newOutletId: dto.outletId,
+        });
+
+      let cart = await tx.query.customerCarts.findFirst({
+        where: eq(schema.customerCarts.customerId, customerId),
+      });
+
+      if (cart && cart.outletId !== dto.outletId) {
+        throw outletConflict(cart.outletId);
+      }
+
+      if (!cart) {
+        const [created] = await tx
+          .insert(schema.customerCarts)
+          .values({ customerId, outletId: dto.outletId })
+          .onConflictDoNothing()
+          .returning();
+        cart =
+          created ??
+          (await tx.query.customerCarts.findFirst({
+            where: eq(schema.customerCarts.customerId, customerId),
+          }));
+        if (!cart) {
+          throw new ConflictException('Your cart was just updated by another request. Please try again.');
+        }
+        if (cart.outletId !== dto.outletId) {
+          throw outletConflict(cart.outletId);
+        }
+      }
+
+      // 4. Upsert cart item (safe: we hold the customer lock, so the read below cannot go stale)
+      const existingItem = await tx.query.cartItems.findFirst({
+        where: and(
+          eq(schema.cartItems.cartId, cart.id),
+          eq(schema.cartItems.menuItemId, dto.menuItemId),
+        ),
+      });
+
+      if (existingItem) {
+        const newQuantity = existingItem.quantity + dto.quantity;
+        if (newQuantity > 50) {
+          throw new BadRequestException('Maximum quantity of 50 exceeded for this item.');
+        }
+
+        await tx
+          .update(schema.cartItems)
+          .set({
+            quantity: newQuantity,
+            updatedAt: new Date(),
+          })
+          .where(eq(schema.cartItems.id, existingItem.id));
+      } else {
+        await tx.insert(schema.cartItems).values({
+          cartId: cart.id,
+          menuItemId: dto.menuItemId,
+          quantity: dto.quantity,
+        });
+      }
+
+      // Recorded in the same transaction: the record exists exactly when the change does.
+      if (dto.mutationId) {
+        await tx.insert(schema.cartMutations).values({ customerId, mutationId: dto.mutationId, requestHash });
+      }
+    });
 
     return this.getCart(customerId);
   }
@@ -404,32 +483,34 @@ export class CartService {
    * Updates an item's quantity in the cart
    */
   async updateItemQuantity(customerId: string, cartItemId: string, dto: UpdateCartItemDto) {
-    const cart = await this.db.query.customerCarts.findFirst({
-      where: eq(schema.customerCarts.customerId, customerId),
+    await this.withCartLock(customerId, async (tx) => {
+      const cart = await tx.query.customerCarts.findFirst({
+        where: eq(schema.customerCarts.customerId, customerId),
+      });
+
+      if (!cart) {
+        throw new NotFoundException('Cart not found.');
+      }
+
+      const item = await tx.query.cartItems.findFirst({
+        where: and(
+          eq(schema.cartItems.id, cartItemId),
+          eq(schema.cartItems.cartId, cart.id),
+        ),
+      });
+
+      if (!item) {
+        throw new NotFoundException('Item not found in your cart.');
+      }
+
+      await tx
+        .update(schema.cartItems)
+        .set({
+          quantity: dto.quantity,
+          updatedAt: new Date(),
+        })
+        .where(eq(schema.cartItems.id, item.id));
     });
-
-    if (!cart) {
-      throw new NotFoundException('Cart not found.');
-    }
-
-    const item = await this.db.query.cartItems.findFirst({
-      where: and(
-        eq(schema.cartItems.id, cartItemId),
-        eq(schema.cartItems.cartId, cart.id),
-      ),
-    });
-
-    if (!item) {
-      throw new NotFoundException('Item not found in your cart.');
-    }
-
-    await this.db
-      .update(schema.cartItems)
-      .set({
-        quantity: dto.quantity,
-        updatedAt: new Date(),
-      })
-      .where(eq(schema.cartItems.id, item.id));
 
     return this.getCart(customerId);
   }
@@ -438,29 +519,32 @@ export class CartService {
    * Removes an item from the cart. Deletes cart if empty.
    */
   async removeItem(customerId: string, cartItemId: string) {
-    const cart = await this.db.query.customerCarts.findFirst({
-      where: eq(schema.customerCarts.customerId, customerId),
+    const cartDeleted = await this.withCartLock(customerId, async (tx) => {
+      const cart = await tx.query.customerCarts.findFirst({
+        where: eq(schema.customerCarts.customerId, customerId),
+      });
+
+      if (!cart) {
+        throw new NotFoundException('Cart not found.');
+      }
+
+      await tx
+        .delete(schema.cartItems)
+        .where(and(eq(schema.cartItems.id, cartItemId), eq(schema.cartItems.cartId, cart.id)));
+
+      // Check remaining items count (inside the lock, so an add cannot slip in before the delete)
+      const remaining = await tx.query.cartItems.findFirst({
+        where: eq(schema.cartItems.cartId, cart.id),
+      });
+
+      if (!remaining) {
+        await tx.delete(schema.customerCarts).where(eq(schema.customerCarts.id, cart.id));
+        return true;
+      }
+      return false;
     });
 
-    if (!cart) {
-      throw new NotFoundException('Cart not found.');
-    }
-
-    await this.db
-      .delete(schema.cartItems)
-      .where(and(eq(schema.cartItems.id, cartItemId), eq(schema.cartItems.cartId, cart.id)));
-
-    // Check remaining items count
-    const remaining = await this.db.query.cartItems.findFirst({
-      where: eq(schema.cartItems.cartId, cart.id),
-    });
-
-    if (!remaining) {
-      await this.db.delete(schema.customerCarts).where(eq(schema.customerCarts.id, cart.id));
-      return null;
-    }
-
-    return this.getCart(customerId);
+    return cartDeleted ? null : this.getCart(customerId);
   }
 
   /** Applies an admin coupon code to the cart. Rejects codes that cannot be used now. */
@@ -481,19 +565,28 @@ export class CartService {
     });
     if (!check?.applied) throw new BadRequestException(check?.message ?? 'This coupon cannot be used.');
 
-    await this.db
-      .update(schema.customerCarts)
-      .set({ promotionId: promo.id, updatedAt: new Date() })
-      .where(eq(schema.customerCarts.id, cart.id));
+    // Evaluation above is read-only; only the write is serialized with other cart mutations.
+    await this.withCartLock(customerId, async (tx) => {
+      const current = await tx.query.customerCarts.findFirst({
+        where: eq(schema.customerCarts.customerId, customerId),
+      });
+      if (!current) throw new BadRequestException('Add items to your cart first.');
+      await tx
+        .update(schema.customerCarts)
+        .set({ promotionId: promo.id, updatedAt: new Date() })
+        .where(eq(schema.customerCarts.id, current.id));
+    });
     return this.getCart(customerId);
   }
 
   /** Removes the coupon from the cart. */
   async removePromoCode(customerId: string) {
-    await this.db
-      .update(schema.customerCarts)
-      .set({ promotionId: null, updatedAt: new Date() })
-      .where(eq(schema.customerCarts.customerId, customerId));
+    await this.withCartLock(customerId, async (tx) => {
+      await tx
+        .update(schema.customerCarts)
+        .set({ promotionId: null, updatedAt: new Date() })
+        .where(eq(schema.customerCarts.customerId, customerId));
+    });
     return this.getCart(customerId);
   }
 
@@ -501,9 +594,11 @@ export class CartService {
    * Clears the customer's entire cart
    */
   async clearCart(customerId: string) {
-    await this.db
-      .delete(schema.customerCarts)
-      .where(eq(schema.customerCarts.customerId, customerId));
+    await this.withCartLock(customerId, async (tx) => {
+      await tx
+        .delete(schema.customerCarts)
+        .where(eq(schema.customerCarts.customerId, customerId));
+    });
 
     return { message: 'Cart cleared successfully' };
   }

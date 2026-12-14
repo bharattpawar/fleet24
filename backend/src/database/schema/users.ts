@@ -9,7 +9,7 @@ import {
   uniqueIndex,
   index,
 } from 'drizzle-orm/pg-core';
-import { relations } from 'drizzle-orm';
+import { relations, sql } from 'drizzle-orm';
 import { userRoleEnum } from './enums';
 import { restaurantOutlets } from './restaurants';
 
@@ -92,6 +92,8 @@ export const customerAddresses = pgTable(
   },
   (table) => [
     index('customer_addresses_user_id_idx').on(table.userId),
+    // At most one default address per customer (migration 0031 repairs existing duplicates first).
+    uniqueIndex('customer_addresses_one_default_idx').on(table.userId).where(sql`${table.isDefault}`),
   ],
 );
 

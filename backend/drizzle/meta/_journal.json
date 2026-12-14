@@ -211,6 +211,20 @@
       "when": 1796000000010,
       "tag": "0030_account_deletion_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796000000011,
+      "tag": "0031_customer_default_address",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796000000012,
+      "tag": "0032_cart_mutation_idempotency",
+      "breakpoints": true
     }
   ]
 }
