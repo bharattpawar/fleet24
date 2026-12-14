@@ -85,6 +85,7 @@ async function bootstrap() {
     NODE_ENV: configService.get<string>('NODE_ENV'),
     ALLOW_DEV_AUTH_BYPASS: configService.get<string>('ALLOW_DEV_AUTH_BYPASS'),
     DEV_FIXED_OTP: configService.get<string>('DEV_FIXED_OTP'),
+    SMS_PROVIDER: configService.get<string>('SMS_PROVIDER'),
   });
   if (devShortcuts.length > 0) {
     logger.warn('================================================================');

@@ -108,6 +108,25 @@ export class EnvironmentVariables {
   @IsOptional()
   MSG91_FLOW_ID?: string;
 
+  /**
+   * Which MSG91 API delivers the OTP. 'sendotp' (default) uses a SendOTP template
+   * (MSG91_OTP_TEMPLATE_ID); 'flow' uses the Flow API with an approved DLT template (MSG91_FLOW_ID).
+   * Fleet24 generates and verifies the OTP in both modes; MSG91 only delivers it.
+   */
+  @IsEnum(['sendotp', 'flow'])
+  @IsOptional()
+  MSG91_API_MODE: 'sendotp' | 'flow' = 'sendotp';
+
+  /** Local testing only: relax rider distance/location freshness (see riders/dispatch-config.ts). */
+  @IsOptional()
+  @IsString()
+  DEV_RELAXED_DISPATCH?: string;
+
+  /** MSG91 SendOTP template ID (not a Flow ID or DLT template ID). Used when MSG91_API_MODE=sendotp. */
+  @IsString()
+  @IsOptional()
+  MSG91_OTP_TEMPLATE_ID?: string;
+
   /** Approved 6-character DLT Header / Sender ID (optional if bound on the MSG91 Flow). */
   @IsString()
   @IsOptional()
@@ -314,8 +333,15 @@ export function validate(config: Record<string, unknown>) {
     ) {
       missing.push('ENCRYPTION_KEY (must be distinct from JWT_ACCESS_SECRET)');
     }
+    // Staging runs with NODE_ENV=production, so it is covered by the same rules.
     if (validatedConfig.ALLOW_DEV_AUTH_BYPASS === 'true') {
       missing.push("ALLOW_DEV_AUTH_BYPASS (must be 'false' or unset in production)");
+    }
+    if (validatedConfig.DEV_FIXED_OTP) {
+      missing.push('DEV_FIXED_OTP (must be unset in production)');
+    }
+    if (validatedConfig.DEV_RELAXED_DISPATCH === 'true') {
+      missing.push("DEV_RELAXED_DISPATCH (must be 'false' or unset in production)");
     }
     if (!validatedConfig.RAZORPAY_KEY_ID?.trim()) missing.push('RAZORPAY_KEY_ID');
     if (!validatedConfig.RAZORPAY_KEY_SECRET?.trim()) missing.push('RAZORPAY_KEY_SECRET');
@@ -323,8 +349,7 @@ export function validate(config: Record<string, unknown>) {
     if (validatedConfig.SMS_PROVIDER !== 'msg91') {
       missing.push("SMS_PROVIDER='msg91' (mock SMS is disabled in production)");
     } else {
-      if (!validatedConfig.MSG91_AUTH_KEY?.trim()) missing.push('MSG91_AUTH_KEY');
-      if (!validatedConfig.MSG91_FLOW_ID?.trim()) missing.push('MSG91_FLOW_ID');
+      missing.push(...missingMsg91Settings(validatedConfig));
     }
     if (!validatedConfig.GOOGLE_ROUTES_API_KEY?.trim()) {
       missing.push('GOOGLE_ROUTES_API_KEY');
@@ -390,9 +415,7 @@ export function validate(config: Record<string, unknown>) {
     }
   } else {
     if (validatedConfig.SMS_PROVIDER === 'msg91') {
-      const missingMsg91: string[] = [];
-      if (!validatedConfig.MSG91_AUTH_KEY?.trim()) missingMsg91.push('MSG91_AUTH_KEY');
-      if (!validatedConfig.MSG91_FLOW_ID?.trim()) missingMsg91.push('MSG91_FLOW_ID');
+      const missingMsg91 = missingMsg91Settings(validatedConfig);
       if (missingMsg91.length > 0) {
         throw new Error(
           `[Fleet24 Backend Startup Error] SMS_PROVIDER=msg91 requires: ${missingMsg91.join(', ')}`,
@@ -436,14 +459,37 @@ export function activeDevLoginShortcuts(env: {
   NODE_ENV?: string;
   ALLOW_DEV_AUTH_BYPASS?: string;
   DEV_FIXED_OTP?: string;
+  SMS_PROVIDER?: string;
 }): string[] {
   if (env.NODE_ENV !== Environment.Development) return [];
+  // With a real SMS provider a fixed OTP would be texted to real phones, so it is ignored.
+  // The explicit ALLOW_DEV_AUTH_BYPASS master OTP (123456/000000) is independent of the provider.
+  const realSms = env.SMS_PROVIDER === 'msg91';
   const active: string[] = [];
-  if (env.DEV_FIXED_OTP) active.push(`DEV_FIXED_OTP (every phone OTP is ${env.DEV_FIXED_OTP})`);
+  if (env.DEV_FIXED_OTP && !realSms) {
+    active.push(`DEV_FIXED_OTP (every phone OTP is ${env.DEV_FIXED_OTP})`);
+  }
   if (isDevAuthBypassEnabled(env)) {
     active.push('ALLOW_DEV_AUTH_BYPASS (OTP 123456/000000 and the mock Google token log anyone in)');
   }
   return active;
+}
+
+/** Names of required MSG91 settings that are missing for the selected MSG91 API mode. */
+export function missingMsg91Settings(cfg: {
+  MSG91_AUTH_KEY?: string;
+  MSG91_API_MODE?: string;
+  MSG91_OTP_TEMPLATE_ID?: string;
+  MSG91_FLOW_ID?: string;
+}): string[] {
+  const missing: string[] = [];
+  if (!cfg.MSG91_AUTH_KEY?.trim()) missing.push('MSG91_AUTH_KEY');
+  if (cfg.MSG91_API_MODE === 'flow') {
+    if (!cfg.MSG91_FLOW_ID?.trim()) missing.push('MSG91_FLOW_ID');
+  } else if (!cfg.MSG91_OTP_TEMPLATE_ID?.trim()) {
+    missing.push('MSG91_OTP_TEMPLATE_ID');
+  }
+  return missing;
 }
 
 /** True only for an explicit development opt-in; never true in production, test or when NODE_ENV is unset. */

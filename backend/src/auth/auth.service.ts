@@ -69,7 +69,8 @@ export class AuthService {
    * Generates a cryptographically secure 6-digit numeric OTP
    */
   generateSecureOtp(): string {
-    if (this.configService.get<string>('NODE_ENV') === 'development') {
+    // A fixed OTP is only for the mock provider: with a real SMS provider it would be texted to users.
+    if (this.configService.get<string>('NODE_ENV') === 'development' && !this.usesRealSmsProvider()) {
       const fixedOtp = this.configService.get<string>('DEV_FIXED_OTP');
       if (fixedOtp && /^\d{6}$/.test(fixedOtp)) return fixedOtp;
     }
@@ -192,6 +193,9 @@ export class AuthService {
       throw new BadRequestException('Maximum verification attempts exceeded. Please request a new OTP.');
     }
 
+    // Local-development master OTP: NODE_ENV=development AND ALLOW_DEV_AUTH_BYPASS=true only
+    // (production refuses to start with the flag). It is independent of the SMS provider, so
+    // real MSG91 delivery stays available alongside it; leave the flag off to test real codes only.
     const isMasterBypass =
       this.isDevAuthBypassEnabled() && (plainOtp === '123456' || plainOtp === '000000');
 
@@ -291,7 +295,7 @@ export class AuthService {
       orderBy: [desc(schema.phoneOtpChallenges.createdAt)],
     });
 
-    const verifiedChallenge = await this.verifyChallengeAttempt(challenge, candidateHash, plainOtp);
+    await this.verifyChallengeAttempt(challenge, candidateHash, plainOtp);
 
 
     // Find or create user
@@ -845,6 +849,11 @@ export class AuthService {
         refreshToken,
       },
     };
+  }
+
+  /** True when OTPs are delivered by a real SMS provider (dev OTP shortcuts must then stay off). */
+  private usesRealSmsProvider(): boolean {
+    return this.configService.get<string>('SMS_PROVIDER', 'mock') === 'msg91';
   }
 
   /** Development OTP / mock-token shortcuts: explicit opt-in, NODE_ENV=development only. */

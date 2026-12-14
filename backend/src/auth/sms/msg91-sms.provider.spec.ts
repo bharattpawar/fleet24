@@ -8,6 +8,7 @@ describe('Msg91SmsProvider', () => {
 
   const makeConfig = (overrides: Record<string, unknown> = {}) => {
     const map: Record<string, unknown> = {
+      MSG91_API_MODE: 'flow',
       MSG91_AUTH_KEY: 'msg91-secret-auth-key',
       MSG91_FLOW_ID: 'flow_123456',
       MSG91_SENDER_ID: 'FLT24I',
@@ -149,5 +150,121 @@ describe('Msg91SmsProvider', () => {
     await expect(provider.sendOtp('+919876543210', '123456')).rejects.toThrow(
       ServiceUnavailableException,
     );
+  });
+
+  describe('SendOTP mode (MSG91_API_MODE=sendotp)', () => {
+    const sendOtpConfig = (overrides: Record<string, unknown> = {}) =>
+      makeConfig({
+        MSG91_API_MODE: 'sendotp',
+        MSG91_OTP_TEMPLATE_ID: 'tpl_sendotp_1',
+        OTP_EXPIRY_SECONDS: 600,
+        ...overrides,
+      });
+
+    const okResponse = {
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ type: 'success', message: 'req-1' }),
+    };
+
+    it('sends our own OTP through the SendOTP API with the template and validity', async () => {
+      const fetchMock = jest.fn().mockResolvedValue(okResponse);
+      global.fetch = fetchMock as any;
+
+      const provider = new Msg91SmsProvider(sendOtpConfig());
+      const logSpy = jest.spyOn((provider as any).logger, 'log').mockImplementation();
+
+      await expect(provider.sendOtp('+91 98765-43210', '654321')).resolves.toBe(true);
+
+      const [url, init] = fetchMock.mock.calls[0];
+      const parsed = new URL(url);
+      expect(`${parsed.origin}${parsed.pathname}`).toBe('https://control.msg91.com/api/v5/otp');
+      expect(parsed.searchParams.get('template_id')).toBe('tpl_sendotp_1');
+      expect(parsed.searchParams.get('mobile')).toBe('919876543210');
+      expect(parsed.searchParams.get('otp')).toBe('654321');
+      expect(parsed.searchParams.get('otp_expiry')).toBe('10');
+      expect(parsed.searchParams.get('authkey')).toBeNull();
+      expect(url).not.toContain('msg91-secret-auth-key');
+      expect(init.method).toBe('POST');
+      expect(init.headers).toMatchObject({ authkey: 'msg91-secret-auth-key' });
+
+      const loggedText = logSpy.mock.calls.flat().join(' ');
+      expect(loggedText).not.toContain('msg91-secret-auth-key');
+      expect(loggedText).not.toContain('654321');
+      expect(loggedText).not.toContain('9876543210');
+    });
+
+    it('rounds the validity up to whole minutes and never below 1', async () => {
+      const fetchMock = jest.fn().mockResolvedValue(okResponse);
+      global.fetch = fetchMock as any;
+
+      await new Msg91SmsProvider(sendOtpConfig({ OTP_EXPIRY_SECONDS: 90 })).sendOtp('9876543210', '111111');
+      await new Msg91SmsProvider(sendOtpConfig({ OTP_EXPIRY_SECONDS: 30 })).sendOtp('9876543210', '111111');
+
+      expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get('otp_expiry')).toBe('2');
+      expect(new URL(fetchMock.mock.calls[1][0]).searchParams.get('otp_expiry')).toBe('1');
+    });
+
+    it('does not use the Flow API or the flow id', async () => {
+      const fetchMock = jest.fn().mockResolvedValue(okResponse);
+      global.fetch = fetchMock as any;
+
+      await new Msg91SmsProvider(sendOtpConfig({ MSG91_FLOW_ID: 'flow_should_be_ignored' })).sendOtp(
+        '9876543210',
+        '222222',
+      );
+
+      expect(fetchMock.mock.calls[0][0]).not.toContain('/flow');
+      expect(fetchMock.mock.calls[0][0]).not.toContain('flow_should_be_ignored');
+    });
+
+    it('fails without calling fetch when the template id or auth key is missing', async () => {
+      const fetchMock = jest.fn();
+      global.fetch = fetchMock as any;
+
+      for (const missing of [{ MSG91_OTP_TEMPLATE_ID: '' }, { MSG91_AUTH_KEY: '' }]) {
+        const provider = new Msg91SmsProvider(sendOtpConfig(missing));
+        jest.spyOn((provider as any).logger, 'error').mockImplementation();
+        await expect(provider.sendOtp('9876543210', '333333')).rejects.toThrow(ServiceUnavailableException);
+      }
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('never reports success when MSG91 returns an error body, even with HTTP 200', async () => {
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ type: 'error', message: 'IPBlocked' }),
+      }) as any;
+
+      const provider = new Msg91SmsProvider(sendOtpConfig());
+      jest.spyOn((provider as any).logger, 'error').mockImplementation();
+
+      await expect(provider.sendOtp('9876543210', '444444')).rejects.toThrow(ServiceUnavailableException);
+    });
+
+    it('fails on non-JSON responses, HTTP errors and network failures', async () => {
+      const provider = new Msg91SmsProvider(sendOtpConfig());
+      jest.spyOn((provider as any).logger, 'error').mockImplementation();
+
+      global.fetch = jest.fn().mockResolvedValue({ ok: true, status: 200, text: async () => '<html>' }) as any;
+      await expect(provider.sendOtp('9876543210', '555555')).rejects.toThrow(ServiceUnavailableException);
+
+      global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 500, text: async () => '' }) as any;
+      await expect(provider.sendOtp('9876543210', '555555')).rejects.toThrow(ServiceUnavailableException);
+
+      global.fetch = jest.fn().mockRejectedValue(new Error('ETIMEDOUT')) as any;
+      await expect(provider.sendOtp('9876543210', '555555')).rejects.toThrow(ServiceUnavailableException);
+    });
+
+    it('rejects a non-Indian mobile number without calling fetch', async () => {
+      const fetchMock = jest.fn();
+      global.fetch = fetchMock as any;
+
+      await expect(new Msg91SmsProvider(sendOtpConfig()).sendOtp('12345', '666666')).rejects.toThrow(
+        ServiceUnavailableException,
+      );
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
   });
 });

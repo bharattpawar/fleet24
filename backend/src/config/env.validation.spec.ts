@@ -22,6 +22,22 @@ describe('Environment Validation', () => {
     expect(activeDevLoginShortcuts({ NODE_ENV: 'production', ALLOW_DEV_AUTH_BYPASS: 'true', DEV_FIXED_OTP: '123456' })).toEqual([]);
   });
 
+  it('lists only the master OTP bypass (not the fixed OTP) when a real SMS provider is used', () => {
+    const active = activeDevLoginShortcuts({
+      NODE_ENV: 'development',
+      ALLOW_DEV_AUTH_BYPASS: 'true',
+      DEV_FIXED_OTP: '123456',
+      SMS_PROVIDER: 'msg91',
+    });
+    expect(active).toHaveLength(1);
+    expect(active[0]).toContain('ALLOW_DEV_AUTH_BYPASS');
+    expect(active.join(' ')).not.toContain('DEV_FIXED_OTP');
+  });
+
+  it('lists nothing in development when no bypass is configured, even with a real SMS provider', () => {
+    expect(activeDevLoginShortcuts({ NODE_ENV: 'development', SMS_PROVIDER: 'msg91' })).toEqual([]);
+  });
+
   it('should validate valid configuration and apply defaults', () => {
     const config = {
       DATABASE_URL: 'postgresql://postgres:secret@localhost:5432/fleet24_test',
@@ -60,7 +76,7 @@ describe('Environment Validation', () => {
       ENCRYPTION_KEY: 'y'.repeat(40),
       SMS_PROVIDER: 'msg91',
       MSG91_AUTH_KEY: 'msg91_auth_key',
-      MSG91_FLOW_ID: 'flow_123',
+      MSG91_OTP_TEMPLATE_ID: 'tpl_sendotp_123',
       GOOGLE_ROUTES_API_KEY: 'server_routes_key_123',
       PAYMENT_RETURN_URL_ALLOWLIST: 'fleet24://,https://app.fleet24.in',
       RAZORPAY_KEY_ID: 'rzp_live_example',
@@ -86,10 +102,12 @@ describe('Environment Validation', () => {
       ['ENCRYPTION_KEY', 'too-short'],
       ['ENCRYPTION_KEY', 'x'.repeat(40)],
       ['ALLOW_DEV_AUTH_BYPASS', 'true'],
+      ['DEV_FIXED_OTP', '123456'],
+      ['DEV_RELAXED_DISPATCH', 'true'],
       ['SMS_PROVIDER', undefined],
       ['SMS_PROVIDER', 'mock'],
       ['MSG91_AUTH_KEY', undefined],
-      ['MSG91_FLOW_ID', undefined],
+      ['MSG91_OTP_TEMPLATE_ID', undefined],
       ['GOOGLE_ROUTES_API_KEY', undefined],
       ['PAYMENT_RETURN_URL_ALLOWLIST', undefined],
       ['PAYMENT_RETURN_URL_ALLOWLIST', 'exp://,http://localhost:8081'],
@@ -108,14 +126,32 @@ describe('Environment Validation', () => {
     });
   });
 
-  it('rejects SMS_PROVIDER=msg91 in development when MSG91_AUTH_KEY or MSG91_FLOW_ID is missing', () => {
+  it('rejects an unknown MSG91_API_MODE', () => {
+    expect(() =>
+      validate({ DATABASE_URL: 'postgresql://localhost:5432/test', NODE_ENV: 'development', MSG91_API_MODE: 'bogus' }),
+    ).toThrow('MSG91_API_MODE');
+  });
+
+  it('requires MSG91_FLOW_ID instead of the SendOTP template id in flow mode', () => {
+    const base = {
+      DATABASE_URL: 'postgresql://localhost:5432/test',
+      SMS_PROVIDER: 'msg91',
+      NODE_ENV: 'development',
+      MSG91_AUTH_KEY: 'key',
+    };
+    expect(() => validate({ ...base, MSG91_API_MODE: 'flow' })).toThrow(/MSG91_FLOW_ID/);
+    expect(() => validate({ ...base, MSG91_API_MODE: 'flow', MSG91_FLOW_ID: 'flow_1' })).not.toThrow();
+    expect(() => validate({ ...base, MSG91_OTP_TEMPLATE_ID: 'tpl_1' })).not.toThrow();
+  });
+
+  it('rejects SMS_PROVIDER=msg91 in development when MSG91_AUTH_KEY or MSG91_OTP_TEMPLATE_ID is missing', () => {
     expect(() =>
       validate({
         DATABASE_URL: 'postgresql://localhost:5432/test',
         SMS_PROVIDER: 'msg91',
         NODE_ENV: 'development',
       }),
-    ).toThrow(/MSG91_AUTH_KEY, MSG91_FLOW_ID/);
+    ).toThrow(/MSG91_AUTH_KEY, MSG91_OTP_TEMPLATE_ID/);
   });
 
   it('rejects mismatched RAZORPAY_KEY_ID prefix and RAZORPAY_MODE', () => {

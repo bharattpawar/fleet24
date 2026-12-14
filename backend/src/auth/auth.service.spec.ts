@@ -91,6 +91,28 @@ describe('AuthService (Unit Tests)', () => {
       expect(mockDb.insert().values).toHaveBeenCalledWith(expect.objectContaining({ otpHash: service.hashValue('123456') }));
     });
 
+    it('ignores DEV_FIXED_OTP and sends a real random OTP when a real SMS provider (msg91) is configured', async () => {
+      mockConfigService.get.mockImplementation((key: string, fallback?: any) =>
+        key === 'NODE_ENV'
+          ? 'development'
+          : key === 'DEV_FIXED_OTP'
+            ? '123456'
+            : key === 'ALLOW_DEV_AUTH_BYPASS'
+              ? 'true'
+              : key === 'SMS_PROVIDER'
+                ? 'msg91'
+                : fallback);
+      const otps = new Set(Array.from({ length: 20 }, () => service.generateSecureOtp()));
+      expect(otps.has('123456') && otps.size === 1).toBe(false);
+      expect(otps.size).toBeGreaterThan(1);
+      await service.requestOtp('9876543210');
+      const sent = mockSmsProvider.sendOtp.mock.calls.at(-1)![1] as string;
+      expect(sent).toMatch(/^[1-9]\d{5}$/);
+      expect(mockDb.insert().values).toHaveBeenLastCalledWith(
+        expect.objectContaining({ otpHash: service.hashValue(sent) }),
+      );
+    });
+
     it.each(['production', 'test'])('never reads the fixed OTP setting in %s', (env) => {
       mockConfigService.get.mockImplementation((key: string, fallback?: any) =>
         key === 'NODE_ENV' ? env : key === 'DEV_FIXED_OTP' ? '123456' : fallback);
@@ -379,6 +401,43 @@ describe('AuthService (Unit Tests)', () => {
       useConfig(extra);
       mockDb.query.phoneOtpChallenges.findFirst.mockResolvedValueOnce(pendingChallenge());
       await expect(service.verifyOtp('+919876543210', '123456')).rejects.toThrow(/Invalid OTP/);
+    });
+
+    describe('master OTP bypass with the real MSG91 provider', () => {
+      const challenge = () => ({
+        id: 'challenge-id-1',
+        isUsed: false,
+        expiresAt: new Date(Date.now() + 100000),
+        attemptsCount: 0,
+        maxAttempts: 5,
+        otpHash: service.hashValue('654321'),
+      });
+      const verify = (otp: string) =>
+        (service as any).verifyChallengeAttempt(challenge(), service.hashValue(otp), otp);
+
+      it.each(['123456', '000000'])(
+        'still accepts %s in explicit local development, so real MSG91 testing and the bypass coexist',
+        async (otp) => {
+          useConfig({ NODE_ENV: 'development', ALLOW_DEV_AUTH_BYPASS: 'true', SMS_PROVIDER: 'msg91' });
+          await expect(verify(otp)).resolves.toBeDefined();
+        },
+      );
+
+      it('accepts the real delivered code with the bypass off (real-only testing)', async () => {
+        useConfig({ NODE_ENV: 'development', SMS_PROVIDER: 'msg91' });
+        await expect(verify('654321')).resolves.toBeDefined();
+      });
+
+      it.each([
+        ['development without opt-in', { NODE_ENV: 'development' }],
+        ['production', { NODE_ENV: 'production', ALLOW_DEV_AUTH_BYPASS: 'true' }],
+        ['test', { NODE_ENV: 'test', ALLOW_DEV_AUTH_BYPASS: 'true' }],
+        ['NODE_ENV unset', { ALLOW_DEV_AUTH_BYPASS: 'true' }],
+      ])('rejects the master OTP when %s', async (_label, extra) => {
+        useConfig({ SMS_PROVIDER: 'msg91', ...extra });
+        await expect(verify('123456')).rejects.toThrow(/Invalid OTP/);
+        await expect(verify('000000')).rejects.toThrow(/Invalid OTP/);
+      });
     });
 
     it('verifies Google tokens only against configured client IDs, with no fallback', async () => {
