@@ -24,7 +24,7 @@ All schema names below refer to files under `backend/src/database/schema/`. Post
 | restaurants.ts, menus.ts | Restaurants own outlets. Outlets carry location and operating settings. Categories and items belong to the restaurant menu, with outlet overrides providing outlet-specific pricing/availability. |
 | cart.ts, orders.ts | Cart items refer to menu items. Orders belong to a customer and outlet, with item snapshots and status history. Checkout persists amounts and item snapshots for future reads. |
 | payments.ts | Payment and refund rows link to orders and track provider references, status and idempotency/reconciliation metadata. |
-| deliveries.ts | Rider profile is unique per user. Latest location is unique per rider. Delivery is unique per order. Assignment attempts track offers and responses. Coordinate precision is numeric(10,7). |
+| deliveries.ts | Rider profile is unique per user. Latest location is unique per rider. Delivery is unique per order. Assignment attempts record direct assignments and releases. Coordinate precision is numeric(10,7). |
 | finance.ts, financial-settings.ts | Financial ledger has a unique idempotency key and indexes by entity and order. Ledger amounts are numeric(12,2). Earnings, payouts, settlements and financial settings track separate lifecycles. Credit blocks are unique per restaurant and month. |
 | promotions.ts, audit.ts | Promotion schema and operational audit storage. Audit indexes cover entity and creation time. A schema declaration alone does not establish a connected workflow. |
 

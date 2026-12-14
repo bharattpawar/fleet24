@@ -23,7 +23,7 @@ The shared UI vocabulary is in `src/theme/tokens.ts` and `src/components/`. Mock
 
 ## Rider
 
-`rider-app/App.tsx` switches between login, home, earnings and account using `RiderAuthContext`. `riderApi.ts` wraps profile/availability, pending offers, the available pool, active jobs, progression and earnings. `RiderHomeScreen` composes availability, map, incoming offer, active delivery and OTP components. `RiderEarningsScreen` and `RiderAccountScreen` handle earnings and rider account state. The API client retries after a refresh on 401. Demo login is gated by `__DEV__` and a nonproduction environment in `src/api/mockData.ts`. Inspect location and notification services for device-side behavior.
+`rider-app/App.tsx` switches between login, home, earnings and account using `RiderAuthContext`. `riderApi.ts` wraps profile/availability, the active (directly assigned) delivery, releasing it before pickup, active jobs, progression and earnings. `RiderHomeScreen` composes availability, map, incoming offer, active delivery and OTP components. `RiderEarningsScreen` and `RiderAccountScreen` handle earnings and rider account state. The API client retries after a refresh on 401. Demo login is gated by `__DEV__` and a nonproduction environment in `src/api/mockData.ts`. Inspect location and notification services for device-side behavior.
 
 ## Admin
 

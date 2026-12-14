@@ -1,5 +1,7 @@
 # 07 — New business requirements gap analysis
 
+> Historical analysis. Direct assignment, locked capacity reservation and removal of offer/claim have since been implemented; see [05](05-realtime-dispatch-and-payments.md). Line references below may be stale.
+
 The requested behavior is a proposal. Existing dispatch, geography and persistence are traced in [05](05-realtime-dispatch-and-payments.md) and [02](02-backend-and-database.md).
 
 | Priority / severity | Confirmed current gap and source | Proposed change |
