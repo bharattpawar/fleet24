@@ -11,6 +11,7 @@ import {
   HttpCode,
   HttpStatus,
   ParseUUIDPipe,
+  GoneException,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -35,7 +36,6 @@ import {
 } from './dto/rider-location.dto';
 import {
   RejectDeliveryOfferDto,
-  DeliveryOfferDetails,
 } from './dto/delivery-offer.dto';
 import { RegisterDeviceTokenDto } from './dto/register-device-token.dto';
 
@@ -153,43 +153,42 @@ export class RidersController {
 
   /**
    * GET /api/v1/riders/orders/offers
-   * Get active, unexpired delivery offers belonging to authenticated rider
+   * DISABLED. There are no offers: deliveries are assigned directly. Older builds poll this.
    */
   @Get('orders/offers')
   @Roles('rider')
-  async getPendingOffers(
-    @CurrentUser() user: AuthenticatedUserPayload,
-  ): Promise<DeliveryOfferDetails[]> {
-    return this.riderOffersService.getPendingOffers(user.userId);
+  getPendingOffers(): never[] {
+    return [];
   }
 
   /**
    * GET /api/v1/riders/orders/available
-   * View all open/ready orders in the system that can be claimed or picked up
+   * DISABLED. Orders are assigned automatically to the nearest eligible rider, so there is no
+   * open pool to browse. Older app builds still call this; an empty list keeps them working and
+   * stops other riders' customer addresses from being exposed.
    */
   @Get('orders/available')
   @Roles('rider')
-  async getAvailableOrders(@CurrentUser() user: AuthenticatedUserPayload) {
-    return this.riderOffersService.getAvailableDeliveriesPool(user.userId);
+  getAvailableOrders(): never[] {
+    return [];
   }
 
   /**
    * POST /api/v1/riders/orders/:orderId/claim
-   * Instantly claim and accept an available order
+   * DISABLED. Manual claiming bypassed nearest-rider dispatch. It never reaches the service, so
+   * older app builds cannot assign themselves an order; they get a clear 410 instead.
    */
   @Post('orders/:orderId/claim')
   @Roles('rider')
-  @HttpCode(HttpStatus.OK)
-  async claimOrder(
-    @CurrentUser() user: AuthenticatedUserPayload,
-    @Param('orderId', ParseUUIDPipe) orderId: string,
-  ) {
-    return this.riderOffersService.claimDelivery(user.userId, orderId);
+  claimOrder(): never {
+    throw new GoneException(
+      'Manual order claiming has been removed. Delivery offers are sent automatically to the nearest available rider.',
+    );
   }
 
   /**
    * POST /api/v1/riders/orders/:orderId/accept
-   * Accept an assigned delivery offer
+   * Compatibility only: confirms an already-assigned delivery for older builds.
    */
   @Post('orders/:orderId/accept')
   @Roles('rider')
@@ -198,7 +197,7 @@ export class RidersController {
     @CurrentUser() user: AuthenticatedUserPayload,
     @Param('orderId', ParseUUIDPipe) orderId: string,
   ) {
-    return this.riderOffersService.acceptOffer(user.userId, orderId);
+    return this.riderOffersService.acknowledgeAssignment(user.userId, orderId);
   }
 
   /**

@@ -3,6 +3,7 @@ import { TrackingGateway } from './tracking.gateway';
 import {
   DeliveryLocationPayload,
   DeliveryRiderAssignedPayload,
+  DeliveryAssignedToRiderPayload,
   DeliveryStatusUpdatedPayload,
   DeliveryCompletedPayload,
   DeliveryCancelledPayload,
@@ -34,11 +35,11 @@ export class TrackingPublisherService {
   }
 
   /**
-   * Publish new delivery offer to the assigned rider's private room.
+   * Tell the rider a delivery was assigned to them directly (their private room only).
    */
-  publishOfferCreated(riderId: string, payload: any) {
-    this.logger.log(`Publishing delivery offer to rider ${riderId} for order ${payload.orderId}`);
-    this.trackingGateway.broadcastOfferCreated(riderId, payload);
+  publishDeliveryAssigned(riderId: string, payload: DeliveryAssignedToRiderPayload) {
+    this.logger.log(`Publishing direct assignment to rider ${riderId} for order ${payload.orderId}`);
+    this.trackingGateway.broadcastDeliveryAssigned(riderId, payload);
   }
 
   /**

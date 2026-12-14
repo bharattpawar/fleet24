@@ -9,7 +9,7 @@ class RiderSocketManager {
   private socket: Socket | null = null;
   private isConnecting: boolean = false;
   private authRecoveries = 0;
-  private offerListeners: Array<(offer: any) => void> = [];
+  private assignmentListeners: Array<(assignment: any) => void> = [];
   private deliveryUpdateListeners: Array<(update: any) => void> = [];
   private connectionStatusListeners: Array<(connected: boolean) => void> = [];
 
@@ -63,13 +63,13 @@ class RiderSocketManager {
         this.notifyConnection(false);
       });
 
-      // Listen for delivery offer broadcasted directly to rider's private room
-      this.socket.on('delivery.offer.created', (offerPayload: any) => {
-        this.offerListeners.forEach((listener) => {
+      // A delivery was assigned directly to this rider (private room). There is no offer to accept.
+      this.socket.on('delivery.assigned', (assignmentPayload: any) => {
+        this.assignmentListeners.forEach((listener) => {
           try {
-            listener(offerPayload);
+            listener(assignmentPayload);
           } catch (e) {
-            console.error('Error in offer listener:', e);
+            console.error('Error in assignment listener:', e);
           }
         });
       });
@@ -111,10 +111,10 @@ class RiderSocketManager {
     }
   }
 
-  public onOfferCreated(callback: (offer: any) => void): () => void {
-    this.offerListeners.push(callback);
+  public onDeliveryAssigned(callback: (assignment: any) => void): () => void {
+    this.assignmentListeners.push(callback);
     return () => {
-      this.offerListeners = this.offerListeners.filter((cb) => cb !== callback);
+      this.assignmentListeners = this.assignmentListeners.filter((cb) => cb !== callback);
     };
   }
 

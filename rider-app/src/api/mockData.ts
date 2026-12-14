@@ -1,4 +1,4 @@
-import { RiderProfile, RiderEarningsSummary, ActiveDeliveryDetails, DeliveryOfferItem } from './riderApi';
+import { RiderProfile, RiderEarningsSummary, ActiveDeliveryDetails } from './riderApi';
 
 /**
  * Development-only Mock Configuration

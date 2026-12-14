@@ -24,20 +24,22 @@ export const DELIVERY_WS_EVENTS = {
   LOCATION_UPDATED: 'delivery.location.updated',
   COMPLETED: 'delivery.completed',
   CANCELLED: 'delivery.cancelled',
-  OFFER_CREATED: 'delivery.offer.created',
+  /** A delivery was assigned directly to this rider (rider's private room). */
+  DELIVERY_ASSIGNED: 'delivery.assigned',
 
   // Restaurant Kitchen Notification Events
   ORDER_CREATED: 'order.created',
 } as const;
 
-export interface DeliveryOfferCreatedPayload {
+export interface DeliveryAssignedToRiderPayload {
   orderId: string;
   orderNumber: string;
   deliveryId: string;
   riderId: string;
   distanceMeters: number;
-  offerExpiresAt: string;
-  expiresInSeconds: number;
+  distanceKm: number;
+  assignedAt: string;
+  outlet: { name: string; address: string };
 }
 
 export interface SubscribeDeliveryPayload {

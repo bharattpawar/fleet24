@@ -123,6 +123,15 @@ export function KitchenOrderCard({
             </View>
           </View>}
           {customer && <Text style={styles.meta}>{customer}</Text>}
+          {order.dispatch && order.dispatch.state !== 'not_started' && order.dispatch.state !== 'cancelled' && (
+            <View style={styles.actionHint} accessibilityRole="text">
+              <Ionicons name={order.dispatch.state === 'searching' ? 'search-outline' : 'bicycle-outline'} size={20} color={colors.primary} />
+              <View style={styles.grow}>
+                <Text style={styles.actionHintTitle}>{order.dispatch.state === 'searching' ? 'Finding a delivery partner' : 'Delivery partner'}</Text>
+                <Text style={styles.meta}>{order.dispatch.message}</Text>
+              </View>
+            </View>
+          )}
           <View style={styles.section}>
             {order.items.map(item => {
               const unit = item.unitPrice ?? item.price;

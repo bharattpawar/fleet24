@@ -36,6 +36,9 @@ describe('RestaurantOrdersService (Unit Tests)', () => {
           findFirst: jest.fn(),
           findMany: jest.fn(),
         },
+        deliveries: {
+          findMany: jest.fn().mockResolvedValue([]),
+        },
       },
       update: jest.fn().mockReturnValue({
         set: jest.fn().mockReturnValue({
@@ -89,6 +92,36 @@ describe('RestaurantOrdersService (Unit Tests)', () => {
     }).compile();
 
     service = module.get<RestaurantOrdersService>(RestaurantOrdersService);
+  });
+
+  describe('dispatch status on restaurant orders', () => {
+    it('lists orders with a plain-language dispatch status, "searching" while no rider has accepted', async () => {
+      mockDb.query.restaurantStaff.findMany.mockResolvedValueOnce([{ outletId: authorizedOutletId }]);
+      mockDb.query.orders.findMany.mockResolvedValueOnce([
+        { id: 'o-1', status: 'confirmed', outletId: authorizedOutletId },
+        { id: 'o-2', status: 'preparing', outletId: authorizedOutletId },
+        { id: 'o-3', status: 'placed', outletId: authorizedOutletId },
+      ]);
+      mockDb.query.deliveries.findMany.mockResolvedValueOnce([
+        { orderId: 'o-1', status: 'unassigned', rider: null },
+        { orderId: 'o-2', status: 'accepted', rider: { fullName: 'Ravi' } },
+      ]);
+
+      const result: any[] = await service.listOrdersForRestaurant(staffUserId, ['restaurant_staff'], {} as any);
+
+      expect(result.map((o) => o.dispatch.state)).toEqual(['searching', 'assigned', 'not_started']);
+      expect(result[1].dispatch.riderName).toBe('Ravi');
+      // One query for all orders, not one per order.
+      expect(mockDb.query.deliveries.findMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns an empty list without querying deliveries when there are no orders', async () => {
+      mockDb.query.restaurantStaff.findMany.mockResolvedValueOnce([{ outletId: authorizedOutletId }]);
+      mockDb.query.orders.findMany.mockResolvedValueOnce([]);
+
+      await expect(service.listOrdersForRestaurant(staffUserId, ['restaurant_staff'], {} as any)).resolves.toEqual([]);
+      expect(mockDb.query.deliveries.findMany).not.toHaveBeenCalled();
+    });
   });
 
   describe('Authorization Rules', () => {

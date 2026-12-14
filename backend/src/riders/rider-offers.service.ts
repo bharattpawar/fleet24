@@ -24,12 +24,11 @@ import { AdminFinanceService } from '../admin/admin-finance.service';
 import { FinancialSettingsService } from '../admin/financial-settings.service';
 import {
   RejectDeliveryOfferDto,
-  DeliveryOfferDetails,
+  
 } from './dto/delivery-offer.dto';
 import {
   CustomerDeliveryTrackingResponse,
 } from './dto/delivery-completion.dto';
-import { ServiceZonesService } from '../service-zones/service-zones.service';
 
 /** Numeric DB columns arrive as strings; returns null for missing or non-numeric values. */
 function toFiniteNumber(value: unknown): number | null {
@@ -52,23 +51,7 @@ export class RiderOffersService {
     private readonly ridersService: RidersService,
     private readonly financeService: AdminFinanceService,
     private readonly financialSettingsService: FinancialSettingsService,
-    @Optional()
-    private readonly serviceZones?: ServiceZonesService,
   ) {}
-
-  /** The open pool and claiming are only for riders currently inside an active service zone. */
-  private async assertRiderInsideServiceZone(riderId: string) {
-    if (!this.serviceZones) return;
-    const latest = await this.db.query.riderLocations.findFirst({
-      where: eq(schema.riderLocations.riderId, riderId),
-    });
-    const { enforced, zone } = await this.serviceZones.locate(latest?.latitude, latest?.longitude);
-    if (enforced && !zone) {
-      throw new ForbiddenException(
-        "You are outside Fleet24's service area. Move inside the delivery zone to see and claim orders.",
-      );
-    }
-  }
 
   /**
    * Helper: Resolves the rider record for the authenticated user.
@@ -122,418 +105,6 @@ export class RiderOffersService {
     const rider = await this.getRiderForUser(userId);
     RiderOffersService.assertRiderCanTakeDeliveries(rider);
     return rider;
-  }
-
-  /**
-   * GET /api/v1/riders/orders/offers
-   * Returns active, unexpired delivery offers belonging to the authenticated rider.
-   */
-  async getPendingOffers(userId: string): Promise<DeliveryOfferDetails[]> {
-    const rider = await this.getRiderForUser(userId);
-    const now = new Date();
-
-    const pendingDeliveries = await this.db.query.deliveries.findMany({
-      where: and(
-        eq(schema.deliveries.riderId, rider.id),
-        eq(schema.deliveries.status, 'assigned'),
-        sql`${schema.deliveries.offerExpiresAt} > ${now}`,
-      ),
-      with: {
-        order: {
-          with: {
-            outlet: true,
-            items: true,
-          },
-        },
-      },
-      orderBy: [desc(schema.deliveries.assignedAt)],
-    });
-
-    // Resolve financial settings for estimated earnings calculation
-    let activeSettings: any = null;
-    try {
-      activeSettings = await this.financialSettingsService.getActiveSettings();
-    } catch {
-      // non-critical fallback
-    }
-
-    return pendingDeliveries.map((d: any) => {
-      const remainingSeconds = Math.max(
-        0,
-        Math.floor((new Date(d.offerExpiresAt!).getTime() - Date.now()) / 1000),
-      );
-
-      const addressSnapshot = d.order.deliveryAddressSnapshot as any;
-
-      // Settings unreadable: the default settings, never a fixed amount.
-      let estimatedEarnings: string | null = null;
-      try {
-        estimatedEarnings = this.financialSettingsService.calculateRiderEarning({
-          settings: activeSettings?.settings ?? FinancialSettingsService.DEFAULT_SETTINGS,
-          distanceMeters: d.distanceMeters ? Number(d.distanceMeters) : 0,
-          orderPlacedAt: d.order.placedAt || undefined,
-        }).finalEarning.toFixed(2);
-      } catch {
-        // Bad settings: show no amount rather than a made-up one
-      }
-
-      return {
-        orderId: d.orderId,
-        orderNumber: d.order.orderNumber,
-        deliveryId: d.id,
-        outletName: d.order.outlet.name,
-        outletAddress: d.order.outlet.address,
-        outletPhone: d.order.outlet.phone,
-        outlet: {
-          name: d.order.outlet.name,
-          address: d.order.outlet.address,
-          phone: d.order.outlet.phone,
-          latitude: d.order.outlet.latitude != null ? Number(d.order.outlet.latitude) : undefined,
-          longitude: d.order.outlet.longitude != null ? Number(d.order.outlet.longitude) : undefined,
-        },
-        distanceMeters: Number(d.distanceMeters || 0),
-        distanceKm: Number(((Number(d.distanceMeters || 0)) / 1000).toFixed(2)),
-        offerExpiresAt: d.offerExpiresAt!,
-        remainingSeconds,
-        secondsRemaining: remainingSeconds,
-        estimatedEarnings,
-        itemTotal: d.order.itemTotal,
-        totalPayable: d.order.totalPayable,
-        deliveryAddress: {
-          label: addressSnapshot?.label,
-          street: addressSnapshot?.addressLine1,
-          addressLine1: addressSnapshot?.addressLine1,
-          addressLine2: addressSnapshot?.addressLine2,
-          city: addressSnapshot?.city,
-          postalCode: addressSnapshot?.postalCode,
-          landmark: addressSnapshot?.landmark,
-          latitude: addressSnapshot?.latitude != null ? Number(addressSnapshot.latitude) : undefined,
-          longitude: addressSnapshot?.longitude != null ? Number(addressSnapshot.longitude) : undefined,
-        },
-        items: (d.order.items || []).map((i: any) => ({
-          name: i.itemName,
-          quantity: i.quantity,
-          unitPrice: i.unitPrice,
-          totalPrice: i.totalPrice,
-        })),
-      };
-    });
-  }
-
-  /**
-   * GET /api/v1/riders/orders/available
-   * Retrieves all orders waiting for rider assignment or ready for pickup.
-   * Enables manual browsing and self-claiming for QA testing or open marketplace mode.
-   */
-  async getAvailableDeliveriesPool(userId: string) {
-    const rider = await this.getEligibleRiderForUser(userId);
-    await this.assertRiderInsideServiceZone(rider.id);
-
-    // Fetch active non-delivered orders
-    const claimableOrders = await this.db.query.orders.findMany({
-      where: inArray(schema.orders.status, ['ready_for_pickup', 'confirmed', 'preparing']),
-      with: {
-        outlet: true,
-        items: true,
-      },
-      orderBy: [desc(schema.orders.createdAt)],
-      limit: 30,
-    });
-
-    if (claimableOrders.length === 0) {
-      return [];
-    }
-
-    const orderIds = claimableOrders.map((o) => o.id);
-    const existingDeliveries = await this.db.query.deliveries.findMany({
-      where: inArray(schema.deliveries.orderId, orderIds),
-    });
-
-    const deliveryMap = new Map<string, any>();
-    for (const d of existingDeliveries) {
-      deliveryMap.set(d.orderId, d);
-    }
-
-    let activeSettings: any = null;
-    try {
-      activeSettings = await this.financialSettingsService.getActiveSettings();
-    } catch {
-      // non-critical
-    }
-
-    const availablePool = [];
-    for (const o of claimableOrders) {
-      const d = deliveryMap.get(o.id);
-
-      // If delivery is already accepted by another rider, omit from available pool
-      if (
-        d &&
-        d.riderId &&
-        d.riderId !== rider.id &&
-        ['accepted', 'at_restaurant', 'picked_up', 'arrived_customer', 'completed'].includes(d.status)
-      ) {
-        continue;
-      }
-
-      // Proximity & delivery distance
-      const outletLat = o.outlet?.latitude != null ? Number(o.outlet.latitude) : undefined;
-      const outletLon = o.outlet?.longitude != null ? Number(o.outlet.longitude) : undefined;
-      const destLat = o.deliveryLatitude != null ? Number(o.deliveryLatitude) : undefined;
-      const destLon = o.deliveryLongitude != null ? Number(o.deliveryLongitude) : undefined;
-      const tripMeters = RiderOffersService.tripDistanceMeters(o, o.outlet);
-      const distanceMeters = tripMeters ?? 0;
-      const distanceKm = tripMeters === null ? null : Number((tripMeters / 1000).toFixed(1));
-
-      // Unknown distance pays the configured minimum earning; no hard-coded amount.
-      let estimatedEarnings: string | null = null;
-      try {
-        estimatedEarnings = this.financialSettingsService.calculateRiderEarning({
-          settings: activeSettings?.settings ?? FinancialSettingsService.DEFAULT_SETTINGS,
-          distanceMeters,
-          orderPlacedAt: o.placedAt || undefined,
-        }).finalEarning.toFixed(2);
-      } catch {
-        // Bad settings: show no amount rather than a made-up one
-      }
-
-      const address = o.deliveryAddressSnapshot as any;
-
-      availablePool.push({
-        orderId: o.id,
-        orderNumber: o.orderNumber,
-        orderStatus: o.status,
-        deliveryId: d?.id || null,
-        deliveryStatus: d?.status || 'unassigned',
-        isClaimedByYou: d?.riderId === rider.id && ['accepted', 'at_restaurant', 'assigned'].includes(d?.status),
-        totalPayable: o.totalPayable,
-        itemTotal: o.itemTotal,
-        placedAt: o.placedAt || o.createdAt,
-        itemsCount: o.items?.length || 1,
-        itemsSummary:
-          o.items?.map((i: any) => `${i.quantity}x ${i.itemName}`).join(', ') || 'Food items',
-        distanceMeters,
-        distanceKm,
-        estimatedEarnings,
-        outlet: {
-          id: o.outlet?.id,
-          name: o.outlet?.name,
-          address: o.outlet?.address,
-          phone: o.outlet?.phone,
-          latitude: outletLat,
-          longitude: outletLon,
-        },
-        deliveryAddress: {
-          addressLine1: address?.addressLine1 || address?.address || 'Customer Location',
-          addressLine2: address?.addressLine2,
-          city: address?.city,
-          postalCode: address?.postalCode,
-          landmark: address?.landmark,
-          latitude: destLat,
-          longitude: destLon,
-        },
-      });
-    }
-
-    return availablePool;
-  }
-
-  /**
-   * POST /api/v1/riders/orders/:orderId/claim
-   * Instantly claims / accepts an available order from the database pool.
-   * Assigns the delivery to the authenticated rider and transitions to active delivery.
-   */
-  async claimDelivery(userId: string, orderId: string) {
-    const rider = await this.getEligibleRiderForUser(userId);
-    await this.assertRiderInsideServiceZone(rider.id);
-
-    let postCommitStatusPayload:
-      | Parameters<TrackingPublisherService['publishStatusUpdated']>[0]
-      | null = null;
-    let postCommitCustomerId: string | null = null;
-    let postCommitOutletId: string | null = null;
-
-    const txResult = await this.db.transaction(async (tx) => {
-      const now = new Date();
-
-      // 1. Lock rider row FOR UPDATE
-      const [riderRow] = await tx
-        .select()
-        .from(schema.riders)
-        .where(eq(schema.riders.id, rider.id))
-        .for('update');
-
-      if (!riderRow) {
-        throw new NotFoundException('Rider profile record not found');
-      }
-      // Re-check under the row lock: an admin may have suspended or rejected the rider meanwhile.
-      RiderOffersService.assertRiderCanTakeDeliveries(riderRow);
-
-      if (riderRow.currentActiveOrdersCount >= riderRow.maxActiveOrders) {
-        throw new ConflictException(
-          `Maximum capacity reached (${riderRow.maxActiveOrders} active orders). Complete your active delivery first.`,
-        );
-      }
-
-      // 2. Lock order row FOR UPDATE
-      const [order] = await tx
-        .select()
-        .from(schema.orders)
-        .where(eq(schema.orders.id, orderId))
-        .for('update');
-
-      if (!order) {
-        throw new NotFoundException(`Order ${orderId} not found`);
-      }
-
-      if (['delivered', 'cancelled', 'rejected'].includes(order.status)) {
-        throw new BadRequestException(`Cannot claim order in terminal status '${order.status}'`);
-      }
-
-      // 3. Lock delivery row FOR UPDATE if exists
-      const [existingDelivery] = await tx
-        .select()
-        .from(schema.deliveries)
-        .where(eq(schema.deliveries.orderId, orderId))
-        .for('update');
-
-      // Check if another rider already accepted
-      if (
-        existingDelivery &&
-        existingDelivery.riderId &&
-        existingDelivery.riderId !== rider.id &&
-        ['accepted', 'at_restaurant', 'picked_up', 'arrived_customer'].includes(existingDelivery.status)
-      ) {
-        throw new ConflictException('This order has already been claimed by another rider');
-      }
-
-      // Calculate distance between outlet and destination
-      const [outlet] = await tx
-        .select()
-        .from(schema.restaurantOutlets)
-        .where(eq(schema.restaurantOutlets.id, order.outletId));
-
-      // Real trip distance (road distance from checkout, else straight line); null when unknown.
-      const tripMeters = RiderOffersService.tripDistanceMeters(order, outlet);
-      const distanceMeters = tripMeters === null ? null : String(tripMeters);
-
-      let deliveryRecord: any;
-      if (existingDelivery) {
-        const [updated] = await tx
-          .update(schema.deliveries)
-          .set({
-            riderId: rider.id,
-            status: 'accepted',
-            assignedAt: existingDelivery.assignedAt || now,
-            distanceMeters,
-            offerExpiresAt: null,
-            dispatchFailureReason: null,
-            updatedAt: now,
-          })
-          .where(eq(schema.deliveries.id, existingDelivery.id))
-          .returning();
-        deliveryRecord = updated;
-      } else {
-        const [inserted] = await tx
-          .insert(schema.deliveries)
-          .values({
-            orderId: order.id,
-            riderId: rider.id,
-            status: 'accepted',
-            assignedAt: now,
-            distanceMeters,
-            offerExpiresAt: null,
-            dispatchFailureReason: null,
-          })
-          .returning();
-        deliveryRecord = inserted;
-      }
-
-      // 4. Increment active orders counter for rider
-      const newActiveCount = riderRow.currentActiveOrdersCount + 1;
-      const shouldMarkBusy = newActiveCount >= riderRow.maxActiveOrders;
-
-      await tx
-        .update(schema.riders)
-        .set({
-          currentActiveOrdersCount: newActiveCount,
-          availabilityStatus: shouldMarkBusy ? 'busy' : 'available',
-          updatedAt: now,
-        })
-        .where(eq(schema.riders.id, rider.id));
-
-      // 5. Update or insert attempt record to 'accepted'
-      await tx
-        .insert(schema.deliveryAssignmentAttempts)
-        .values({
-          deliveryId: deliveryRecord.id,
-          orderId: order.id,
-          riderId: rider.id,
-          status: 'accepted',
-          offeredAt: now,
-          respondedAt: now,
-        });
-
-      postCommitStatusPayload = {
-        orderId: order.id,
-        deliveryId: deliveryRecord.id,
-        status: 'accepted',
-        orderStatus: order.status,
-        updatedAt: now.toISOString(),
-        message: 'Rider claimed the delivery order',
-      };
-      postCommitCustomerId = order.customerId;
-      postCommitOutletId = order.outletId;
-
-      this.logger.log(
-        `Rider ${rider.id} claimed order ${order.orderNumber} successfully. Delivery ID: ${deliveryRecord.id}`,
-      );
-
-      return {
-        orderId: order.id,
-        orderNumber: order.orderNumber,
-        deliveryId: deliveryRecord.id,
-        status: 'accepted',
-        acceptedAt: now,
-        message: 'Order claimed successfully',
-      };
-    });
-
-    if (postCommitStatusPayload) {
-      try {
-        this.trackingPublisher.publishStatusUpdated(postCommitStatusPayload);
-      } catch (wsErr: any) {
-        this.logger.warn(`Failed to broadcast claim event: ${wsErr?.message || wsErr}`);
-      }
-    }
-
-    if (postCommitCustomerId && this.notificationService?.notifyCustomer) {
-      this.notificationService
-        .notifyCustomer({
-          userId: postCommitCustomerId,
-          appRole: 'customer',
-          orderId: txResult.orderId,
-          type: 'rider_assigned',
-          title: 'Delivery Partner Assigned',
-          body: `A delivery partner is on the way to the restaurant for order ${txResult.orderNumber}.`,
-          data: { orderNumber: txResult.orderNumber, deliveryId: txResult.deliveryId },
-        })
-        .catch(() => {});
-    }
-
-    if (postCommitOutletId && this.notificationService?.notifyOutletStaff) {
-      this.notificationService
-        .notifyOutletStaff({
-          outletId: postCommitOutletId,
-          orderId: txResult.orderId,
-          type: 'rider_assigned',
-          title: 'Rider Assigned',
-          body: `A delivery partner accepted order ${txResult.orderNumber} for pickup.`,
-          data: { orderNumber: txResult.orderNumber, deliveryId: txResult.deliveryId },
-        })
-        .catch(() => {});
-    }
-
-    return txResult;
   }
 
   /**
@@ -619,248 +190,50 @@ export class RiderOffersService {
 
   /**
    * POST /api/v1/riders/orders/:orderId/accept
-   * Accept an assigned delivery offer.
-   * Atomically locks delivery and rider, checks unexpired status, converts pending offer to active delivery.
+   *
+   * Compatibility for older rider builds only. Deliveries are assigned directly, so there is
+   * nothing to accept: this just confirms that the rider already holds the delivery.
    */
-  async acceptOffer(userId: string, orderId: string) {
-    const rider = await this.getEligibleRiderForUser(userId);
-
-    let postCommitStatusPayload:
-      | Parameters<TrackingPublisherService['publishStatusUpdated']>[0]
-      | null = null;
-
-    const txResult = await this.db.transaction(async (tx) => {
-      const now = new Date();
-
-      // 1. Lock delivery row FOR UPDATE
-      const [delivery] = await tx
-        .select()
-        .from(schema.deliveries)
-        .where(eq(schema.deliveries.orderId, orderId))
-        .for('update');
-
-      if (!delivery) {
-        throw new NotFoundException(`No delivery found for order ${orderId}`);
-      }
-
-      // Idempotency: If already accepted by this rider, return cleanly
-      if (delivery.riderId === rider.id && delivery.status === 'accepted') {
-        return {
-          orderId,
-          deliveryId: delivery.id,
-          status: 'accepted',
-          message: 'Delivery offer is already accepted',
-        };
-      }
-
-      // Verify ownership
-      if (delivery.riderId !== rider.id) {
-        throw new ForbiddenException('This delivery offer does not belong to you');
-      }
-
-      // Verify pending status
-      if (delivery.status !== 'assigned') {
-        throw new BadRequestException(
-          `Cannot accept delivery in status '${delivery.status}'. Offer is no longer pending.`,
-        );
-      }
-
-      // Verify expiry
-      if (delivery.offerExpiresAt && delivery.offerExpiresAt <= now) {
-        throw new BadRequestException('Delivery offer has expired and can no longer be accepted');
-      }
-
-      // 2. Lock rider row FOR UPDATE to safely maintain capacity counters
-      const [riderRow] = await tx
-        .select()
-        .from(schema.riders)
-        .where(eq(schema.riders.id, rider.id))
-        .for('update');
-
-      if (!riderRow) {
-        throw new NotFoundException('Rider profile record not found');
-      }
-      // Re-check under the row lock: an admin may have suspended or rejected the rider meanwhile.
-      RiderOffersService.assertRiderCanTakeDeliveries(riderRow);
-
-      if (riderRow.currentActiveOrdersCount >= riderRow.maxActiveOrders) {
-        throw new ConflictException('Rider maximum active orders capacity reached');
-      }
-
-      // 3. Increment currentActiveOrdersCount by 1
-      const newActiveCount = riderRow.currentActiveOrdersCount + 1;
-      const shouldMarkBusy = newActiveCount >= riderRow.maxActiveOrders;
-
-      await tx
-        .update(schema.riders)
-        .set({
-          currentActiveOrdersCount: newActiveCount,
-          availabilityStatus: shouldMarkBusy ? 'busy' : riderRow.availabilityStatus,
-          updatedAt: now,
-        })
-        .where(eq(schema.riders.id, rider.id));
-
-      // 4. Update delivery status to 'accepted'
-      const [updatedDelivery] = await tx
-        .update(schema.deliveries)
-        .set({
-          status: 'accepted',
-          updatedAt: now,
-        })
-        .where(eq(schema.deliveries.id, delivery.id))
-        .returning();
-
-      // 5. Update latest assignment attempt entry to 'accepted'
-      await tx
-        .update(schema.deliveryAssignmentAttempts)
-        .set({
-          status: 'accepted',
-          respondedAt: now,
-          updatedAt: now,
-        })
-        .where(
-          and(
-            eq(schema.deliveryAssignmentAttempts.deliveryId, delivery.id),
-            eq(schema.deliveryAssignmentAttempts.riderId, rider.id),
-            eq(schema.deliveryAssignmentAttempts.status, 'offered'),
-          ),
-        );
-
-      this.logger.log(
-        `Rider ${rider.id} accepted delivery offer for order ${orderId}. Active orders: ${newActiveCount}/${riderRow.maxActiveOrders}`,
-      );
-
-      postCommitStatusPayload = {
-        orderId,
-        deliveryId: updatedDelivery.id,
-        status: 'accepted',
-        orderStatus: 'confirmed',
-        updatedAt: now.toISOString(),
-        message: 'Rider accepted the delivery offer',
-      };
-
-      return {
-        orderId,
-        deliveryId: updatedDelivery.id,
-        status: updatedDelivery.status,
-        acceptedAt: now,
-        message: 'Delivery offer accepted successfully',
-      };
+  async acknowledgeAssignment(userId: string, orderId: string) {
+    const rider = await this.getRiderForUser(userId);
+    const delivery = await this.db.query.deliveries.findFirst({
+      where: eq(schema.deliveries.orderId, orderId),
     });
-
-    if (postCommitStatusPayload) {
-      try {
-        this.trackingPublisher.publishStatusUpdated(postCommitStatusPayload);
-      } catch (wsErr: any) {
-        this.logger.warn(`Failed to broadcast accepted event: ${wsErr?.message || wsErr}`);
-      }
+    if (!delivery) throw new NotFoundException(`No delivery found for order ${orderId}`);
+    if (delivery.riderId !== rider.id) {
+      throw new ForbiddenException('This delivery is not assigned to you');
     }
-
-    this.notificationService
-      ?.notifyCustomerForOrder?.({
-        orderId: txResult.orderId,
-        type: 'rider_assigned',
-        title: 'Delivery Partner Assigned',
-        body: 'A delivery partner has accepted your order and is heading to the restaurant.',
-        data: { deliveryId: txResult.deliveryId },
-      })
-      ?.catch(() => {});
-
-    this.notificationService
-      ?.notifyOutletForOrder?.({
-        orderId: txResult.orderId,
-        type: 'rider_assigned',
-        title: 'Rider Assigned',
-        body: 'A delivery partner has accepted this order and is heading for pickup.',
-        data: { deliveryId: txResult.deliveryId },
-      })
-      ?.catch(() => {});
-
-    return txResult;
+    return {
+      orderId,
+      deliveryId: delivery.id,
+      status: delivery.status,
+      message: 'This delivery is already assigned to you',
+    };
   }
 
   /**
    * POST /api/v1/riders/orders/:orderId/reject
-   * Reject an assigned delivery offer.
-   * Releases capacity reservation and automatically triggers reassignment to another rider.
+   *
+   * Dispatch assigns deliveries directly, so there is nothing to "reject". This remains as the way
+   * for the assigned rider to say they cannot fulfil a delivery BEFORE pickup (breakdown, emergency):
+   * capacity is released once, this rider is excluded from the order's next dispatch, and the
+   * delivery goes back to automatic dispatch. After pickup it is refused and needs support.
    */
   async rejectOffer(userId: string, orderId: string, dto: RejectDeliveryOfferDto) {
     const rider = await this.getRiderForUser(userId);
 
-    const reassignmentInfo = await this.db.transaction(async (tx) => {
-      const now = new Date();
-
-      // 1. Lock delivery row
-      const [delivery] = await tx
-        .select()
-        .from(schema.deliveries)
-        .where(eq(schema.deliveries.orderId, orderId))
-        .for('update');
-
-      if (!delivery) {
-        throw new NotFoundException(`No delivery found for order ${orderId}`);
-      }
-
-      // Verify ownership
-      if (delivery.riderId !== rider.id) {
-        throw new ForbiddenException('This delivery offer does not belong to you');
-      }
-
-      // Verify status: must be 'assigned'
-      if (delivery.status !== 'assigned') {
-        throw new BadRequestException(
-          `Cannot reject delivery in status '${delivery.status}'. Offer is not pending.`,
-        );
-      }
-
-      // 2. Mark latest assignment attempt as 'rejected'
-      await tx
-        .update(schema.deliveryAssignmentAttempts)
-        .set({
-          status: 'rejected',
-          respondedAt: now,
-          rejectionReason: dto.reason || 'Declined by rider',
-          updatedAt: now,
-        })
-        .where(
-          and(
-            eq(schema.deliveryAssignmentAttempts.deliveryId, delivery.id),
-            eq(schema.deliveryAssignmentAttempts.riderId, rider.id),
-            eq(schema.deliveryAssignmentAttempts.status, 'offered'),
-          ),
-        );
-
-      // 3. Reset delivery to 'unassigned' and clear rider
-      await tx
-        .update(schema.deliveries)
-        .set({
-          status: 'unassigned',
-          riderId: null,
-          offerExpiresAt: null,
-          lastDispatchAttemptAt: now,
-          dispatchFailureReason: `Previous rider declined: ${dto.reason || 'No reason specified'}`,
-          updatedAt: now,
-        })
-        .where(eq(schema.deliveries.id, delivery.id));
-
-      this.logger.log(`Rider ${rider.id} rejected delivery offer for order ${orderId}`);
-
-      return { orderId };
+    const result = await this.riderAssignmentService.releaseDelivery({
+      orderId,
+      riderId: rider.id,
+      reason: dto.reason?.trim() ? `Rider could not fulfil: ${dto.reason.trim()}` : 'Rider could not fulfil the delivery',
     });
-
-    // 4. Trigger assignment to another eligible rider outside the transaction
-    this.riderAssignmentService
-      .assignOrder(reassignmentInfo.orderId)
-      .catch((err) => {
-        this.logger.error(
-          `Automatic reassignment after rider rejection failed for order ${orderId}: ${err?.message || err}`,
-        );
-      });
 
     return {
       orderId,
-      status: 'rejected',
-      message: 'Delivery offer rejected. Reassignment initiated.',
+      status: result.released ? 'released' : 'already_released',
+      message: result.released
+        ? 'Delivery released. We are finding another delivery partner.'
+        : result.message,
     };
   }
 
@@ -1053,7 +426,11 @@ export class RiderOffersService {
 
   /**
    * POST /api/v1/riders/orders/:orderId/pickup
-   * Confirm order pickup from kitchen (at_restaurant -> picked_up)
+   * Confirm order pickup from kitchen (at_restaurant -> picked_up).
+   * Only the assigned rider may do this, and only once the kitchen has marked the order
+   * ready_for_pickup. The order is locked before the delivery (the same order every other
+   * flow uses) and moved with a compare-and-set, so a concurrent cancellation or rejection
+   * can never be overwritten.
    */
   async confirmPickup(userId: string, orderId: string) {
     const rider = await this.getRiderForUser(userId);
@@ -1063,13 +440,20 @@ export class RiderOffersService {
       | null = null;
 
     const txResult = await this.db.transaction(async (tx) => {
+      // Lock order, then delivery (restaurant reject, customer cancel and claim use this order).
+      const [order] = await tx
+        .select()
+        .from(schema.orders)
+        .where(eq(schema.orders.id, orderId))
+        .for('update');
+
       const [delivery] = await tx
         .select()
         .from(schema.deliveries)
         .where(eq(schema.deliveries.orderId, orderId))
         .for('update');
 
-      if (!delivery) throw new NotFoundException('Delivery not found');
+      if (!order || !delivery) throw new NotFoundException('Delivery not found');
       if (delivery.riderId !== rider.id) {
         throw new ForbiddenException('Delivery does not belong to you');
       }
@@ -1080,7 +464,30 @@ export class RiderOffersService {
         );
       }
 
+      if (order.status !== 'ready_for_pickup') {
+        throw new ConflictException(
+          order.status === 'confirmed' || order.status === 'preparing'
+            ? 'The restaurant has not marked this order ready for pickup yet. Wait for it to be ready.'
+            : `This order can no longer be picked up (order status '${order.status}').`,
+        );
+      }
+
       const now = new Date();
+
+      // Compare-and-set on the status validated above. If anything moved the order since, the
+      // whole transaction (including the delivery update below) is rolled back.
+      const advanced = await tx
+        .update(schema.orders)
+        .set({
+          status: 'out_for_delivery',
+          updatedAt: now,
+        })
+        .where(and(eq(schema.orders.id, orderId), eq(schema.orders.status, 'ready_for_pickup')))
+        .returning({ id: schema.orders.id });
+
+      if (advanced.length === 0) {
+        throw new ConflictException('This order was just updated. Refresh and try again.');
+      }
 
       const [updated] = await tx
         .update(schema.deliveries)
@@ -1089,22 +496,17 @@ export class RiderOffersService {
           pickedUpAt: now,
           updatedAt: now,
         })
-        .where(eq(schema.deliveries.id, delivery.id))
+        .where(and(eq(schema.deliveries.id, delivery.id), eq(schema.deliveries.status, 'at_restaurant')))
         .returning();
 
-      // Advance order status to 'out_for_delivery'
-      await tx
-        .update(schema.orders)
-        .set({
-          status: 'out_for_delivery',
-          updatedAt: now,
-        })
-        .where(eq(schema.orders.id, orderId));
+      if (!updated) {
+        throw new ConflictException('This delivery was just updated. Refresh and try again.');
+      }
 
-      // Order status history audit
+      // Order status history audit (previous status is the real one validated above)
       await tx.insert(schema.orderStatusHistory).values({
         orderId,
-        previousStatus: 'ready_for_pickup',
+        previousStatus: order.status,
         newStatus: 'out_for_delivery',
         changedByUserId: userId,
         reason: 'Picked up by delivery rider',
@@ -1256,6 +658,14 @@ export class RiderOffersService {
     } = {};
 
     const txResult = await this.db.transaction(async (tx) => {
+      // Lock order, then delivery (then the rider inside finalizeDelivery): the one lock order every
+      // flow uses, so completion cannot deadlock with cancellation, pickup or dispatch.
+      await tx
+        .select({ id: schema.orders.id })
+        .from(schema.orders)
+        .where(eq(schema.orders.id, orderId))
+        .for('update');
+
       const [delivery] = await tx
         .select()
         .from(schema.deliveries)
@@ -1298,10 +708,12 @@ export class RiderOffersService {
     } = {};
 
     const txResult = await this.db.transaction(async (tx) => {
+      // Order first, then delivery (then rider): the same lock order as every other flow.
       const [order] = await tx
         .select({ id: schema.orders.id, customerId: schema.orders.customerId })
         .from(schema.orders)
-        .where(eq(schema.orders.id, orderId));
+        .where(eq(schema.orders.id, orderId))
+        .for('update');
 
       if (!order || order.customerId !== customerId) {
         throw new NotFoundException(`Order '${orderId}' not found.`);

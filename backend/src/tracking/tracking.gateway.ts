@@ -23,6 +23,7 @@ import {
   DeliveryLocationPayload,
   DeliveryRiderAssignedPayload,
   DeliveryStatusUpdatedPayload,
+  DeliveryAssignedToRiderPayload,
   DeliveryCompletedPayload,
   DeliveryCancelledPayload,
   OrderCreatedPayload,
@@ -503,12 +504,12 @@ export class TrackingGateway implements OnGatewayConnection, OnGatewayDisconnect
   }
 
   /**
-   * Broadcasts new delivery offer to the assigned rider's private room.
+   * Tells a rider, in their private room, that a delivery was assigned to them directly.
    */
-  broadcastOfferCreated(riderId: string, payload: any) {
+  broadcastDeliveryAssigned(riderId: string, payload: DeliveryAssignedToRiderPayload) {
     if (!this.server) return;
     const room = TrackingGateway.getRiderRoom(riderId);
-    this.server.to(room).emit(DELIVERY_WS_EVENTS.OFFER_CREATED, payload);
+    this.server.to(room).emit(DELIVERY_WS_EVENTS.DELIVERY_ASSIGNED, payload);
   }
 
   /**

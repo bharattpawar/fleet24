@@ -11,6 +11,7 @@ import { OperationalSnapshot } from './components/OperationalSnapshot';
 import { RecentActivitySection } from './components/RecentActivitySection';
 import { SystemHealthSection } from './components/SystemHealthSection';
 import { DelayedOrdersPanel } from './components/DelayedOrdersPanel';
+import { StaleTrackingPanel } from './components/StaleTrackingPanel';
 import { OpenComplaintsBanner } from './components/OpenComplaintsBanner';
 import { Link } from 'react-router-dom';
 
@@ -115,6 +116,13 @@ export const OverviewScreen: React.FC = () => {
     refetchOnWindowFocus: true,
   });
 
+  const staleTracking = useQuery({
+    queryKey: ['admin', 'dashboard', 'stale-tracking'],
+    queryFn: dashboardApi.getStaleTracking,
+    refetchInterval: 30000,
+    refetchOnWindowFocus: true,
+  });
+
   const isGlobalRefreshing =
     isOverviewFetching || isRevenueFetching || isActivityFetching;
 
@@ -145,6 +153,8 @@ export const OverviewScreen: React.FC = () => {
         </nav>
       </section>
       <CriticalAlerts overview={overviewData} />
+
+      <StaleTrackingPanel data={staleTracking.data} isError={staleTracking.isError} onRetry={() => staleTracking.refetch()} />
 
       {/* 2. Critical Attention Alerts */}
       <DelayedOrdersPanel

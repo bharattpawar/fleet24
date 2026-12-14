@@ -68,6 +68,7 @@ describe('RiderOffersService', () => {
 
     mockRiderAssignmentService = {
       assignOrder: jest.fn().mockResolvedValue({ assigned: true }),
+      releaseDelivery: jest.fn().mockResolvedValue({ released: true, orderId: 'order-uuid-1', message: 'ok' }),
     };
 
     mockNotificationService = {
@@ -132,208 +133,59 @@ describe('RiderOffersService', () => {
     service = module.get<RiderOffersService>(RiderOffersService);
   });
 
-  describe('getPendingOffers', () => {
-    it('returns active unexpired offers for the authenticated rider', async () => {
-      mockDb.query.deliveries.findMany.mockResolvedValueOnce([
-        {
-          ...mockDelivery,
-          order: {
-            orderNumber: 'FL-20261030-999',
-            itemTotal: '450.00',
-            totalPayable: '500.00',
-            deliveryAddressSnapshot: {
-              label: 'Home',
-              city: 'Greater Noida',
-              postalCode: '201310',
-            },
-            outlet: {
-              name: 'Burger Point',
-              address: 'Commercial Belt, Alpha 1',
-              phone: '+919999888877',
-            },
-          },
-        },
-      ]);
+  describe('acknowledgeAssignment (older builds that still call accept)', () => {
+    it('confirms a delivery the rider already holds, writing nothing', async () => {
+      mockDb.query.deliveries.findFirst.mockResolvedValueOnce({ ...mockDelivery, status: 'accepted' });
 
-      const offers = await service.getPendingOffers('user-uuid-1');
+      await expect(service.acknowledgeAssignment('user-uuid-1', 'order-uuid-1')).resolves.toMatchObject({ status: 'accepted' });
+      expect(mockDb.update).not.toHaveBeenCalled();
+    });
 
-      expect(offers).toHaveLength(1);
-      expect(offers[0].orderId).toBe('order-uuid-1');
-      expect(offers[0].outletName).toBe('Burger Point');
-      expect(offers[0].remainingSeconds).toBeGreaterThan(0);
-      expect(offers[0].distanceMeters).toBe(1200);
+    it('refuses a delivery held by someone else', async () => {
+      mockDb.query.deliveries.findFirst.mockResolvedValueOnce({ ...mockDelivery, riderId: 'someone-else' });
+
+      await expect(service.acknowledgeAssignment('user-uuid-1', 'order-uuid-1')).rejects.toThrow(ForbiddenException);
     });
   });
 
-  describe('acceptOffer', () => {
-    it('successfully accepts offer, increments capacity, and updates status to accepted', async () => {
-      mockDb.select
-        // 1. Delivery lock
-        .mockReturnValueOnce({
-          from: jest.fn().mockReturnValueOnce({
-            where: jest.fn().mockReturnValueOnce({
-              for: jest.fn().mockResolvedValueOnce([mockDelivery]),
-            }),
-          }),
-        })
-        // 2. Rider lock
-        .mockReturnValueOnce({
-          from: jest.fn().mockReturnValueOnce({
-            where: jest.fn().mockReturnValueOnce({
-              for: jest.fn().mockResolvedValueOnce([mockRider]),
-            }),
-          }),
-        });
+  describe('rejectOffer (now: the assigned rider cannot fulfil the delivery, before pickup)', () => {
+    it('hands the release to dispatch, scoped to this rider, with the stated reason', async () => {
+      const result = await service.rejectOffer('user-uuid-1', 'order-uuid-1', { reason: 'Bike broke down' } as any);
 
-      mockDb.update
-        // 1. Rider capacity update
-        .mockReturnValueOnce({
-          set: jest.fn().mockReturnValueOnce({
-            where: jest.fn().mockResolvedValueOnce([{}]),
-          }),
-        })
-        // 2. Delivery status update
-        .mockReturnValueOnce({
-          set: jest.fn().mockReturnValueOnce({
-            where: jest.fn().mockReturnValueOnce({
-              returning: jest.fn().mockResolvedValueOnce([{ ...mockDelivery, status: 'accepted' }]),
-            }),
-          }),
-        })
-        // 3. Assignment attempt update
-        .mockReturnValueOnce({
-          set: jest.fn().mockReturnValueOnce({
-            where: jest.fn().mockResolvedValueOnce([{}]),
-          }),
-        });
-
-      const res = await service.acceptOffer('user-uuid-1', 'order-uuid-1');
-
-      expect(res.status).toBe('accepted');
-      expect(mockDb.update).toHaveBeenCalledTimes(3);
+      expect(mockRiderAssignmentService.releaseDelivery).toHaveBeenCalledWith({
+        orderId: 'order-uuid-1',
+        riderId: 'rider-uuid-1',
+        reason: 'Rider could not fulfil: Bike broke down',
+      });
+      expect(result).toMatchObject({ orderId: 'order-uuid-1', status: 'released' });
     });
 
-    it('returns idempotently if delivery is already accepted by this rider', async () => {
-      mockDb.select.mockReturnValueOnce({
-        from: jest.fn().mockReturnValueOnce({
-          where: jest.fn().mockReturnValueOnce({
-            for: jest.fn().mockResolvedValueOnce([{ ...mockDelivery, status: 'accepted' }]),
-          }),
-        }),
-      });
+    it('uses a default reason when none is given', async () => {
+      await service.rejectOffer('user-uuid-1', 'order-uuid-1', {} as any);
 
-      const res = await service.acceptOffer('user-uuid-1', 'order-uuid-1');
-
-      expect(res.status).toBe('accepted');
-      expect(res.message).toContain('already accepted');
-    });
-
-    it('throws ForbiddenException if offer belongs to a different rider', async () => {
-      mockDb.select.mockReturnValueOnce({
-        from: jest.fn().mockReturnValueOnce({
-          where: jest.fn().mockReturnValueOnce({
-            for: jest.fn().mockResolvedValueOnce([{ ...mockDelivery, riderId: 'other-rider-uuid' }]),
-          }),
-        }),
-      });
-
-      await expect(service.acceptOffer('user-uuid-1', 'order-uuid-1')).rejects.toThrow(
-        ForbiddenException,
+      expect(mockRiderAssignmentService.releaseDelivery).toHaveBeenCalledWith(
+        expect.objectContaining({ reason: 'Rider could not fulfil the delivery' }),
       );
     });
 
-    it('throws BadRequestException if offer has expired', async () => {
-      const expiredDelivery = {
-        ...mockDelivery,
-        offerExpiresAt: new Date(Date.now() - 10 * 1000), // 10s ago
-      };
-
-      mockDb.select.mockReturnValueOnce({
-        from: jest.fn().mockReturnValueOnce({
-          where: jest.fn().mockReturnValueOnce({
-            for: jest.fn().mockResolvedValueOnce([expiredDelivery]),
-          }),
-        }),
+    it('reports a repeated request as already released instead of failing', async () => {
+      mockRiderAssignmentService.releaseDelivery.mockResolvedValueOnce({
+        released: false,
+        orderId: 'order-uuid-1',
+        message: 'This delivery is already back with dispatch.',
       });
 
-      await expect(service.acceptOffer('user-uuid-1', 'order-uuid-1')).rejects.toThrow(
-        BadRequestException,
-      );
+      await expect(service.rejectOffer('user-uuid-1', 'order-uuid-1', {} as any)).resolves.toMatchObject({
+        status: 'already_released',
+      });
     });
 
-    it('throws ConflictException if rider has no remaining active capacity', async () => {
-      const fullRider = {
-        ...mockRider,
-        currentActiveOrdersCount: 2,
-        maxActiveOrders: 2,
-      };
+    it('lets dispatch refuse a rider who does not hold the delivery, or one that is already picked up', async () => {
+      mockRiderAssignmentService.releaseDelivery.mockRejectedValueOnce(new ForbiddenException('This delivery does not belong to you'));
+      await expect(service.rejectOffer('user-uuid-1', 'order-uuid-1', {} as any)).rejects.toThrow(ForbiddenException);
 
-      mockDb.select
-        .mockReturnValueOnce({
-          from: jest.fn().mockReturnValueOnce({
-            where: jest.fn().mockReturnValueOnce({
-              for: jest.fn().mockResolvedValueOnce([mockDelivery]),
-            }),
-          }),
-        })
-        .mockReturnValueOnce({
-          from: jest.fn().mockReturnValueOnce({
-            where: jest.fn().mockReturnValueOnce({
-              for: jest.fn().mockResolvedValueOnce([fullRider]),
-            }),
-          }),
-        });
-
-      await expect(service.acceptOffer('user-uuid-1', 'order-uuid-1')).rejects.toThrow(
-        ConflictException,
-      );
-    });
-  });
-
-  describe('rejectOffer', () => {
-    it('successfully rejects offer, updates attempt record, releases reservation, and triggers reassignment', async () => {
-      mockDb.select.mockReturnValueOnce({
-        from: jest.fn().mockReturnValueOnce({
-          where: jest.fn().mockReturnValueOnce({
-            for: jest.fn().mockResolvedValueOnce([mockDelivery]),
-          }),
-        }),
-      });
-
-      mockDb.update
-        // 1. Update attempt
-        .mockReturnValueOnce({
-          set: jest.fn().mockReturnValueOnce({
-            where: jest.fn().mockResolvedValueOnce([{}]),
-          }),
-        })
-        // 2. Reset delivery
-        .mockReturnValueOnce({
-          set: jest.fn().mockReturnValueOnce({
-            where: jest.fn().mockResolvedValueOnce([{}]),
-          }),
-        });
-
-      const res = await service.rejectOffer('user-uuid-1', 'order-uuid-1', {
-        reason: 'Vehicle flat tyre',
-      });
-
-      expect(res.status).toBe('rejected');
-      expect(mockRiderAssignmentService.assignOrder).toHaveBeenCalledWith('order-uuid-1');
-    });
-
-    it('throws ForbiddenException if rejecting an offer belonging to another rider', async () => {
-      mockDb.select.mockReturnValueOnce({
-        from: jest.fn().mockReturnValueOnce({
-          where: jest.fn().mockReturnValueOnce({
-            for: jest.fn().mockResolvedValueOnce([{ ...mockDelivery, riderId: 'other-rider' }]),
-          }),
-        }),
-      });
-
-      await expect(
-        service.rejectOffer('user-uuid-1', 'order-uuid-1', { reason: 'Busy' }),
-      ).rejects.toThrow(ForbiddenException);
+      mockRiderAssignmentService.releaseDelivery.mockRejectedValueOnce(new BadRequestException('already been picked up'));
+      await expect(service.rejectOffer('user-uuid-1', 'order-uuid-1', {} as any)).rejects.toThrow(BadRequestException);
     });
   });
 
@@ -374,27 +226,39 @@ describe('RiderOffersService', () => {
     });
 
     it('transitions from at_restaurant to picked_up and advances order to out_for_delivery', async () => {
-      mockDb.select.mockReturnValueOnce({
-        from: jest.fn().mockReturnValueOnce({
-          where: jest.fn().mockReturnValueOnce({
-            for: jest.fn().mockResolvedValueOnce([{ ...mockDelivery, status: 'at_restaurant' }]),
+      mockDb.select
+        // 1. Order lock (must be ready_for_pickup)
+        .mockReturnValueOnce({
+          from: jest.fn().mockReturnValueOnce({
+            where: jest.fn().mockReturnValueOnce({
+              for: jest.fn().mockResolvedValueOnce([{ id: 'order-uuid-1', status: 'ready_for_pickup' }]),
+            }),
           }),
-        }),
-      });
+        })
+        // 2. Delivery lock
+        .mockReturnValueOnce({
+          from: jest.fn().mockReturnValueOnce({
+            where: jest.fn().mockReturnValueOnce({
+              for: jest.fn().mockResolvedValueOnce([{ ...mockDelivery, status: 'at_restaurant' }]),
+            }),
+          }),
+        });
 
       mockDb.update
-        // 1. Deliveries update
+        // 1. Orders compare-and-set update
+        .mockReturnValueOnce({
+          set: jest.fn().mockReturnValueOnce({
+            where: jest.fn().mockReturnValueOnce({
+              returning: jest.fn().mockResolvedValueOnce([{ id: 'order-uuid-1' }]),
+            }),
+          }),
+        })
+        // 2. Deliveries update
         .mockReturnValueOnce({
           set: jest.fn().mockReturnValueOnce({
             where: jest.fn().mockReturnValueOnce({
               returning: jest.fn().mockResolvedValueOnce([{ ...mockDelivery, status: 'picked_up' }]),
             }),
-          }),
-        })
-        // 2. Orders update
-        .mockReturnValueOnce({
-          set: jest.fn().mockReturnValueOnce({
-            where: jest.fn().mockResolvedValueOnce([{}]),
           }),
         });
 
@@ -525,15 +389,30 @@ describe('RiderOffersService', () => {
   }
 
   function mockOrderOwner(order: any) {
+    const rows = order ? [order] : [];
     mockDb.select.mockReturnValueOnce({
       from: jest.fn().mockReturnValueOnce({
-        where: jest.fn().mockResolvedValueOnce(order ? [order] : []),
+        where: jest.fn().mockReturnValueOnce(
+          Object.assign(Promise.resolve(rows), { for: jest.fn().mockResolvedValueOnce(rows) }),
+        ),
+      }),
+    });
+  }
+
+  /** The order row is locked before the delivery row (one lock order everywhere). */
+  function mockOrderLock() {
+    mockDb.select.mockReturnValueOnce({
+      from: jest.fn().mockReturnValueOnce({
+        where: jest.fn().mockReturnValueOnce({
+          for: jest.fn().mockResolvedValueOnce([{ id: 'order-uuid-1' }]),
+        }),
       }),
     });
   }
 
   describe('completeDelivery (rider marks delivered)', () => {
     it('completes from arrived_customer without any OTP and releases rider capacity', async () => {
+      mockOrderLock();
       mockLockedDelivery({ ...mockDelivery, status: 'arrived_customer', arrivedCustomerAt: new Date() });
       const { historyValues } = mockFinalizeChain();
 
@@ -550,6 +429,7 @@ describe('RiderOffersService', () => {
     });
 
     it('is idempotent if delivery is already completed', async () => {
+      mockOrderLock();
       mockLockedDelivery({ ...mockDelivery, status: 'completed' });
 
       const res = await service.completeDelivery('user-uuid-1', 'order-uuid-1');
@@ -558,12 +438,14 @@ describe('RiderOffersService', () => {
     });
 
     it('rejects completion before the rider has arrived at the customer', async () => {
+      mockOrderLock();
       mockLockedDelivery({ ...mockDelivery, status: 'picked_up' });
 
       await expect(service.completeDelivery('user-uuid-1', 'order-uuid-1')).rejects.toThrow(BadRequestException);
     });
 
     it('rejects completion of another rider\'s delivery', async () => {
+      mockOrderLock();
       mockLockedDelivery({ ...mockDelivery, status: 'arrived_customer', riderId: 'someone-else' });
 
       await expect(service.completeDelivery('user-uuid-1', 'order-uuid-1')).rejects.toThrow(ForbiddenException);

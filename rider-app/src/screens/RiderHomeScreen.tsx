@@ -21,12 +21,10 @@ import { AvailabilityControl } from '../components/AvailabilityControl';
 import { RiderMap } from '../components/RiderMap';
 import { EarningsCard } from '../components/EarningsCard';
 import { StateView } from '../components/ui/StateView';
-import { IncomingOfferSheet } from '../components/IncomingOfferSheet';
 import { ActiveDeliveryView } from '../components/ActiveDeliveryView';
 import { riderApi, RiderEarningsSummary, RiderLocationUpdate } from '../api/riderApi';
 import { riderLocationService, GpsStatus } from '../services/locationService';
 import { mockRiderData } from '../api/mockData';
-import { addressDetail, addressTitle } from '../utils/address';
 import { appStyles } from '../theme/appStyles';
 
 interface RiderHomeScreenProps {
@@ -40,17 +38,11 @@ export const RiderHomeScreen: React.FC<RiderHomeScreenProps> = ({ onNavigateToTa
     isOnline,
     isSocketConnected,
     activeDelivery,
-    activeOffer,
+    newAssignment,
+    dismissNewAssignment,
     toggleAvailability,
     refreshProfile,
     refreshActiveDelivery,
-    checkForPendingOffers,
-    refreshAvailableOrders,
-    availableOrders,
-    availableOrdersError,
-    claimOrder,
-    acceptActiveOffer,
-    rejectActiveOffer,
     connectToLiveBackend,
   } = useRiderAuth();
 
@@ -59,14 +51,12 @@ export const RiderHomeScreen: React.FC<RiderHomeScreenProps> = ({ onNavigateToTa
   const serviceArea = useRiderServiceArea(currentLocation);
   const targetPhone = profile?.user?.phone;
   const [gpsStatus, setGpsStatus] = useState<GpsStatus>('initializing');
-  const [poolLoading, setPoolLoading] = useState(true);
   const [availabilityError, setAvailabilityError] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isTogglingStatus, setIsTogglingStatus] = useState(false);
   const [isMapExpanded, setIsMapExpanded] = useState(false);
   const [isConnectingLive, setIsConnectingLive] = useState(false);
   const [connectionError, setConnectionError] = useState<string | null>(null);
-  const [claimingOrderId, setClaimingOrderId] = useState<string | null>(null);
 
   // 1. Request foreground permission & obtain initial real GPS position on mount
   useEffect(() => {
@@ -134,19 +124,9 @@ export const RiderHomeScreen: React.FC<RiderHomeScreenProps> = ({ onNavigateToTa
     ]);
   }, [isMockSession, refreshActiveDelivery]);
 
-  const refreshQueue = useCallback(async () => {
-    setPoolLoading(true);
-    try {
-      await refreshAvailableOrders();
-    } finally {
-      setPoolLoading(false);
-    }
-  }, [refreshAvailableOrders]);
-
   useEffect(() => {
     void loadData();
-    void refreshQueue();
-  }, [loadData, refreshQueue]);
+  }, [loadData]);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -154,25 +134,11 @@ export const RiderHomeScreen: React.FC<RiderHomeScreenProps> = ({ onNavigateToTa
       await Promise.all([
         refreshProfile(),
         loadData(),
-        refreshQueue(),
-        checkForPendingOffers(),
+        refreshActiveDelivery(),
         riderLocationService.getCurrentPosition(),
       ]);
     } finally {
       setIsRefreshing(false);
-    }
-  };
-
-  const handleClaimOrder = async (orderId: string) => {
-    if (claimingOrderId) return;
-    setClaimingOrderId(orderId);
-    try {
-      const success = await claimOrder(orderId);
-      if (success) {
-        Alert.alert('Order Accepted!', 'You have picked up this order. Opening delivery navigation.');
-      }
-    } finally {
-      setClaimingOrderId(null);
     }
   };
 
@@ -191,7 +157,7 @@ export const RiderHomeScreen: React.FC<RiderHomeScreenProps> = ({ onNavigateToTa
     setIsTogglingStatus(true);
     try {
       const ok = await toggleAvailability();
-      if (ok) void refreshQueue();
+      if (ok) void refreshActiveDelivery();
       if (!ok) setAvailabilityError('Could not update availability. Try again.');
       if (ok && !currentLocation) {
         const loc = await riderLocationService.getCurrentPosition();
@@ -247,6 +213,20 @@ export const RiderHomeScreen: React.FC<RiderHomeScreenProps> = ({ onNavigateToTa
           profileImageUrl={profile?.profileImageUrl}
           onProfilePress={() => onNavigateToTab?.('account')}
         />
+        {newAssignment && (
+          <View style={styles.assignmentNotice} accessibilityRole="alert">
+            <Ionicons name="flash" size={18} color={colors.primary} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.assignmentNoticeTitle}>New delivery assigned</Text>
+              <Text style={styles.assignmentNoticeText}>
+                {newAssignment.orderNumber ? `Order #${newAssignment.orderNumber} is yours. ` : ''}Head to the restaurant for pickup. There is nothing to accept.
+              </Text>
+            </View>
+            <TouchableOpacity onPress={dismissNewAssignment} accessibilityRole="button" accessibilityLabel="Dismiss">
+              <Ionicons name="close" size={18} color={colors.textSecondary} />
+            </TouchableOpacity>
+          </View>
+        )}
         <ActiveDeliveryView
           delivery={activeDelivery}
           gpsStatus={gpsStatus}
@@ -357,133 +337,33 @@ export const RiderHomeScreen: React.FC<RiderHomeScreenProps> = ({ onNavigateToTa
               <View style={styles.poolIconBadge}>
                 <Ionicons name="cube" size={16} color={colors.primary} />
               </View>
-              <Text style={styles.poolTitle}>Available orders</Text>
-              <View style={styles.poolCountBadge}>
-                <Text style={styles.poolCountText}>{isOnline ? availableOrders.length : 0}</Text>
-              </View>
+              <Text style={styles.poolTitle}>Delivery offers</Text>
             </View>
             <TouchableOpacity
               style={styles.poolRefreshBtn}
               onPress={handleRefresh}
-              disabled={isRefreshing || poolLoading}
+              disabled={isRefreshing}
               activeOpacity={0.7}
               accessibilityRole="button"
-              accessibilityLabel="Refresh available orders"
+              accessibilityLabel="Check for delivery offers"
             >
               <Ionicons name="refresh" size={14} color={colors.primary} />
               <Text style={styles.poolRefreshText}>Refresh</Text>
             </TouchableOpacity>
           </View>
 
-          {!isOnline || poolLoading || availableOrdersError || availableOrders.length === 0 ? (
-            <StateView
-              compact
-              loading={isOnline && poolLoading}
-              tone={isOnline && availableOrdersError ? 'error' : !isOnline ? 'locked' : 'neutral'}
-              icon={!isOnline ? 'pause-circle-outline' : availableOrdersError ? 'cloud-offline-outline' : 'bicycle-outline'}
-              title={!isOnline ? 'Offers paused' : poolLoading ? 'Checking for orders…' : availableOrdersError ? 'Couldn’t load orders' : 'Waiting for orders'}
-              message={!isOnline ? 'Nearby orders appear here once you go online.' : poolLoading ? 'Looking for available deliveries.' :
-                availableOrdersError || 'Stay online — new deliveries near you will show up here.'}
-              actionLabel={isOnline && availableOrdersError ? 'Try again' : undefined}
-              onAction={handleRefresh}
-            />
-          ) : (
-            availableOrders.map((item) => (
-              <View key={item.orderId} style={styles.orderPoolCard}>
-                <View style={styles.orderPoolTopRow}>
-                  <View>
-                    <Text style={styles.orderPoolNumber}>#{item.orderNumber}</Text>
-                    <View style={styles.statusPillRow}>
-                      <View
-                        style={[
-                          styles.statusDot,
-                          {
-                            backgroundColor:
-                              item.orderStatus === 'ready_for_pickup' ? '#2E7D32' : '#F57C00',
-                          },
-                        ]}
-                      />
-                      <Text style={styles.orderPoolStatus}>
-                        {item.orderStatus === 'ready_for_pickup'
-                          ? 'Ready for Pickup'
-                          : 'Kitchen Preparing'}
-                      </Text>
-                    </View>
-                  </View>
-                  <View style={styles.orderPoolEarningsBox}>
-                    <Text style={styles.orderPoolEarningsLabel}>Rider Earning</Text>
-                    <Text style={styles.orderPoolEarningsVal}>
-                      {item.estimatedEarnings ? `₹${item.estimatedEarnings}` : '—'}
-                    </Text>
-                  </View>
-                </View>
-
-                {/* Outlet info */}
-                <View style={styles.orderPoolOutletRow}>
-                  <Ionicons name="restaurant" size={15} color={colors.primary} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.orderPoolOutletName}>
-                      {item.outlet?.name || 'Restaurant Outlet'}
-                    </Text>
-                    {item.outlet?.address ? (
-                      <Text style={styles.orderPoolOutletAddress} numberOfLines={1}>
-                        {item.outlet.address}
-                      </Text>
-                    ) : null}
-                  </View>
-                </View>
-
-                {/* Delivery destination */}
-                <View style={styles.orderPoolOutletRow}>
-                  <Ionicons name="location" size={15} color="#D32F2F" />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.orderPoolOutletName}>Deliver To</Text>
-                    <Text style={styles.orderPoolOutletAddress} numberOfLines={2}>
-                      {[addressTitle(item.deliveryAddress), addressDetail(item.deliveryAddress)]
-                        .filter(Boolean)
-                        .join(', ')}
-                    </Text>
-                  </View>
-                </View>
-
-                {/* Meta details */}
-                <View style={styles.orderPoolMetaRow}>
-                  <View style={styles.metaItem}>
-                    <Ionicons name="bag-handle-outline" size={14} color={colors.textSecondary} />
-                    <Text style={styles.orderPoolMetaText}>{item.itemsSummary || `${item.itemsCount} items`}</Text>
-                  </View>
-                  <View style={styles.metaItem}>
-                    <Ionicons name="navigate-outline" size={14} color={colors.textSecondary} />
-                    <Text style={styles.orderPoolMetaText}>{item.distanceKm ? `${item.distanceKm.toFixed(1)} km` : 'Near you'}</Text>
-                  </View>
-                  <View style={styles.metaItem}>
-                    <Ionicons name="cash-outline" size={14} color={colors.textSecondary} />
-                    <Text style={styles.orderPoolMetaText}>₹{item.totalPayable}</Text>
-                  </View>
-                </View>
-
-                {/* Claim / Pick up button */}
-                <TouchableOpacity
-                  style={[
-                    styles.claimBtn,
-                    claimingOrderId === item.orderId && styles.claimBtnDisabled,
-                  ]}
-                  activeOpacity={0.85}
-                  disabled={claimingOrderId === item.orderId}
-                  onPress={() => handleClaimOrder(item.orderId)}
-                >
-                  {claimingOrderId === item.orderId ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
-                  ) : (
-                    <>
-                      <Ionicons name="flash" size={16} color="#FFFFFF" />
-                      <Text style={styles.claimBtnText}>Claim order</Text>
-                    </>
-                  )}
-                </TouchableOpacity>
-              </View>
-            ))
-          )}
+          {/* Orders are assigned automatically to the nearest available rider; there is nothing to pick from. */}
+          <StateView
+            compact
+            tone={isOnline ? 'neutral' : 'locked'}
+            icon={isOnline ? 'bicycle-outline' : 'pause-circle-outline'}
+            title={isOnline ? 'Waiting for orders' : 'Offers paused'}
+            message={
+              isOnline
+                ? 'Stay online. The nearest available rider is assigned automatically, and your offer appears here and as a notification.'
+                : 'Go online to receive delivery offers.'
+            }
+          />
         </View>
 
         {/* Earnings Card */}
@@ -514,14 +394,6 @@ export const RiderHomeScreen: React.FC<RiderHomeScreenProps> = ({ onNavigateToTa
         </View>
       </Modal>
 
-      {/* Incoming Delivery Offer Sheet Modal */}
-      {activeOffer && (
-        <IncomingOfferSheet
-          offer={activeOffer}
-          onAccept={acceptActiveOffer}
-          onReject={rejectActiveOffer}
-        />
-      )}
       </View>
     </SafeAreaView>
   );
@@ -614,6 +486,20 @@ const styles = appStyles({
     fontWeight: '700',
     marginTop: 6,
   },
+  assignmentNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginHorizontal: 12,
+    marginTop: 10,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: '#F1F8E9',
+    borderWidth: 1,
+    borderColor: '#C5E1A5',
+  },
+  assignmentNoticeTitle: { fontSize: 14, fontWeight: '800', color: colors.textPrimary },
+  assignmentNoticeText: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
   poolSection: {
   },
   poolHeader: {
@@ -755,23 +641,5 @@ const styles = appStyles({
     fontSize: 11,
     color: colors.textSecondary,
     fontWeight: '600',
-  },
-  claimBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#2E7D32',
-    paddingVertical: 10,
-    borderRadius: borderRadius.sm,
-    marginTop: 10,
-    gap: 6,
-  },
-  claimBtnDisabled: {
-    backgroundColor: '#A5D6A7',
-  },
-  claimBtnText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '800',
   },
 });

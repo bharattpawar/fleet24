@@ -81,5 +81,14 @@ export class AdminDashboardController {
   async getDelayedOrders() {
     return this.dashboardService.getDelayedOrders();
   }
+
+  /**
+   * GET /api/v1/admin/dashboard/stale-tracking
+   * Picked-up deliveries whose rider location has gone quiet (support action needed).
+   */
+  @Get('stale-tracking')
+  async getStaleTracking() {
+    return this.dashboardService.getStaleTrackingDeliveries();
+  }
 }
 

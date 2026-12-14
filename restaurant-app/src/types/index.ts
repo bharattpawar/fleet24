@@ -72,6 +72,8 @@ export interface RestaurantOrder {
   outletId: string;
   customerId: string;
   customerName?: string | null;
+  /** Delivery partner status from the backend (searching, offered, assigned, ...). */
+  dispatch?: { state: 'not_started' | 'searching' | 'assigned' | 'picked_up' | 'delivered' | 'cancelled'; riderName: string | null; message: string } | null;
   customerPhone?: string | null;
   itemTotal?: string | number;
   taxAmount?: string | number;

@@ -36,7 +36,7 @@ export const ActiveDeliveryView: React.FC<ActiveDeliveryViewProps> = ({
   isMockMode,
   onRefresh,
 }) => {
-  const { refreshProfile, isSocketConnected } = useRiderAuth();
+  const { refreshProfile, isSocketConnected, releaseActiveDelivery } = useRiderAuth();
   const [isActionLoading, setIsActionLoading] = useState(false);
 
   const status = (delivery?.status || (delivery as any)?.deliveryStatus || 'accepted').toLowerCase();
@@ -134,6 +134,35 @@ export const ActiveDeliveryView: React.FC<ActiveDeliveryViewProps> = ({
       return;
     }
     void runStageAction();
+  };
+
+  // Only before pickup: once the food is with the rider it cannot be handed on automatically.
+  const canRelease = status === 'accepted' || status === 'assigned' || status === 'at_restaurant';
+  const confirmRelease = () => {
+    Alert.alert(
+      "Can't complete this delivery?",
+      'The order goes to another rider. Use this only if you truly cannot deliver it (breakdown, emergency). You will not get this order again.',
+      [
+        { text: 'Keep delivery', style: 'cancel' },
+        {
+          text: 'Give it up',
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              if (isActionLoading) return;
+              setIsActionLoading(true);
+              try {
+                if (await releaseActiveDelivery("Rider cannot complete the delivery")) {
+                  await onRefresh();
+                }
+              } finally {
+                setIsActionLoading(false);
+              }
+            })();
+          },
+        },
+      ],
+    );
   };
 
   const actionTitle = nextStep?.label ?? 'CONFIRM ARRIVAL AT RESTAURANT';
@@ -359,6 +388,17 @@ export const ActiveDeliveryView: React.FC<ActiveDeliveryViewProps> = ({
             </>
           )}
         </TouchableOpacity>
+        {canRelease && (
+          <TouchableOpacity
+            style={styles.releaseLink}
+            onPress={confirmRelease}
+            disabled={isActionLoading}
+            accessibilityRole="button"
+            accessibilityLabel="I cannot complete this delivery"
+          >
+            <Text style={styles.releaseLinkText}>I can't complete this delivery</Text>
+          </TouchableOpacity>
+        )}
     </View>}
     </View>
   );
@@ -369,6 +409,8 @@ const styles = appStyles({
   routeEyebrow: { fontSize: 10, fontWeight: '800', letterSpacing: 1.5, color: colors.limeAccent },
   routeTitle: { fontSize: 23, fontWeight: '800', lineHeight: 29, color: '#FFFFFF', marginTop: 7 },
   routeSubtitle: { fontSize: 13, lineHeight: 19, color: '#D7E7DD', marginTop: 6 },  routeConnection: { fontSize: 11, color: '#D9F078', marginTop: 11, fontWeight: '600' },
+  releaseLink: { alignItems: 'center', paddingVertical: 10, marginTop: 6 },
+  releaseLinkText: { fontSize: 13, fontWeight: '700', color: colors.error ?? '#C62828', textDecorationLine: 'underline' },
   actionDock: { padding: 14, paddingBottom: 18, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: colors.border },
   nextActionLabel: { fontSize: 10, fontWeight: '800', letterSpacing: 0.8, color: colors.textSecondary, marginBottom: 8 },
   container: {

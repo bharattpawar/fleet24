@@ -24,39 +24,6 @@ export interface RiderProfile {
   };
 }
 
-export interface DeliveryOfferItem {
-  deliveryId: string;
-  orderId: string;
-  orderNumber: string;
-  distanceMeters: number;
-  distanceKm?: number;
-  offerExpiresAt: string;
-  secondsRemaining: number;
-  estimatedEarnings?: string;
-  outlet: {
-    name: string;
-    address: string;
-    phone: string;
-    latitude: number;
-    longitude: number;
-  };
-  deliveryAddress: {
-    label?: string;
-    street?: string;
-    addressLine1?: string;
-    addressLine2?: string;
-    postalCode?: string;
-    city?: string;
-    latitude?: number;
-    longitude?: number;
-    landmark?: string;
-  };
-  items: Array<{
-    name: string;
-    quantity: number;
-  }>;
-}
-
 export interface ActiveDeliveryDetails {
   orderId: string;
   deliveryId: string;
@@ -92,40 +59,6 @@ export interface ActiveDeliveryDetails {
   };
   totalAmount?: string;
   paymentMethod?: string;
-}
-
-export interface AvailableDeliveryOrder {
-  orderId: string;
-  orderNumber: string;
-  orderStatus: string;
-  deliveryId?: string | null;
-  deliveryStatus: string;
-  isClaimedByYou?: boolean;
-  totalPayable: string;
-  itemTotal: string;
-  placedAt?: string;
-  itemsCount: number;
-  itemsSummary: string;
-  distanceMeters: number;
-  distanceKm: number | null;
-  estimatedEarnings: string | null;
-  outlet: {
-    id: string;
-    name: string;
-    address: string;
-    phone: string;
-    latitude: number;
-    longitude: number;
-  };
-  deliveryAddress: {
-    addressLine1: string;
-    addressLine2?: string;
-    postalCode?: string;
-    city?: string;
-    landmark?: string;
-    latitude?: number;
-    longitude?: number;
-  };
 }
 
 export interface RiderEarningsSummary {
@@ -282,44 +215,13 @@ export const riderApi = {
   },
 
   /**
-   * Fetch active, unexpired delivery assignment offers
+   * Say you cannot complete a delivery that was assigned to you, BEFORE pickup. It goes back to
+   * automatic dispatch and this rider is not offered it again. Refused after pickup.
    */
-  async getOffers(): Promise<DeliveryOfferItem[]> {
-    return apiRequest<DeliveryOfferItem[]>('/riders/orders/offers');
-  },
-
-  /**
-   * Fetch all open/available delivery orders in the database pool
-   */
-  async getAvailableOrders(): Promise<AvailableDeliveryOrder[]> {
-    return apiRequest<AvailableDeliveryOrder[]>('/riders/orders/available');
-  },
-
-  /**
-   * Instantly claim and accept an open delivery order from the pool
-   */
-  async claimOrder(orderId: string): Promise<{ orderId: string; deliveryId: string; status: string; message: string }> {
-    return apiRequest(`/riders/orders/${orderId}/claim`, {
-      method: 'POST',
-    });
-  },
-
-  /**
-   * Accept an assigned delivery offer
-   */
-  async acceptOffer(orderId: string): Promise<{ orderId: string; deliveryId: string; status: string }> {
-    return apiRequest(`/riders/orders/${orderId}/accept`, {
-      method: 'POST',
-    });
-  },
-
-  /**
-   * Reject an assigned delivery offer
-   */
-  async rejectOffer(orderId: string, reason?: string): Promise<{ orderId: string; status: string }> {
+  async releaseDelivery(orderId: string, reason?: string): Promise<{ orderId: string; status: string; message?: string }> {
     return apiRequest(`/riders/orders/${orderId}/reject`, {
       method: 'POST',
-      body: JSON.stringify({ reason: reason || 'Rider declined offer' }),
+      body: JSON.stringify({ reason: reason || 'Rider could not complete the delivery' }),
     });
   },
 

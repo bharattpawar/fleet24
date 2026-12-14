@@ -232,7 +232,7 @@ describe('NotificationService', () => {
       riderId: 'rider-1',
       orderId: 'order-1',
       deliveryId: 'del-1',
-      type: 'offer_created',
+      type: 'delivery_assigned',
       title: 'Offer',
       body: 'New offer',
     });
@@ -254,7 +254,7 @@ describe('NotificationService', () => {
       riderId: 'rider-2',
       orderId: 'order-2',
       deliveryId: 'del-2',
-      type: 'offer_created',
+      type: 'delivery_assigned',
       title: 'Offer',
       body: 'New offer',
     });

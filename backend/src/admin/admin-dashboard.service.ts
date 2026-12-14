@@ -17,6 +17,50 @@ export class AdminDashboardService {
     private readonly db: any,
   ) {}
 
+  /** A picked-up delivery whose rider has sent no location for this long needs a person to look. */
+  static readonly STALE_TRACKING_MINUTES = 10;
+
+  /**
+   * Deliveries that are with a rider (picked_up / arrived_customer) but whose live tracking has
+   * gone quiet. Read only: ownership and status are never changed automatically after pickup.
+   * Age is measured from the server's receive time of the last location, not the phone's clock.
+   */
+  async getStaleTrackingDeliveries(limit = 25) {
+    const minutes = AdminDashboardService.STALE_TRACKING_MINUTES;
+    const result: any = await this.db.execute(sql`
+      select d.id as delivery_id, d.order_id, o.order_number, d.status::text as delivery_status,
+             d.picked_up_at, l.updated_at as last_location_at,
+             rd.full_name as rider_name, u.phone as rider_phone,
+             floor(extract(epoch from (now() - coalesce(l.updated_at, d.picked_up_at, d.updated_at))) / 60)::int as minutes_silent
+      from ${schema.deliveries} d
+      join ${schema.orders} o on o.id = d.order_id
+      join ${schema.riders} rd on rd.id = d.rider_id
+      join ${schema.users} u on u.id = rd.user_id
+      left join ${schema.riderLocations} l on l.rider_id = rd.id
+      where d.status in ('picked_up', 'arrived_customer')
+        and o.status not in ('delivered', 'cancelled', 'rejected')
+        and coalesce(l.updated_at, d.picked_up_at, d.updated_at) < now() - make_interval(mins => ${minutes}::int)
+      order by coalesce(l.updated_at, d.picked_up_at, d.updated_at) asc
+      limit ${limit}
+    `);
+    const rows: any[] = result?.rows ?? result ?? [];
+    const iso = (value: unknown) => (value ? new Date(value as string).toISOString() : null);
+    return {
+      thresholdMinutes: minutes,
+      items: rows.map((r) => ({
+        deliveryId: r.delivery_id as string,
+        orderId: r.order_id as string,
+        orderNumber: r.order_number as string,
+        deliveryStatus: r.delivery_status as string,
+        pickedUpAt: iso(r.picked_up_at),
+        lastLocationAt: iso(r.last_location_at),
+        minutesSilent: Number(r.minutes_silent),
+        riderName: (r.rider_name as string | null) ?? null,
+        riderPhone: (r.rider_phone as string | null) ?? null,
+      })),
+    };
+  }
+
   /**
    * GET /api/v1/admin/dashboard/overview
    * Consolidated metrics for Customers, Restaurants, Riders, Orders, Deliveries and Financials.

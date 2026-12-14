@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { Alert, AppState } from 'react-native';
 import { authStorage } from '../api/storage';
 import { ApiError, refreshSession } from '../api/client';
-import { riderApi, RiderProfile, ActiveDeliveryDetails, DeliveryOfferItem, AvailableDeliveryOrder } from '../api/riderApi';
+import { riderApi, RiderProfile, ActiveDeliveryDetails } from '../api/riderApi';
 import { riderSocket } from '../services/riderSocket';
 import { riderLocationService } from '../services/locationService';
 import { riderNotificationService } from '../services/notificationService';
@@ -18,7 +18,9 @@ interface RiderAuthContextType {
   /** Submit (or re-submit after rejection) the rider application. */
   registerRider: (payload: { fullName: string; vehicleType: string; vehicleNumber?: string; licenseNumber?: string }) => Promise<RiderProfile>;
   activeDelivery: ActiveDeliveryDetails | null;
-  activeOffer: DeliveryOfferItem | null;
+  /** A delivery was just assigned to this rider (no acceptance step). Cleared by dismissNewAssignment. */
+  newAssignment: { orderId: string; orderNumber: string } | null;
+  dismissNewAssignment: () => void;
   isOnline: boolean;
   isSocketConnected: boolean;
   loginWithMock: (phone: string) => Promise<void>;
@@ -28,20 +30,14 @@ interface RiderAuthContextType {
   refreshProfile: () => Promise<RiderProfile | null>;
   toggleAvailability: (targetStatus?: 'available' | 'offline') => Promise<boolean>;
   refreshActiveDelivery: () => Promise<ActiveDeliveryDetails | null>;
-  checkForPendingOffers: () => Promise<void>;
-  dismissActiveOffer: () => void;
-  acceptActiveOffer: () => Promise<void>;
-  rejectActiveOffer: (reason?: string) => Promise<void>;
-  availableOrders: AvailableDeliveryOrder[];
-  availableOrdersError: string | null;
-  refreshAvailableOrders: () => Promise<AvailableDeliveryOrder[]>;
-  claimOrder: (orderId: string) => Promise<boolean>;
+  /** Say the delivery cannot be completed (before pickup only); dispatch gives it to another rider. */
+  releaseActiveDelivery: (reason?: string) => Promise<boolean>;
 }
 
 const RiderAuthContext = createContext<RiderAuthContextType | undefined>(undefined);
 
-/** How often an online, idle rider checks for offers when socket/push might have missed one. */
-const OFFER_POLL_INTERVAL_MS = 15000;
+/** How often an online, idle rider re-checks for an assigned delivery in case socket/push missed it. */
+const ASSIGNMENT_POLL_INTERVAL_MS = 15000;
 
 export const RiderAuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
@@ -50,9 +46,7 @@ export const RiderAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [profile, setProfile] = useState<RiderProfile | null>(null);
   const [needsRegistration, setNeedsRegistration] = useState<boolean>(false);
   const [activeDelivery, setActiveDelivery] = useState<ActiveDeliveryDetails | null>(null);
-  const [activeOffer, setActiveOffer] = useState<DeliveryOfferItem | null>(null);
-  const [availableOrdersError, setAvailableOrdersError] = useState<string | null>(null);
-  const [availableOrders, setAvailableOrders] = useState<AvailableDeliveryOrder[]>([]);
+  const [newAssignment, setNewAssignment] = useState<{ orderId: string; orderNumber: string } | null>(null);
   const [isSocketConnected, setIsSocketConnected] = useState<boolean>(false);
 
   // Mutable refs to prevent recreation of callbacks and infinite render loops
@@ -77,10 +71,22 @@ export const RiderAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     riderLocationService.setDelivering(!!activeDelivery);
   }, [activeDelivery]);
 
-  // Sync active foreground offer with notification deduplication
+  // Sync the freshly assigned order with notification deduplication
   useEffect(() => {
-    riderNotificationService.setActiveForegroundOffer(activeOffer?.orderId || null);
-  }, [activeOffer]);
+    riderNotificationService.setActiveForegroundOffer(newAssignment?.orderId || null);
+  }, [newAssignment]);
+
+  // Whatever way a delivery reaches the rider (socket, push, polling), the moment one appears
+  // after there was none, tell them once: assignment is automatic, there is nothing to accept.
+  const lastActiveOrderIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const currentId = activeDelivery?.orderId ?? null;
+    if (currentId && lastActiveOrderIdRef.current !== currentId && !isMockSessionRef.current) {
+      setNewAssignment({ orderId: currentId, orderNumber: activeDelivery?.orderNumber ?? '' });
+    }
+    if (!currentId) setNewAssignment(null);
+    lastActiveOrderIdRef.current = currentId;
+  }, [activeDelivery?.orderId, activeDelivery?.orderNumber]);
 
   // Initialize notifications and register push token upon authenticated live session
   useEffect(() => {
@@ -151,31 +157,6 @@ export const RiderAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   }, []);
 
-  /**
-   * Stable callback to check for active unexpired assignment offers
-   */
-  const checkForPendingOffers = useCallback(async () => {
-    if (isMockSessionRef.current) return;
-
-    try {
-      const offers = await riderApi.getOffers();
-      if (offers && offers.length > 0) {
-        const validOffer = offers.find((o) => {
-          const exp = new Date(o.offerExpiresAt).getTime();
-          return exp > Date.now();
-        });
-        if (validOffer) {
-          setActiveOffer((prev) => {
-            if (prev?.orderId === validOffer.orderId) return prev;
-            return validOffer;
-          });
-        }
-      }
-    } catch {
-      // Non-critical background polling error
-    }
-  }, []);
-
   // Initial authentication restoration (runs ONCE on mount)
   useEffect(() => {
     let isMounted = true;
@@ -189,7 +170,6 @@ export const RiderAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           if (prof && isMounted) {
             if (prof.verificationStatus === 'approved') {
               await refreshActiveDelivery();
-              await checkForPendingOffers();
             }
             setIsLoading(false);
             return;
@@ -218,7 +198,7 @@ export const RiderAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return () => {
       isMounted = false;
     };
-  }, [refreshProfile, refreshActiveDelivery, checkForPendingOffers]);
+  }, [refreshProfile, refreshActiveDelivery]);
 
   // Socket Connection Lifecycle (strictly depends on isAuthenticated & isMockSession)
   useEffect(() => {
@@ -234,8 +214,9 @@ export const RiderAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setIsSocketConnected(connected);
       });
 
-      const unsubOffers = riderSocket.onOfferCreated((offerPayload) => {
-        setActiveOffer(offerPayload);
+      // A direct assignment arrived: load the delivery now (the new-assignment notice follows from it).
+      const unsubAssigned = riderSocket.onDeliveryAssigned(() => {
+        refreshActiveDelivery();
       });
 
       const unsubDeliveryStatus = riderSocket.onDeliveryStatusUpdated(() => {
@@ -244,7 +225,7 @@ export const RiderAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       return () => {
         unsubSocket();
-        unsubOffers();
+        unsubAssigned();
         unsubDeliveryStatus();
       };
     } else {
@@ -252,8 +233,8 @@ export const RiderAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   }, [isAuthenticated, isMockSession, refreshActiveDelivery]);
 
-  // Fallback offer delivery: poll for offers while online and idle, so a dropped socket or a
-  // missing push token never makes the rider silently miss orders. Also recover on foreground.
+  // Fallback: poll for an assigned delivery while online and idle, so a dropped socket or a
+  // missing push token never makes the rider silently miss an assignment. Also recover on foreground.
   const isApproved = profile?.verificationStatus === 'approved';
   useEffect(() => {
     if (!isAuthenticated || isMockSession || !isApproved) return;
@@ -261,26 +242,25 @@ export const RiderAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const tick = () => {
       if (AppState.currentState !== 'active') return;
       if (!activeDeliveryRef.current) {
-        checkForPendingOffers();
+        void refreshActiveDelivery();
       }
     };
 
     const shouldPoll = isOnline && !hasActiveDeliveryForPolling;
-    const interval = shouldPoll ? setInterval(tick, OFFER_POLL_INTERVAL_MS) : null;
+    const interval = shouldPoll ? setInterval(tick, ASSIGNMENT_POLL_INTERVAL_MS) : null;
 
     const appStateSub = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return;
       if (isOnline || activeDeliveryRef.current) void riderLocationService.startTracking();
       riderSocket.connect();
       refreshActiveDelivery();
-      checkForPendingOffers();
     });
 
     return () => {
       if (interval) clearInterval(interval);
       appStateSub.remove();
     };
-  }, [isAuthenticated, isMockSession, isApproved, isOnline, hasActiveDeliveryForPolling, checkForPendingOffers, refreshActiveDelivery]);
+  }, [isAuthenticated, isMockSession, isApproved, isOnline, hasActiveDeliveryForPolling, refreshActiveDelivery]);
 
   // Location Tracking Lifecycle (independent of socket to prevent reconnect churn)
   const hasActiveDelivery = !!activeDelivery;
@@ -403,7 +383,6 @@ export const RiderAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const prof = await refreshProfile();
     if (prof?.verificationStatus === 'approved') {
       await refreshActiveDelivery();
-      await checkForPendingOffers();
     }
   };
 
@@ -518,9 +497,8 @@ export const RiderAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       riderNotificationService.initialize().catch(() => {});
       riderNotificationService.registerForPushNotifications().catch(() => {});
 
-      // Step 8: Check for pending offers and active deliveries
+      // Step 8: Load any delivery already assigned to this rider
       await refreshActiveDelivery();
-      await checkForPendingOffers();
 
       return { success: true };
     } catch (err: any) {
@@ -549,70 +527,22 @@ export const RiderAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setProfile(null);
     setNeedsRegistration(false);
     setActiveDelivery(null);
-    setActiveOffer(null);
+    setNewAssignment(null);
     setIsSocketConnected(false);
   };
 
-  const dismissActiveOffer = () => {
-    setActiveOffer(null);
-  };
+  const dismissNewAssignment = () => setNewAssignment(null);
 
-  const acceptActiveOffer = async () => {
-    if (!activeOffer) return;
-    if (isMockSession) {
-      setActiveOffer(null);
-      return;
-    }
+  const releaseActiveDelivery = async (reason?: string): Promise<boolean> => {
+    const delivery = activeDeliveryRef.current;
+    if (!delivery || isMockSessionRef.current) return false;
     try {
-      await riderApi.acceptOffer(activeOffer.orderId);
-      setActiveOffer(null);
+      await riderApi.releaseDelivery(delivery.orderId, reason);
       await refreshActiveDelivery();
       await refreshProfile();
-    } catch (err: any) {
-      Alert.alert('Offer Error', err.message || 'Failed to accept offer');
-      setActiveOffer(null);
-    }
-  };
-
-  const rejectActiveOffer = async (reason?: string) => {
-    if (!activeOffer) return;
-    if (isMockSession) {
-      setActiveOffer(null);
-      return;
-    }
-    try {
-      await riderApi.rejectOffer(activeOffer.orderId, reason);
-    } catch (err) {
-      console.warn('Rejection error:', err);
-    } finally {
-      setActiveOffer(null);
-    }
-  };
-
-  const refreshAvailableOrders = useCallback(async (): Promise<AvailableDeliveryOrder[]> => {
-    if (isMockSessionRef.current) return [];
-    try {
-      const list = await riderApi.getAvailableOrders();
-      setAvailableOrders(list || []);
-      setAvailableOrdersError(null);
-      return list || [];
-    } catch (e) {
-      setAvailableOrdersError(e instanceof Error ? e.message : 'Could not load orders. Try again.');
-      console.warn('Failed to load available orders:', e);
-      return [];
-    }
-  }, []);
-
-  const claimOrder = async (orderId: string): Promise<boolean> => {
-    try {
-      await riderApi.claimOrder(orderId);
-      setActiveOffer(null);
-      await refreshActiveDelivery();
-      await refreshProfile();
-      await refreshAvailableOrders();
       return true;
     } catch (err: any) {
-      Alert.alert('Claim Failed', err.message || 'Could not claim order.');
+      Alert.alert('Could not release delivery', err.message || 'Please try again, or contact support.');
       return false;
     }
   };
@@ -627,9 +557,8 @@ export const RiderAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         needsRegistration,
         registerRider,
         activeDelivery,
-        activeOffer,
-        availableOrders,
-        availableOrdersError,
+        newAssignment,
+        dismissNewAssignment,
         isOnline,
         isSocketConnected,
         loginWithMock,
@@ -639,12 +568,7 @@ export const RiderAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         refreshProfile,
         toggleAvailability,
         refreshActiveDelivery,
-        checkForPendingOffers,
-        refreshAvailableOrders,
-        claimOrder,
-        dismissActiveOffer,
-        acceptActiveOffer,
-        rejectActiveOffer,
+        releaseActiveDelivery,
       }}
     >
       {children}

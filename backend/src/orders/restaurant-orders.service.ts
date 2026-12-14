@@ -22,6 +22,7 @@ import {
 import { PaymentsService } from '../payments/payments.service';
 import { RiderAssignmentService } from '../riders/rider-assignment.service';
 import { RiderOffersService } from '../riders/rider-offers.service';
+import { DispatchStatus, deriveDispatchStatus } from './dispatch-status';
 import { NotificationService } from '../riders/notification.service';
 
 @Injectable()
@@ -131,7 +132,7 @@ export class RestaurantOrdersService {
       );
     }
 
-    return this.db.query.orders.findMany({
+    const orders = await this.db.query.orders.findMany({
       where: and(...conditions),
       orderBy: [desc(schema.orders.createdAt)],
       with: {
@@ -149,6 +150,30 @@ export class RestaurantOrdersService {
         },
       },
     });
+    return this.attachDispatchStatus(orders);
+  }
+
+  /**
+   * Adds `dispatch`, a plain-language delivery status, to each order with one extra query.
+   * It only restates what is recorded, e.g. "searching" while no rider has accepted.
+   */
+  private async attachDispatchStatus<T extends { id: string; status: string }>(
+    orders: T[],
+  ): Promise<Array<T & { dispatch: DispatchStatus }>> {
+    if (orders.length === 0) return [];
+    const deliveries = await this.db.query.deliveries.findMany({
+      where: inArray(
+        schema.deliveries.orderId,
+        orders.map((order) => order.id),
+      ),
+      columns: { orderId: true, status: true },
+      with: { rider: { columns: { fullName: true } } },
+    });
+    const byOrder = new Map(deliveries.map((delivery) => [delivery.orderId, delivery]));
+    return orders.map((order) => ({
+      ...order,
+      dispatch: deriveDispatchStatus(order.status, byOrder.get(order.id)),
+    }));
   }
 
   /**
@@ -180,7 +205,8 @@ export class RestaurantOrdersService {
     // Verify outlet access
     await this.getAuthorizedOutletIds(userId, roles, order.outletId);
 
-    return order;
+    const [withDispatch] = await this.attachDispatchStatus([order]);
+    return withDispatch;
   }
 
   /**

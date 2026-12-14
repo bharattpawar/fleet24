@@ -1,3 +1,4 @@
+import type { StaleTrackingResponse } from '@/types/staleTracking';
 import { apiClient } from './client';
 import type {
   DashboardPeriod,
@@ -26,6 +27,12 @@ export const dashboardApi = {
   /** Orders stuck in their current status longer than expected (live, oldest first). */
   getDelayedOrders: async (): Promise<DelayedOrdersResponse> => {
     const res = await apiClient.get<DelayedOrdersResponse>('/admin/dashboard/delayed-orders');
+    return res.data;
+  },
+
+  /** Picked-up deliveries whose rider location has gone quiet. */
+  getStaleTracking: async (): Promise<StaleTrackingResponse> => {
+    const res = await apiClient.get<StaleTrackingResponse>('/admin/dashboard/stale-tracking');
     return res.data;
   },
 
