@@ -530,7 +530,7 @@ const s = appStyles({
   },
   eyebrow: {
     color: "#6C8562",
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: "700",
     letterSpacing: 1.5,
   },
@@ -574,7 +574,7 @@ const s = appStyles({
     color: "#203728",
   },
   muted: { color: "#738171", fontSize: 12, lineHeight: 18, marginTop: 3 },
-  smallGreen: { fontSize: 10, color: "#56753E", marginTop: 7 },
+  smallGreen: { fontSize: 11, color: "#56753E", marginTop: 7 },
   loading: { padding: 28, alignItems: "center", gap: 10 },
   label: { color: "#243B2B", fontSize: 15, fontWeight: "700", lineHeight: 22 },
   help: { color: "#788575", fontSize: 11, lineHeight: 17, marginTop: 4 },
@@ -635,7 +635,7 @@ const s = appStyles({
     alignItems: "center",
     justifyContent: "center",
   },
-  weekday: { fontSize: 10, color: "#7B8C76", fontWeight: "700" },
+  weekday: { fontSize: 11, color: "#7B8C76", fontWeight: "700" },
   day: {
     width: 34,
     height: 34,
@@ -678,7 +678,7 @@ const s = appStyles({
     marginTop: 23,
     marginBottom: 10,
   },
-  counter: { color: "#87947D", fontSize: 10 },
+  counter: { color: "#87947D", fontSize: 11 },
   noteInput: {
     minHeight: 106,
     borderWidth: 1,
@@ -716,7 +716,7 @@ const s = appStyles({
   footerText: {
     textAlign: "center",
     color: "#7D8C73",
-    fontSize: 10,
+    fontSize: 11,
     marginTop: 10,
   },
 });

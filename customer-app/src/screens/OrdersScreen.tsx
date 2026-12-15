@@ -373,7 +373,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
         // Neutral fallback for any unknown future status without misleading financial claim
         return (
           <View style={[styles.statusBadge, styles.statusNeutral]}>
-            <View style={[styles.statusDot, { backgroundColor: '#6B7280' }]} />
+            <View style={[styles.statusDot, { backgroundColor: '#65736B' }]} />
             <Text style={[styles.statusBadgeText, { color: '#4B5563' }]}>
               {status ? status.replace(/_/g, ' ').toUpperCase() : 'ORDER RECORDED'}
             </Text>
@@ -484,7 +484,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
                     <Ionicons
                       name={item.refund.status === 'processed' ? 'checkmark-circle' : 'time-outline'}
                       size={15}
-                      color={item.refund.status === 'processed' ? '#065F46' : '#92400E'}
+                      color={item.refund.status === 'processed' ? '#24533F' : '#92400E'}
                     />
                     <View style={{ flex: 1 }}>
                       <Text style={styles.refundInfoTitle}>
@@ -750,7 +750,7 @@ const styles = appStyles({
     borderColor: '#FDE68A',
   },
   statusNeutral: {
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#EEF3EF',
   },
   conflictCardBox: {
     backgroundColor: '#FFFBEB',
@@ -812,11 +812,11 @@ const styles = appStyles({
   refundInfoTitle: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: '#166534',
+    color: '#24533F',
   },
   refundInfoSub: {
-    fontSize: 10.5,
-    color: '#15803D',
+    fontSize: 11,
+    color: '#24533F',
     fontFamily: 'monospace',
     marginTop: 1,
   },
@@ -826,7 +826,7 @@ const styles = appStyles({
     borderRadius: 3,
   },
   statusBadgeText: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: '800',
     letterSpacing: 0.4,
   },
@@ -871,7 +871,7 @@ const styles = appStyles({
     alignItems: 'flex-end',
   },
   priceLabel: {
-    fontSize: 9.5,
+    fontSize: 11,
     fontWeight: '800',
     color: colors.textMuted,
     letterSpacing: 0.5,

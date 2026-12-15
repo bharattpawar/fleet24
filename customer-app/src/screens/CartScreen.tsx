@@ -839,14 +839,14 @@ export const CartScreen: React.FC<CartScreenProps> = ({
 
 const styles = appStyles({
   checkoutOverview: { backgroundColor: colors.primaryDark, borderRadius: 26, padding: 22, marginBottom: 18 },
-  checkoutEyebrow: { color: colors.citrusLime, fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
+  checkoutEyebrow: { color: colors.citrusLime, fontSize: 11, fontWeight: '800', letterSpacing: 1.5 },
   checkoutHeading: { color: '#FFFFFF', fontSize: 28, fontWeight: '800', marginTop: 7, letterSpacing: -0.7 },
   checkoutSubtitle: { color: '#D7E7DD', fontSize: 13, marginTop: 5 },
   checkoutSteps: { flexDirection: 'row', gap: 6, marginTop: 16, marginBottom: 4 },
   checkoutStep: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 34 },
   checkoutStepNumber: { width: 22, height: 22, borderRadius: 11, backgroundColor: '#365E49', alignItems: 'center', justifyContent: 'center' },
   checkoutStepNumberText: { fontSize: 11, fontWeight: '700', color: colors.citrusLime },
-  checkoutStepLabel: { flex: 1, fontSize: 10, lineHeight: 14, color: '#FFFFFF', fontWeight: '600' },
+  checkoutStepLabel: { flex: 1, fontSize: 11, lineHeight: 14, color: '#FFFFFF', fontWeight: '600' },
   checkoutFooter: { fontSize: 11, lineHeight: 17, color: '#D7E7DD', marginTop: 12 },
   paymentFeedback: { flexDirection: 'row', gap: 12, padding: 18, margin: 16, borderRadius: 20, backgroundColor: colors.surfaceGreen, borderWidth: 1, borderColor: colors.border },
   paymentFeedbackTitle: { fontSize: 16, fontWeight: '800', color: colors.textPrimary },
@@ -969,7 +969,7 @@ const styles = appStyles({
     elevation: 2,
   },
   sectionHeader: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: '800',
     color: colors.textMuted,
     letterSpacing: 0.6,
@@ -998,7 +998,7 @@ const styles = appStyles({
     marginBottom: 4,
   },
   selectedAddressBadgeText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '800',
     color: colors.primaryDark,
   },
@@ -1159,7 +1159,7 @@ const styles = appStyles({
     flexDirection: 'column',
   },
   bottomLabel: {
-    fontSize: 9.5,
+    fontSize: 11,
     fontWeight: '800',
     color: colors.textMuted,
     letterSpacing: 0.6,

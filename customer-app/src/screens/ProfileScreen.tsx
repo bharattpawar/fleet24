@@ -424,7 +424,7 @@ const styles = appStyles({
     marginTop: 6,
   },
   roleTagText: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: '800',
     color: colors.primaryDark,
   },
@@ -564,7 +564,7 @@ const styles = appStyles({
     borderRadius: borderRadius.sm,
   },
   addressLabelText: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: '700',
     color: colors.textPrimary,
   },
@@ -575,7 +575,7 @@ const styles = appStyles({
     borderRadius: borderRadius.sm,
   },
   defaultBadgeText: {
-    fontSize: 9.5,
+    fontSize: 11,
     fontWeight: '800',
     color: colors.accent,
     letterSpacing: 0.3,

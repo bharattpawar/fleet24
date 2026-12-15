@@ -475,7 +475,7 @@ export const AuthModalScreen: React.FC<AuthModalScreenProps> = ({ onClose, onSuc
                 onPress={() => setOtp('123456')}
                 activeOpacity={0.8}
               >
-                <Ionicons name="key" size={14} color="#166534" />
+                <Ionicons name="key" size={14} color="#24533F" />
                 <Text style={styles.autofillDevText}>⚡ Tap to autofill test OTP: 123456</Text>
               </TouchableOpacity>
             )}
@@ -732,13 +732,13 @@ const styles = appStyles({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#15803D',
+    backgroundColor: '#24533F',
     borderRadius: borderRadius.lg,
     height: 50,
     paddingHorizontal: spacing.lg,
     marginBottom: spacing.md,
     gap: 8,
-    shadowColor: '#15803D',
+    shadowColor: '#24533F',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.25,
     shadowRadius: 5,
@@ -765,7 +765,7 @@ const styles = appStyles({
     gap: 6,
   },
   autofillDevText: {
-    color: '#166534',
+    color: '#24533F',
     fontSize: 12,
     fontWeight: '700',
   },

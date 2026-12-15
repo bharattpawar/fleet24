@@ -111,7 +111,7 @@ const styles = appStyles({
     borderColor: colors.borderLight,
   },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
-  header: { fontSize: 10.5, fontWeight: '800', color: colors.textMuted, letterSpacing: 0.6 },
+  header: { fontSize: 11, fontWeight: '800', color: colors.textMuted, letterSpacing: 0.6 },
   inputRow: {
     flexDirection: 'row',
     alignItems: 'center',

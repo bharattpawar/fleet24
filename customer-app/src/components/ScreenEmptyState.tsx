@@ -30,7 +30,7 @@ const styles = appStyles({
   card: { width: '100%', maxWidth: 460, padding: 26, borderRadius: 28, alignItems: 'center', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, boxShadow: '0px 12px 40px rgba(25,59,44,0.06)' },
   halo: { width: 112, height: 112, borderRadius: 56, backgroundColor: '#F4F8EF', alignItems: 'center', justifyContent: 'center', marginBottom: 24 },
   icon: { width: 86, height: 86, borderRadius: 30, backgroundColor: colors.surfaceGreen, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-6deg' }] },
-  eyebrow: { color: colors.primary, fontSize: 9, lineHeight: 15, fontWeight: '700', letterSpacing: 1.1, textAlign: 'center', marginBottom: 9 },
+  eyebrow: { color: colors.primary, fontSize: 11, lineHeight: 15, fontWeight: '700', letterSpacing: 1.1, textAlign: 'center', marginBottom: 9 },
   title: { color: colors.textPrimary, fontSize: 25, lineHeight: 32, fontWeight: '800', letterSpacing: -0.6, textAlign: 'center' },
   subtitle: { color: colors.textSecondary, fontSize: 14, lineHeight: 22, textAlign: 'center', marginTop: 12 },
   button: { marginTop: 26, width: '100%', borderRadius: 15 },

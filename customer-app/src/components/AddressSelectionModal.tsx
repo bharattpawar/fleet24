@@ -279,7 +279,7 @@ const styles = appStyles({
     borderRadius: borderRadius.sm,
   },
   defaultPillText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
     color: colors.primary,
   },

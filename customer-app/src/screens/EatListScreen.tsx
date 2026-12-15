@@ -704,7 +704,7 @@ const s = appStyles({
   },
   brandChip: { flexDirection: "row", alignItems: "center", gap: 7, flex: 1 },
   eyebrow: {
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: "700",
     letterSpacing: 1.4,
     color: "#D5E4C4",
@@ -800,7 +800,7 @@ const s = appStyles({
   },
   tabText: { color: "#647955", fontSize: 11, fontWeight: "700" },
   tabTextActive: { color: "#FFFFFF" },
-  tabCount: { color: "#859375", fontSize: 10 },
+  tabCount: { color: "#859375", fontSize: 11 },
   dateStrip: { gap: 8, paddingTop: 17, paddingBottom: 2 },
   datePill: {
     width: 63,
@@ -815,9 +815,9 @@ const s = appStyles({
     gap: 4,
   },
   datePillActive: { backgroundColor: "#E5F1BF", borderColor: "#B9CE8D" },
-  dateWeekday: { color: "#7B8C68", fontSize: 9, fontWeight: "700" },
+  dateWeekday: { color: "#7B8C68", fontSize: 11, fontWeight: "700" },
   dateNumber: { fontSize: 21, color: colors.primary, fontWeight: "800" },
-  dateDay: { fontSize: 10, color: colors.primary, fontWeight: "600" },
+  dateDay: { fontSize: 11, color: colors.primary, fontWeight: "600" },
   loading: { paddingVertical: 42, gap: 12, alignItems: "center" },
   groupHeading: {
     flexDirection: "row",
@@ -873,7 +873,7 @@ const s = appStyles({
   },
   diet: {
     color: "#82926B",
-    fontSize: 8,
+    fontSize: 11,
     letterSpacing: 0.8,
     fontWeight: "700",
   },
@@ -886,7 +886,7 @@ const s = appStyles({
   },
   restaurant: { color: "#7E8A74", fontSize: 11, lineHeight: 17, marginTop: 4 },
   price: { fontSize: 14, fontWeight: "700", color: "#486138", marginTop: 8 },
-  priceCaption: { fontSize: 9, fontWeight: "400", color: "#8B947E" },
+  priceCaption: { fontSize: 11, fontWeight: "400", color: "#8B947E" },
   remove: {
     width: 28,
     height: 32,
@@ -914,7 +914,7 @@ const s = appStyles({
     justifyContent: "center",
   },
   planEyebrow: {
-    fontSize: 8,
+    fontSize: 11,
     fontWeight: "700",
     letterSpacing: 1,
     color: "#8A9B70",
@@ -930,7 +930,7 @@ const s = appStyles({
   noteText: { flex: 1, color: "#798168", fontSize: 12, lineHeight: 19 },
   unavailable: {
     marginTop: 12,
-    fontSize: 10,
+    fontSize: 11,
     color: "#A37B42",
     lineHeight: 16,
   },
@@ -944,12 +944,12 @@ const s = appStyles({
     gap: 7,
   },
   savedLabel: {
-    fontSize: 8,
+    fontSize: 11,
     letterSpacing: 0.6,
     fontWeight: "700",
     color: "#99A38C",
   },
-  savedTime: { fontSize: 10, color: "#8D987F", marginTop: 4 },
+  savedTime: { fontSize: 11, color: "#8D987F", marginTop: 4 },
   edit: { minHeight: 36, paddingHorizontal: 10, justifyContent: "center" },
   editText: { color: "#6A8056", fontSize: 11, fontWeight: "600" },
   viewDish: {
@@ -1023,5 +1023,5 @@ const s = appStyles({
     gap: 7,
     marginVertical: 14,
   },
-  endText: { color: "#8A9A78", fontSize: 10 },
+  endText: { color: "#8A9A78", fontSize: 11 },
 });

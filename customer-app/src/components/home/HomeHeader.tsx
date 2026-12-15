@@ -313,10 +313,10 @@ const styles = appStyles({
   shortcutLabelSpacious: { fontSize: 12 },
   shortcutArt: { position: 'absolute', top: 5, width: 54, height: 48 },
   shortcutBadge: {
-    position: 'absolute', top: 40, backgroundColor: home.badge, color: '#FFFFFF', fontSize: 9, fontFamily: 'HomeBold', fontWeight: '900',
+    position: 'absolute', top: 40, backgroundColor: home.badge, color: '#FFFFFF', fontSize: 11, fontFamily: 'HomeBold', fontWeight: '900',
     paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, overflow: 'hidden',
   },
-  shortcutLabel: { color: home.onHeader, fontSize: 10, fontFamily: 'HomeBold', fontWeight: '800', letterSpacing: 0.4 },
+  shortcutLabel: { color: home.onHeader, fontSize: 11, fontFamily: 'HomeBold', fontWeight: '800', letterSpacing: 0.4 },
   shortcutLabelSelected: { color: home.onHeader },
 
   voice: { borderLeftWidth: 1, borderLeftColor: '#E6E6E6', paddingLeft: 8, minHeight: 28, justifyContent: 'center' },
@@ -330,7 +330,7 @@ const styles = appStyles({
   hintText: { color: home.muted, fontFamily: 'HomeRegular', fontSize: 15 },
   hintMoving: { flexShrink: 1 },
   vegCard: { width: 50, height: 56, borderRadius: 12, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', gap: 4 },
-  vegLabel: { color: home.ink, fontSize: 10, fontFamily: 'HomeBold', fontWeight: '900', letterSpacing: 0.4 },
+  vegLabel: { color: home.ink, fontSize: 11, fontFamily: 'HomeBold', fontWeight: '900', letterSpacing: 0.4 },
   vegTrack: { width: 32, height: 16, borderRadius: 8, backgroundColor: '#D7D9DE', justifyContent: 'center', paddingHorizontal: 1 },
   vegTrackOn: { backgroundColor: '#BFE8CC' },
   vegKnob: { width: 14, height: 14, borderRadius: 3, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
@@ -347,7 +347,7 @@ const styles = appStyles({
   bannerArtLeft: { left: -25 },
   bannerArtRight: { right: -25 },
   bannerCopy: { alignItems: 'center', paddingHorizontal: 94, gap: 2 },
-  bannerEyebrow: { color: home.cta, fontSize: 10, fontFamily: 'HomeBold', fontWeight: '900', letterSpacing: 1.2 },
+  bannerEyebrow: { color: home.cta, fontSize: 11, fontFamily: 'HomeBold', fontWeight: '900', letterSpacing: 1.2 },
   bannerTitle: { color: home.onHeader, fontSize: 19, lineHeight: 23, fontFamily: 'HomeBold', fontWeight: '900', letterSpacing: -0.5, textAlign: 'center' },
   bannerSubtitle: { color: home.onHeader, fontSize: 12, lineHeight: 17, fontFamily: 'HomeMedium', fontWeight: '600', textAlign: 'center' },
   bannerCta: { marginTop: 5, backgroundColor: home.cta, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 3 },
@@ -358,8 +358,8 @@ const styles = appStyles({
 
   tiles: { paddingHorizontal: G, paddingBottom: 2 },
   tile: { borderRadius: 12, backgroundColor: 'transparent', padding: 8, overflow: 'hidden' },
-  tileTitle: { color: home.onHeader, fontSize: 10, lineHeight: 14, fontFamily: 'HomeBold', fontWeight: '800', textAlign: 'center' },
+  tileTitle: { color: home.onHeader, fontSize: 11, lineHeight: 14, fontFamily: 'HomeBold', fontWeight: '800', textAlign: 'center' },
   tileTitleSpacious: { fontSize: 13, lineHeight: 18 },
-  tileSubtitle: { color: home.onHeaderMuted, fontSize: 8, lineHeight: 12, fontFamily: 'HomeMedium', fontWeight: '600', textAlign: 'center', letterSpacing: 0.2 },
+  tileSubtitle: { color: home.onHeaderMuted, fontSize: 11, lineHeight: 12, fontFamily: 'HomeMedium', fontWeight: '600', textAlign: 'center', letterSpacing: 0.2 },
   tileArt: { position: 'absolute', left: 2, bottom: 0 },
 });

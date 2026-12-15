@@ -155,7 +155,7 @@ export function RestaurantListItem({ outlet, facts, onPress, width }: { outlet: 
             {delivery ? <Text style={styles.deliveryText} numberOfLines={1}>{delivery}</Text> : null}
           </View>
           <View style={styles.outletRow}>
-            <Ionicons name="location-outline" size={13} color="#7D8799" />
+            <Ionicons name="location-outline" size={13} color="#65736B" />
             <Text style={styles.listOutlet} numberOfLines={1}>{outlet.outletName}</Text>
             <View style={styles.restaurantArrow}><Ionicons name="arrow-forward" size={14} color={home.accent} /></View>
           </View>
@@ -295,7 +295,7 @@ const styles = appStyles({
   pills: { flexDirection: 'row', marginHorizontal: G, padding: 4, borderRadius: 999, backgroundColor: home.pill },
   pill: { flex: 1, minHeight: 30, borderRadius: 999, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
   pillSelected: { backgroundColor: '#FFFFFF', boxShadow: '0px 1px 4px rgba(16, 25, 79, 0.16)' },
-  pillText: { color: '#4A4D55', fontSize: 10, fontFamily: 'HomeBold', fontWeight: '800', letterSpacing: 0 },
+  pillText: { color: '#4A4D55', fontSize: 11, fontFamily: 'HomeBold', fontWeight: '800', letterSpacing: 0 },
   pillTextSelected: { color: home.accent },
 
   dealRail: { paddingHorizontal: G, paddingTop: 18 },
@@ -303,7 +303,7 @@ const styles = appStyles({
   dimmed: { opacity: 0.55 },
   dealShade: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 9, paddingTop: 34, paddingBottom: 8, backgroundImage: photoShade },
   dealOffer: { color: '#FFFFFF', fontSize: 15, fontFamily: 'HomeBold', fontWeight: '900', letterSpacing: -0.4 },
-  dealOfferSub: { color: '#FFFFFF', fontSize: 10, fontFamily: 'HomeBold', fontWeight: '800', letterSpacing: 0.3 },
+  dealOfferSub: { color: '#FFFFFF', fontSize: 11, fontFamily: 'HomeBold', fontWeight: '800', letterSpacing: 0.3 },
   heart: { position: 'absolute', top: 6, right: 6, width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.22)' },
   listHeart: { top: 16, left: 82, right: undefined },
   gridHeart: { top: 16, right: 16 },
@@ -334,7 +334,7 @@ const styles = appStyles({
   statusTextClosed: { color: '#667085' },
   deliveryText: { color: '#465269', fontSize: 11, lineHeight: 16, fontFamily: 'HomeMedium', flexShrink: 1 },
   outletRow: { flexDirection: 'row', alignItems: 'center', gap: 4, borderTopWidth: 1, borderTopColor: '#F0F2F6', paddingTop: 7 },
-  listOutlet: { color: '#7D8799', fontSize: 11, lineHeight: 16, fontFamily: 'HomeRegular', flex: 1 },
+  listOutlet: { color: '#65736B', fontSize: 11, lineHeight: 16, fontFamily: 'HomeRegular', flex: 1 },
   restaurantArrow: { width: 23, height: 23, borderRadius: 8, backgroundColor: home.accentSoft, alignItems: 'center', justifyContent: 'center' },
 
   block: { marginTop: 22 },

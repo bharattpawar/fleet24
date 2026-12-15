@@ -174,19 +174,19 @@ const styles = appStyles({
   title: {
     fontSize: 20,
     fontWeight: '800',
-    color: '#111827',
+    color: '#17211B',
     textAlign: 'center',
     letterSpacing: -0.3,
   },
   orderNumberText: {
     fontSize: 13,
-    color: '#6B7280',
+    color: '#65736B',
     marginTop: 3,
     fontFamily: 'monospace',
     fontWeight: '600',
   },
   statusCard: {
-    backgroundColor: '#F9FAFB',
+    backgroundColor: '#F5F8F5',
     borderRadius: borderRadius.lg,
     borderWidth: 1,
     borderColor: '#E5E7EB',
@@ -202,7 +202,7 @@ const styles = appStyles({
   restaurantText: {
     fontSize: 13.5,
     fontWeight: '700',
-    color: '#1F2937',
+    color: '#17211B',
   },
   pillRow: {
     flexDirection: 'row',
@@ -234,7 +234,7 @@ const styles = appStyles({
   amountText: {
     fontSize: 15,
     fontWeight: '800',
-    color: '#111827',
+    color: '#17211B',
   },
   policyCard: {
     flexDirection: 'row',
@@ -271,6 +271,6 @@ const styles = appStyles({
   keepCartText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#6B7280',
+    color: '#65736B',
   },
 });

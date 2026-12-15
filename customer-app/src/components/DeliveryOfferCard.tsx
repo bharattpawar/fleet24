@@ -185,7 +185,7 @@ const styles = appStyles({
     borderRadius: borderRadius.full,
   },
   newOfferBadgeText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '800',
     color: '#FFFFFF',
     letterSpacing: 0.5,

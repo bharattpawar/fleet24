@@ -185,7 +185,7 @@ const s = appStyles({
     boxShadow: "0px 8px 25px rgba(0,0,0,0.18)",
   },
   toastTitle: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
-  toastText: { color: "#D8E7DB", fontSize: 10, marginTop: 3 },
+  toastText: { color: "#D8E7DB", fontSize: 11, marginTop: 3 },
   toastAction: { padding: 9, backgroundColor: "#D9F078", borderRadius: 10 },
   toastLink: { color: "#193B2C", fontSize: 12, fontWeight: "700" },
 });

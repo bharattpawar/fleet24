@@ -145,7 +145,7 @@ const styles = appStyles({
   infoCol: { flex: 1, minWidth: 0, paddingRight: 18 },
   badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
   discountTag: { backgroundColor: '#EAF5ED', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-  discountTagText: { color: colors.primary, fontSize: 9, fontWeight: '700' },
+  discountTagText: { color: colors.primary, fontSize: 11, fontWeight: '700' },
   name: { fontSize: 17, lineHeight: 23, fontWeight: '700', letterSpacing: -0.3, color: '#202326' },
   priceRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 7, marginTop: 7 },
   effectivePrice: { fontSize: 15, lineHeight: 21, fontWeight: '700', color: '#202326' },

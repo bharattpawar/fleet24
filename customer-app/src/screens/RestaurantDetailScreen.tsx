@@ -379,7 +379,7 @@ const styles = appStyles({
   },
   cartBadgeText: {
     color: '#FFFFFF',
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '800',
   },
   listContent: {

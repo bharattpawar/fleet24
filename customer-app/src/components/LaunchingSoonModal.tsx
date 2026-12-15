@@ -126,9 +126,9 @@ const styles = appStyles({
   dot: { position: 'absolute', width: 7, height: 7, borderRadius: 4, backgroundColor: '#A5C291' },
   launchBadge: { flexDirection: 'row', alignSelf: 'center', alignItems: 'center', gap: 6, backgroundColor: '#F0F5E8', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
   statusDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: '#4B7A43' },
-  launchLabel: { color: '#4B6C3F', fontSize: 8, lineHeight: 12, fontWeight: '700', letterSpacing: 1.1 },
+  launchLabel: { color: '#4B6C3F', fontSize: 11, lineHeight: 12, fontWeight: '700', letterSpacing: 1.1 },
   title: { fontSize: 31, lineHeight: 39, letterSpacing: -1.1, fontWeight: '800', color: colors.primaryDark, textAlign: 'center', marginTop: 12 },
   message: { fontSize: 14, lineHeight: 22, color: colors.textSecondary, textAlign: 'center', marginTop: 9 },
   button: { width: '100%', marginTop: 24, borderRadius: 16 },
-  footnote: { fontSize: 10, lineHeight: 16, color: '#83917D', textAlign: 'center', marginTop: 14 },
+  footnote: { fontSize: 11, lineHeight: 16, color: '#83917D', textAlign: 'center', marginTop: 14 },
 });

@@ -489,7 +489,7 @@ const styles = appStyles({
     overflow: 'hidden',
   },
   bannerGap: { marginTop: 6 },
-  railNotice: { color: home.muted, fontSize: 10, marginHorizontal: G, marginTop: 8, marginBottom: -10 },
+  railNotice: { color: home.muted, fontSize: 11, marginHorizontal: G, marginTop: 8, marginBottom: -10 },
   railBlock: { marginTop: 24 },
   block: { marginTop: 22 },
   blockTitle: { color: home.ink, fontSize: 17, fontFamily: 'HomeBold', fontWeight: '800', letterSpacing: -0.3, marginHorizontal: G, marginBottom: 12 },
@@ -515,7 +515,7 @@ const styles = appStyles({
   chipOn: { borderColor: home.accent, backgroundColor: home.accentSoft },
   chipText: { color: home.ink, fontSize: 13, fontFamily: 'HomeBold', fontWeight: '700' },
   chipTextOn: { color: home.accent },
-  listCount: { color: '#7D8799', fontSize: 12, lineHeight: 18, fontFamily: 'HomeRegular', marginHorizontal: G, marginTop: 10, marginBottom: 12 },
+  listCount: { color: '#65736B', fontSize: 12, lineHeight: 18, fontFamily: 'HomeRegular', marginHorizontal: G, marginTop: 10, marginBottom: 12 },
 
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
   loadingText: { fontSize: 14, color: home.muted },

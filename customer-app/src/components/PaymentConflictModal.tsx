@@ -92,7 +92,7 @@ export const PaymentConflictModal: React.FC<PaymentConflictModalProps> = ({
               <Text style={styles.amountLabel}>AMOUNT PAID</Text>
               <Text style={styles.amountValue}>{formattedAmount}</Text>
               <View style={styles.capturedBadge}>
-                <Ionicons name="checkmark-circle" size={12} color="#065F46" />
+                <Ionicons name="checkmark-circle" size={12} color="#24533F" />
                 <Text style={styles.capturedBadgeText}>CONFIRMED BY GATEWAY</Text>
               </View>
             </View>
@@ -187,13 +187,13 @@ const styles = appStyles({
   heroTitle: {
     fontSize: 22,
     fontWeight: '700',
-    color: '#1F2937',
+    color: '#17211B',
     textAlign: 'center',
     letterSpacing: -0.3,
   },
   orderNumberText: {
     fontSize: 14,
-    color: '#6B7280',
+    color: '#65736B',
     marginTop: spacing.xs,
     fontFamily: 'monospace',
   },
@@ -216,7 +216,7 @@ const styles = appStyles({
     marginRight: spacing.xs,
   },
   statusText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '800',
     color: '#92400E',
     letterSpacing: 0.5,
@@ -251,26 +251,26 @@ const styles = appStyles({
   cardHeaderTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#1F2937',
+    color: '#17211B',
   },
   amountBox: {
-    backgroundColor: '#F9FAFB',
+    backgroundColor: '#F5F8F5',
     borderRadius: borderRadius.md,
     padding: spacing.md,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#F3F4F6',
+    borderColor: '#EEF3EF',
   },
   amountLabel: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
-    color: '#6B7280',
+    color: '#65736B',
     letterSpacing: 0.8,
   },
   amountValue: {
     fontSize: 24,
     fontWeight: '800',
-    color: '#111827',
+    color: '#17211B',
     marginTop: 2,
     letterSpacing: -0.5,
   },
@@ -285,14 +285,14 @@ const styles = appStyles({
     marginTop: spacing.xs,
   },
   capturedBadgeText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
-    color: '#065F46',
+    color: '#24533F',
     letterSpacing: 0.3,
   },
   divider: {
     height: 1,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#EEF3EF',
     marginVertical: spacing.md,
   },
   detailRow: {
@@ -303,12 +303,12 @@ const styles = appStyles({
   },
   detailLabel: {
     fontSize: 12,
-    color: '#6B7280',
+    color: '#65736B',
   },
   detailValue: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#1F2937',
+    color: '#17211B',
   },
   monoText: {
     fontFamily: 'monospace',
@@ -352,6 +352,6 @@ const styles = appStyles({
   closeBtnText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#6B7280',
+    color: '#65736B',
   },
 });
