@@ -118,6 +118,11 @@ export class AdminRestaurantSettlementQueryDto {
   limit: number = 20;
 }
 
+/**
+ * Settles delivered orders with deliveredAt >= periodStart and < periodEnd (instants; a date
+ * without a time is UTC midnight, add an offset such as +05:30 for an India day). Orders already
+ * in a live settlement are skipped.
+ */
 export class GenerateSettlementDto {
   @IsNotEmpty()
   @IsUUID()

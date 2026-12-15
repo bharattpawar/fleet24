@@ -705,14 +705,18 @@ export class AdminFinanceService {
       );
     }
 
-    // Set to 'processing'
-    await this.db
+    // Set to 'processing' only if still approved, so two requests cannot both pay it out.
+    const [claimed] = await this.db
       .update(schema.riderPayouts)
       .set({
         status: 'processing',
         updatedAt: new Date(),
       })
-      .where(eq(schema.riderPayouts.id, payoutId));
+      .where(and(eq(schema.riderPayouts.id, payoutId), eq(schema.riderPayouts.status, 'approved')))
+      .returning({ id: schema.riderPayouts.id });
+    if (!claimed) {
+      throw new ConflictException('This payout was just taken by another request.');
+    }
 
     // 2. Delegate to payout provider abstraction
     let providerResult: PayoutProviderResult;
@@ -862,19 +866,33 @@ export class AdminFinanceService {
   // ==========================================
 
   /**
-   * Calculate and generate periodic settlement for a restaurant.
-   * Scans delivered orders within [periodStart, periodEnd] for the restaurant.
-   * Net Payable = Gross Orders (itemTotal) - Commission - Refunds.
+   * Generates a settlement for the delivered orders of a restaurant in [periodStart, periodEnd).
+   *
+   * Period: a half-open interval of instants (start inclusive, end exclusive). Date-only values
+   * mean UTC midnight; send an offset (e.g. +05:30) to settle an India day. Consecutive periods
+   * that share a boundary never overlap.
+   *
+   * Orders: each delivered order is in at most one live settlement (primary key on
+   * restaurant_settlement_orders), so overlapping or repeated requests only pick up orders that
+   * are not settled yet. Settlements of one restaurant are generated one at a time.
+   *
+   * Refunds: only processed refunds of this restaurant's DELIVERED orders count, whether the
+   * order is in this settlement or in an earlier one (a refund processed after its order was
+   * settled is deducted from the next settlement). The restaurant never received money for an
+   * order that was cancelled or rejected, so refunds of those are not deducted. A refund is
+   * deducted at most up to its amount (across all settlements) and per order at most up to the
+   * order's item total, because tax and delivery fee were never part of what the restaurant earns.
+   *
+   * Retry: the same restaurant and exact period returns the existing settlement unless it failed.
    */
   async generateRestaurantSettlement(adminUserId: string, dto: GenerateSettlementDto) {
     const periodStart = new Date(dto.periodStart);
     const periodEnd = new Date(dto.periodEnd);
 
-    if (periodStart > periodEnd) {
-      throw new BadRequestException('periodStart cannot be after periodEnd');
+    if (periodStart >= periodEnd) {
+      throw new BadRequestException('periodStart must be before periodEnd (the end is exclusive)');
     }
 
-    // 1. Verify restaurant exists
     const [restaurant] = await this.db
       .select()
       .from(schema.restaurants)
@@ -884,120 +902,153 @@ export class AdminFinanceService {
       throw new NotFoundException(`Restaurant with ID ${dto.restaurantId} not found`);
     }
 
-    // 2. Fetch delivered orders for the restaurant within the period (joining restaurant_outlets)
-    const eligibleOrders = await this.db
-      .select({
-        id: schema.orders.id,
-        orderNumber: schema.orders.orderNumber,
-        itemTotal: schema.orders.itemTotal,
-        taxAmount: schema.orders.taxAmount,
-        deliveredAt: schema.orders.deliveredAt,
-      })
-      .from(schema.orders)
-      .innerJoin(
-        schema.restaurantOutlets,
-        eq(schema.orders.outletId, schema.restaurantOutlets.id),
-      )
-      .where(
-        and(
-          eq(schema.restaurantOutlets.restaurantId, dto.restaurantId),
-          eq(schema.orders.status, 'delivered'),
-          gte(schema.orders.deliveredAt, periodStart),
-          lte(schema.orders.deliveredAt, periodEnd),
-        ),
+    const baseKey = `rest_settlement_${dto.restaurantId}_${periodStart.getTime()}_${periodEnd.getTime()}`;
+    const money = (n: number) => Math.round(n * 100) / 100;
+
+    return this.db.transaction(async (tx) => {
+      // One settlement run per restaurant at a time; released when this transaction ends.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${'restaurant_settlement:' + dto.restaurantId}, 0))`);
+
+      const sameRequests = await tx
+        .select()
+        .from(schema.restaurantSettlements)
+        .where(
+          and(
+            eq(schema.restaurantSettlements.restaurantId, dto.restaurantId),
+            sql`${schema.restaurantSettlements.idempotencyKey} like ${baseKey + '%'}`,
+          ),
+        );
+      const live = sameRequests.find((row) => row.status !== 'failed');
+      if (live) return live; // a retry of the same request
+
+      const eligibleOrders = await tx
+        .select({
+          id: schema.orders.id,
+          itemTotal: schema.orders.itemTotal,
+          taxAmount: schema.orders.taxAmount,
+          discountAmount: schema.orders.discountAmount,
+          totalPayable: schema.orders.totalPayable,
+        })
+        .from(schema.orders)
+        .innerJoin(schema.restaurantOutlets, eq(schema.orders.outletId, schema.restaurantOutlets.id))
+        .where(
+          and(
+            eq(schema.restaurantOutlets.restaurantId, dto.restaurantId),
+            eq(schema.orders.status, 'delivered'),
+            gte(schema.orders.deliveredAt, periodStart),
+            sql`${schema.orders.deliveredAt} < ${periodEnd}`,
+            sql`not exists (select 1 from restaurant_settlement_orders so where so.order_id = ${schema.orders.id})`,
+          ),
+        );
+
+      if (eligibleOrders.length === 0) {
+        throw new BadRequestException(
+          `No unsettled delivered orders for restaurant ${dto.restaurantId} from ${dto.periodStart} up to ${dto.periodEnd}`,
+        );
+      }
+
+      const settings = (await this.settingsService.getActiveSettings()).settings;
+      let grossTotal = 0;
+      let totalTax = 0;
+      let commissionTotal = 0;
+      const perOrder = eligibleOrders.map((ord) => {
+        const itemTotal = parseFloat(ord.itemTotal || '0');
+        // Per order, so a fixed commission per order is charged once for every order.
+        const commission = this.settingsService.calculateRestaurantCommission({
+          settings,
+          itemTotal,
+          discountAmount: parseFloat(ord.discountAmount || '0'),
+          totalPayable: parseFloat(ord.totalPayable || '0'),
+        }).totalCommission;
+        grossTotal += itemTotal;
+        totalTax += parseFloat(ord.taxAmount || '0');
+        commissionTotal += commission;
+        return { id: ord.id, itemTotal, commission };
+      });
+      grossTotal = money(grossTotal);
+      commissionTotal = money(commissionTotal);
+
+      // Refund claims: processed refunds of delivered orders in this batch or settled earlier.
+      const batchIds = perOrder.map((o) => o.id);
+      const refundRows = await tx.execute(sql`
+        select r.id as refund_id, r.amount as refund_amount, o.id as order_id, o.item_total as item_total,
+          coalesce((select sum(c.amount) from restaurant_settlement_refund_claims c where c.refund_id = r.id), 0) as claimed,
+          coalesce((select sum(c.amount) from restaurant_settlement_refund_claims c where c.order_id = o.id), 0) as order_claimed
+        from refunds r
+        join payments p on p.id = r.payment_id
+        join orders o on o.id = p.order_id
+        join restaurant_outlets ro on ro.id = o.outlet_id
+        where ro.restaurant_id = ${dto.restaurantId}
+          and r.status = 'processed'
+          and o.status = 'delivered'
+          and (o.id in (${sql.join(batchIds.map((id) => sql`${id}::uuid`), sql`, `)})
+               or exists (select 1 from restaurant_settlement_orders so where so.order_id = o.id))
+        order by r.created_at, r.id
+      `);
+
+      let payableLeft = money(grossTotal - commissionTotal);
+      const orderClaimed = new Map<string, number>();
+      const refundClaimed = new Map<string, number>();
+      const claims: Array<{ refundId: string; orderId: string; amount: number }> = [];
+      for (const row of refundRows.rows as any[]) {
+        const alreadyOnOrder = orderClaimed.get(row.order_id) ?? parseFloat(row.order_claimed);
+        const alreadyOnRefund = refundClaimed.get(row.refund_id) ?? parseFloat(row.claimed);
+        const refundLeft = parseFloat(row.refund_amount) - alreadyOnRefund;
+        const orderCapLeft = parseFloat(row.item_total) - alreadyOnOrder;
+        const amount = money(Math.min(refundLeft, orderCapLeft, payableLeft));
+        if (amount <= 0) continue;
+        claims.push({ refundId: row.refund_id, orderId: row.order_id, amount });
+        orderClaimed.set(row.order_id, alreadyOnOrder + amount);
+        refundClaimed.set(row.refund_id, alreadyOnRefund + amount);
+        payableLeft = money(payableLeft - amount);
+      }
+      const refundDeductions = money(claims.reduce((sum, c) => sum + c.amount, 0));
+      const netPayable = money(grossTotal - commissionTotal - refundDeductions);
+
+      const [settlement] = await tx
+        .insert(schema.restaurantSettlements)
+        .values({
+          restaurantId: dto.restaurantId,
+          periodStart,
+          periodEnd,
+          grossOrderAmount: grossTotal.toFixed(2),
+          commissionAmount: commissionTotal.toFixed(2),
+          taxAmount: totalTax.toFixed(2),
+          refundDeductions: refundDeductions.toFixed(2),
+          netPayableAmount: netPayable.toFixed(2),
+          currency: 'INR',
+          status: 'pending',
+          settlementReference: `SETTLE_${restaurant.name.substring(0, 3).toUpperCase()}_${Date.now().toString().slice(-6)}`,
+          idempotencyKey: sameRequests.length === 0 ? baseKey : `${baseKey}_retry${sameRequests.length}`,
+        })
+        .returning();
+
+      // The primary key on order_id is the final guard: it fails the whole transaction if an
+      // order was claimed by any other writer.
+      await tx.insert(schema.restaurantSettlementOrders).values(
+        perOrder.map((o) => ({
+          orderId: o.id,
+          settlementId: settlement.id,
+          itemTotal: o.itemTotal.toFixed(2),
+          commissionAmount: o.commission.toFixed(2),
+        })),
       );
+      if (claims.length > 0) {
+        await tx.insert(schema.restaurantSettlementRefundClaims).values(
+          claims.map((c) => ({
+            settlementId: settlement.id,
+            refundId: c.refundId,
+            orderId: c.orderId,
+            amount: c.amount.toFixed(2),
+          })),
+        );
+      }
 
-    if (eligibleOrders.length === 0) {
-      throw new BadRequestException(
-        `No delivered orders found for restaurant ${dto.restaurantId} between ${dto.periodStart} and ${dto.periodEnd}`,
+      this.logger.log(
+        `Restaurant settlement generated: ${settlement.id} for restaurant ${dto.restaurantId}. Gross: ₹${grossTotal.toFixed(2)}, Net: ₹${netPayable.toFixed(2)}`,
       );
-    }
-
-    // 3. Compute Gross item total and Tax
-    let grossTotal = 0;
-    let totalTax = 0;
-
-    for (const ord of eligibleOrders) {
-      grossTotal += parseFloat(ord.itemTotal || '0.00');
-      totalTax += parseFloat(ord.taxAmount || '0.00');
-    }
-
-    // 4. Fetch refunded orders for this restaurant within the period (if any)
-    const refundedPayments = await this.db
-      .select({
-        orderId: schema.payments.orderId,
-        refundAmount: schema.refunds.amount,
-      })
-      .from(schema.refunds)
-      .innerJoin(schema.payments, eq(schema.refunds.paymentId, schema.payments.id))
-      .innerJoin(schema.orders, eq(schema.payments.orderId, schema.orders.id))
-      .innerJoin(
-        schema.restaurantOutlets,
-        eq(schema.orders.outletId, schema.restaurantOutlets.id),
-      )
-      .where(
-        and(
-          eq(schema.restaurantOutlets.restaurantId, dto.restaurantId),
-          eq(schema.refunds.status, 'processed'),
-          gte(schema.refunds.createdAt, periodStart),
-          lte(schema.refunds.createdAt, periodEnd),
-        ),
-      );
-
-    let totalRefundDeductions = 0;
-    for (const ref of refundedPayments) {
-      totalRefundDeductions += parseFloat(ref.refundAmount || '0.00');
-    }
-
-    // Resolve active settings for restaurant commission basis and percentage
-    const activeSettingsInfo = await this.settingsService.getActiveSettings();
-    const commCalc = this.settingsService.calculateRestaurantCommission({
-      settings: activeSettingsInfo.settings,
-      itemTotal: grossTotal,
+      return settlement;
     });
-
-    const commissionAmount = commCalc.totalCommission;
-
-    // Net payable = Gross item total - Commission - Refund deductions
-    const netPayable = Math.max(0, grossTotal - commissionAmount - totalRefundDeductions);
-
-    const idempotencyKey = `rest_settlement_${dto.restaurantId}_${periodStart.getTime()}_${periodEnd.getTime()}`;
-
-    // Prevent duplicate settlement for same restaurant & exact period
-    const [existing] = await this.db
-      .select()
-      .from(schema.restaurantSettlements)
-      .where(eq(schema.restaurantSettlements.idempotencyKey, idempotencyKey));
-
-    if (existing) {
-      throw new ConflictException(
-        `A settlement for this restaurant for period ${dto.periodStart} to ${dto.periodEnd} already exists (ID: ${existing.id})`,
-      );
-    }
-
-    const [settlement] = await this.db
-      .insert(schema.restaurantSettlements)
-      .values({
-        restaurantId: dto.restaurantId,
-        periodStart,
-        periodEnd,
-        grossOrderAmount: grossTotal.toFixed(2),
-        commissionAmount: commissionAmount.toFixed(2),
-        taxAmount: totalTax.toFixed(2),
-        refundDeductions: totalRefundDeductions.toFixed(2),
-        netPayableAmount: netPayable.toFixed(2),
-        currency: 'INR',
-        status: 'pending',
-        settlementReference: `SETTLE_${restaurant.name.substring(0, 3).toUpperCase()}_${Date.now().toString().slice(-6)}`,
-        idempotencyKey,
-      })
-      .returning();
-
-    this.logger.log(
-      `Restaurant settlement generated: ${settlement.id} for restaurant ${dto.restaurantId}. Gross: ₹${grossTotal.toFixed(2)}, Net: ₹${netPayable.toFixed(2)}`,
-    );
-
-    return settlement;
   }
 
   /**
@@ -1072,6 +1123,7 @@ export class AdminFinanceService {
 
     if (providerResult.success) {
       return await this.db.transaction(async (tx) => {
+        // Only the first of two concurrent requests finds it still approved.
         const [updated] = await tx
           .update(schema.restaurantSettlements)
           .set({
@@ -1079,8 +1131,16 @@ export class AdminFinanceService {
             settledAt: now,
             updatedAt: now,
           })
-          .where(eq(schema.restaurantSettlements.id, settlementId))
+          .where(
+            and(
+              eq(schema.restaurantSettlements.id, settlementId),
+              eq(schema.restaurantSettlements.status, 'approved'),
+            ),
+          )
           .returning();
+        if (!updated) {
+          throw new ConflictException('This settlement was just processed by another request.');
+        }
 
         // Write ledger debit record
         await this.recordTransaction(
@@ -1107,17 +1167,25 @@ export class AdminFinanceService {
         return updated;
       });
     } else {
-      const [failed] = await this.db
-        .update(schema.restaurantSettlements)
-        .set({
-          status: 'failed',
-          failureReason: providerResult.failureReason || 'Settlement transfer failed',
-          updatedAt: now,
-        })
-        .where(eq(schema.restaurantSettlements.id, settlementId))
-        .returning();
-
-      return failed;
+      // A failed settlement releases its orders and refund claims for the next one.
+      return await this.db.transaction(async (tx) => {
+        const [failed] = await tx
+          .update(schema.restaurantSettlements)
+          .set({
+            status: 'failed',
+            failureReason: providerResult.failureReason || 'Settlement transfer failed',
+            updatedAt: now,
+          })
+          .where(eq(schema.restaurantSettlements.id, settlementId))
+          .returning();
+        await tx
+          .delete(schema.restaurantSettlementOrders)
+          .where(eq(schema.restaurantSettlementOrders.settlementId, settlementId));
+        await tx
+          .delete(schema.restaurantSettlementRefundClaims)
+          .where(eq(schema.restaurantSettlementRefundClaims.settlementId, settlementId));
+        return failed;
+      });
     }
   }
 

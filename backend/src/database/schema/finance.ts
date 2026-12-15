@@ -18,6 +18,7 @@ import {
   settlementStatusEnum,
 } from './enums';
 import { orders } from './orders';
+import { refunds } from './payments';
 import { users } from './users';
 import { riders } from './deliveries';
 import { restaurants } from './restaurants';
@@ -153,3 +154,50 @@ export const restaurantSettlementsRelations = relations(restaurantSettlements, (
   }),
 }));
 
+
+/**
+ * Orders that belong to a live restaurant settlement. The primary key is what stops the same
+ * payable order being settled twice, whatever the periods or concurrency. Rows go when the
+ * settlement fails, so those orders can be settled again.
+ */
+export const restaurantSettlementOrders = pgTable(
+  'restaurant_settlement_orders',
+  {
+    orderId: uuid('order_id')
+      .primaryKey()
+      .references(() => orders.id, { onDelete: 'restrict' }),
+    settlementId: uuid('settlement_id')
+      .notNull()
+      .references(() => restaurantSettlements.id, { onDelete: 'cascade' }),
+    itemTotal: numeric('item_total', { precision: 12, scale: 2 }).notNull(),
+    commissionAmount: numeric('commission_amount', { precision: 12, scale: 2 }).default('0.00').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index('restaurant_settlement_orders_settlement_idx').on(table.settlementId)],
+);
+
+/**
+ * Amounts of processed refunds already deducted from restaurant payables. A refund's claims
+ * add up to at most its amount, so a refund is never deducted twice.
+ */
+export const restaurantSettlementRefundClaims = pgTable(
+  'restaurant_settlement_refund_claims',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    settlementId: uuid('settlement_id')
+      .notNull()
+      .references(() => restaurantSettlements.id, { onDelete: 'cascade' }),
+    refundId: uuid('refund_id')
+      .notNull()
+      .references(() => refunds.id, { onDelete: 'restrict' }),
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => orders.id, { onDelete: 'restrict' }),
+    amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('restaurant_settlement_refund_claims_refund_idx').on(table.refundId),
+    index('restaurant_settlement_refund_claims_order_idx').on(table.orderId),
+  ],
+);

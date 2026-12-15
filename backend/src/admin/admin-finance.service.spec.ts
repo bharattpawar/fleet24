@@ -371,7 +371,9 @@ describe('AdminFinanceService', () => {
 
       mockDb.update.mockReturnValue({
         set: jest.fn().mockReturnValue({
-          where: jest.fn().mockResolvedValue([]),
+          where: jest.fn().mockReturnValue({
+            returning: jest.fn().mockResolvedValue([{ id: 'payout-1' }]),
+          }),
         }),
       });
 
@@ -416,51 +418,8 @@ describe('AdminFinanceService', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('should throw ConflictException if settlement for exact period already exists', async () => {
-      mockDb.select
-        // 1. Restaurant exists
-        .mockReturnValueOnce({
-          from: jest.fn().mockReturnValue({
-            where: jest.fn().mockResolvedValue([{ id: 'rest-1', name: 'Pizza Place' }]),
-          }),
-        })
-        // 2. Delivered orders
-        .mockReturnValueOnce({
-          from: jest.fn().mockReturnValue({
-            innerJoin: jest.fn().mockReturnValue({
-              where: jest.fn().mockResolvedValue([
-                { id: 'ord-1', itemTotal: '500.00', taxAmount: '25.00' },
-              ]),
-            }),
-          }),
-        })
-        // 3. Refunds
-        .mockReturnValueOnce({
-          from: jest.fn().mockReturnValue({
-            innerJoin: jest.fn().mockReturnValue({
-              innerJoin: jest.fn().mockReturnValue({
-                innerJoin: jest.fn().mockReturnValue({
-                  where: jest.fn().mockResolvedValue([]),
-                }),
-              }),
-            }),
-          }),
-        })
-        // 4. Duplicate idempotency check
-        .mockReturnValueOnce({
-          from: jest.fn().mockReturnValue({
-            where: jest.fn().mockResolvedValue([{ id: 'existing-settle-id' }]),
-          }),
-        });
-
-      await expect(
-        service.generateRestaurantSettlement('admin-1', {
-          restaurantId: 'rest-1',
-          periodStart: '2026-10-01T00:00:00.000Z',
-          periodEnd: '2026-10-15T00:00:00.000Z',
-        }),
-      ).rejects.toThrow(ConflictException);
-    });
+    // Duplicate, overlap, refund and concurrency behaviour needs a real database:
+    // see admin-finance.settlement.integration.spec.ts.
   });
 });
 
