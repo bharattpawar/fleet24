@@ -54,6 +54,7 @@ import { OrdersScreen } from './src/screens/OrdersScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
 import { AuthModalScreen } from './src/screens/AuthModalScreen';
 import { DeliveryTrackingScreen } from './src/screens/DeliveryTrackingScreen';
+import { ScreenTransition } from './src/components/motion/ScreenTransition';
 
 type Tab = 'home' | 'eatlist' | 'orders' | 'profile';
 
@@ -192,7 +193,7 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
       <StatusBar style={onHome ? 'light' : 'dark'} />
 
       {/* Screen Body */}
-      <View style={[styles.body, !showNav && { paddingBottom: insets.bottom }]}>{renderContent()}</View>
+      <View style={[styles.body, !showNav && { paddingBottom: insets.bottom }]}><ScreenTransition screenKey={trackingOrderId ? `track-${trackingOrderId}` : isCartVisible ? 'cart' : selectedOutlet ? `outlet-${selectedOutlet.id}` : activeTab}>{renderContent()}</ScreenTransition></View>
 
       {/* The four customer destinations; checkout stays above the navigation. */}
       {showNav && (
