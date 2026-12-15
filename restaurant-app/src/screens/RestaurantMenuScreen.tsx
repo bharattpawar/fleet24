@@ -684,7 +684,7 @@ export const RestaurantMenuScreen: React.FC<{ onNavigateToOutlets?: () => void }
                 <Switch
                   value={formIsAvailable}
                   onValueChange={setFormIsAvailable}
-                  trackColor={{ false: '#6B7280', true: colors.online }}
+                  trackColor={{ false: '#8A928C', true: colors.online }}
                   thumbColor={colors.textWhite}
                 />
               </View>
@@ -1004,7 +1004,7 @@ const styles = appStyles({
     color: colors.vegGreen,
   },
   overrideBadgeText: {
-    fontSize: 10,
+    fontSize: 11,
     color: colors.pendingDark,
     fontWeight: '700',
   },

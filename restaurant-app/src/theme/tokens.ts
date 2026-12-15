@@ -38,9 +38,9 @@ export const colors = {
   ready: '#059669',            // Emerald Green (Food ready for pickup)
   readyLight: '#D1FAE5',
   readyDark: '#065F46',
-  delivered: '#4B5563',        // Neutral Gray (Completed)
-  deliveredLight: '#F3F4F6',
-  deliveredDark: '#1F2937',
+  delivered: '#5F6E66',        // Neutral Gray (Completed)
+  deliveredLight: '#EEF3EF',
+  deliveredDark: '#17211B',
   rejected: '#DC2626',         // Red (Cancelled / Rejected)
   rejectedLight: '#FEE2E2',
   rejectedDark: '#991B1B',
@@ -48,8 +48,8 @@ export const colors = {
   // Alert & Switch
   online: '#059669',           // Accepting orders
   onlineLight: '#D1FAE5',
-  offline: '#9CA3AF',          // Paused / Not accepting orders
-  offlineLight: '#F3F4F6',
+  offline: '#8A928C',          // Paused / Not accepting orders
+  offlineLight: '#EEF3EF',
 
   // Dietary indicators
   vegGreen: '#16A34A',
@@ -70,7 +70,7 @@ export const colors = {
   // Dividers & Borders
   border: '#E0E9E2',
   borderLight: '#EDF2EE',
-  borderMedium: '#D1D5DB',
+  borderMedium: '#D3DED6',
   borderDark: '#2C3A31',
 
   // Shadows

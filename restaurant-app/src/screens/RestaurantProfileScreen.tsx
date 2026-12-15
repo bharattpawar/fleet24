@@ -83,7 +83,7 @@ export const RestaurantProfileScreen: React.FC<RestaurantProfileScreenProps> = (
     }
     return {
       label: (staffUser?.designation || 'KITCHEN CREW').toUpperCase(),
-      color: '#E5E7EB',
+      color: '#E0E9E2',
       bgColor: 'rgba(255, 255, 255, 0.12)',
       borderColor: 'rgba(255, 255, 255, 0.25)',
       icon: 'restaurant-outline' as const,
@@ -460,7 +460,7 @@ const styles = appStyles({
     backgroundColor: colors.pending,
   },
   activePillText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '800',
   },
   pillTextOpen: {
@@ -540,7 +540,7 @@ const styles = appStyles({
     borderColor: colors.borderMedium,
   },
   statChipLabel: {
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: '800',
     color: colors.textSecondary,
     letterSpacing: 0.5,

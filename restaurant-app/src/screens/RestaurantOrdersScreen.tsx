@@ -877,7 +877,7 @@ const styles = appStyles({
     borderColor: colors.rejected,
   },
   quickChipText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '600',
     color: colors.textSecondary,
   },

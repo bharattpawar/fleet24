@@ -417,9 +417,9 @@ export const RestaurantOutletsScreen: React.FC<RestaurantOutletsScreenProps> = (
                       value={item.isAcceptingOrders}
                       onValueChange={(val) => handleToggleAcceptance(item, val)}
                       disabled={isToggling || !item.isActive}
-                      trackColor={{ false: '#6B7280', true: colors.online }}
+                      trackColor={{ false: '#8A928C', true: colors.online }}
                       thumbColor={colors.textWhite}
-                      ios_backgroundColor="#6B7280"
+                      ios_backgroundColor="#8A928C"
                       style={{ transform: [{ scaleX: 0.8 }, { scaleY: 0.8 }] }}
                     />
                   </View>
@@ -936,7 +936,7 @@ const styles = appStyles({
     borderRadius: borderRadius.full,
   },
   activeTagText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '800',
     color: colors.primaryDark,
     letterSpacing: 0.3,
@@ -948,7 +948,7 @@ const styles = appStyles({
     borderRadius: borderRadius.full,
   },
   disabledTagText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '800',
     color: colors.rejectedDark,
   },
@@ -962,7 +962,7 @@ const styles = appStyles({
     gap: 2,
   },
   switchStatus: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '800',
     letterSpacing: 0.5,
   },
@@ -1271,7 +1271,7 @@ const styles = appStyles({
     backgroundColor: colors.rejectedLight,
   },
   closedChipText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '800',
     color: colors.primaryDark,
   },
@@ -1287,7 +1287,7 @@ const styles = appStyles({
     alignItems: 'center',
   },
   timeLabel: {
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: '700',
     color: colors.textSecondary,
     marginBottom: 2,
