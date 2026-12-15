@@ -41,6 +41,19 @@ export class CartController {
     return this.cartService.getCart(user.userId);
   }
 
+  /**
+   * POST /api/v1/cart/mutations/:mutationId/resolve
+   * Settles an add with an unknown outcome: 'applied', or 'cancelled' and it can never apply.
+   */
+  @Post('mutations/:mutationId/resolve')
+  @HttpCode(HttpStatus.OK)
+  async resolveMutation(
+    @CurrentUser() user: AuthenticatedUserPayload,
+    @Param('mutationId', new ParseUUIDPipe()) mutationId: string,
+  ) {
+    return this.cartService.resolveMutation(user.userId, mutationId);
+  }
+
   @Post('items')
   @HttpCode(HttpStatus.OK)
   async addItem(

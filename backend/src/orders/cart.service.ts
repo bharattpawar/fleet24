@@ -62,6 +62,9 @@ export interface CalculatedCartSummary {
   totalPayable: number;
 }
 
+/** request_hash of an add the customer cancelled before it was applied. */
+const VOIDED_MUTATION = 'void';
+
 @Injectable()
 export class CartService {
   private readonly logger = new Logger(CartService.name);
@@ -357,6 +360,9 @@ export class CartService {
             ),
           );
         if (applied) {
+          if (applied.requestHash === VOIDED_MUTATION) {
+            throw new UnprocessableEntityException('This add was cancelled and will not be applied.');
+          }
           if (applied.requestHash !== requestHash) {
             throw new UnprocessableEntityException('This mutationId was already used for a different cart change.');
           }
@@ -477,6 +483,30 @@ export class CartService {
     });
 
     return this.getCart(customerId);
+  }
+
+  /**
+   * Settles an add whose outcome the client does not know, for good. Under the customer lock it
+   * either finds the add already applied, or records the id as void so that a copy still on its way
+   * can never be applied later. After this answer the cart cannot change because of that add.
+   */
+  async resolveMutation(customerId: string, mutationId: string): Promise<{ outcome: 'applied' | 'cancelled' }> {
+    return this.withCartLock(customerId, async (tx) => {
+      const [record] = await tx
+        .select({ requestHash: schema.cartMutations.requestHash })
+        .from(schema.cartMutations)
+        .where(
+          and(
+            eq(schema.cartMutations.customerId, customerId),
+            eq(schema.cartMutations.mutationId, mutationId),
+          ),
+        );
+      if (record) {
+        return { outcome: record.requestHash === VOIDED_MUTATION ? ('cancelled' as const) : ('applied' as const) };
+      }
+      await tx.insert(schema.cartMutations).values({ customerId, mutationId, requestHash: VOIDED_MUTATION });
+      return { outcome: 'cancelled' as const };
+    });
   }
 
   /**

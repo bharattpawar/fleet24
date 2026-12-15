@@ -220,4 +220,21 @@ describe('CartService add idempotency (database)', () => {
     await add(users[0], id);
     expect(await quantity(users[0])).toBe(2);
   });
+
+  it('cancelling an unapplied add means a late copy can never apply', async () => {
+    const id = randomUUID();
+    await expect(service.resolveMutation(users[0], id)).resolves.toEqual({ outcome: 'cancelled' });
+    await expect(add(users[0], id)).rejects.toMatchObject({ status: 422 });
+    expect(await quantity(users[0])).toBe(0);
+    await expect(service.resolveMutation(users[0], id)).resolves.toEqual({ outcome: 'cancelled' });
+  });
+
+  it('a late add racing its cancellation ends in exactly one definite outcome', async () => {
+    for (let i = 0; i < 10; i += 1) {
+      await db.delete(schema.customerCarts).where(eq(schema.customerCarts.customerId, users[0]));
+      const id = randomUUID();
+      const [settled] = await Promise.all([service.resolveMutation(users[0], id), add(users[0], id).catch(() => undefined)]);
+      expect(await quantity(users[0])).toBe(settled.outcome === 'applied' ? 2 : 0);
+    }
+  });
 });
