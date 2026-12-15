@@ -115,7 +115,7 @@ export const RiderRegistrationScreen: React.FC<Props> = ({ initial, onCancel, on
 
 const styles = appStyles({
   intro: { gap: 7, paddingHorizontal: 4, paddingVertical: 4 },
-  eyebrow: { fontFamily: 'StartupBold', fontSize: 9, letterSpacing: 1.2, color: '#647A54' },
+  eyebrow: { fontFamily: 'StartupBold', fontSize: 11, letterSpacing: 1.2, color: '#647A54' },
   title: { fontFamily: 'StartupBold', fontSize: 26, lineHeight: 33, letterSpacing: -0.7, color: colors.primary },
   vehicles: { flexDirection: 'row', flexWrap: 'wrap', gap: 9 },
   vehicle: { flexBasis: '45%', flexGrow: 1, minHeight: 105, padding: 13, borderWidth: 1, borderColor: '#DFE7D6', borderRadius: 16, backgroundColor: '#FAFCF7' },

@@ -163,7 +163,7 @@ export const RiderMap: React.FC<RiderMapProps> = ({
       icon: {
         path: maps.SymbolPath.CIRCLE,
         scale: 9,
-        fillColor: gpsActive ? '#24533F' : isOnline ? '#D97706' : '#6B7280',
+        fillColor: gpsActive ? '#24533F' : isOnline ? '#D97706' : '#8A928C',
         fillOpacity: 1,
         strokeColor: '#FFFFFF',
         strokeWeight: 3,

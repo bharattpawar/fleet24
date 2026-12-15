@@ -406,13 +406,13 @@ export const ActiveDeliveryView: React.FC<ActiveDeliveryViewProps> = ({
 
 const styles = appStyles({
   routeFocus: { backgroundColor: colors.primaryDark, padding: 20, borderRadius: 22, margin: 12, marginBottom: 10 },
-  routeEyebrow: { fontSize: 10, fontWeight: '800', letterSpacing: 1.5, color: colors.limeAccent },
+  routeEyebrow: { fontSize: 11, fontWeight: '800', letterSpacing: 1.5, color: colors.limeAccent },
   routeTitle: { fontSize: 23, fontWeight: '800', lineHeight: 29, color: '#FFFFFF', marginTop: 7 },
   routeSubtitle: { fontSize: 13, lineHeight: 19, color: '#D7E7DD', marginTop: 6 },  routeConnection: { fontSize: 11, color: '#D9F078', marginTop: 11, fontWeight: '600' },
   releaseLink: { alignItems: 'center', paddingVertical: 10, marginTop: 6 },
   releaseLinkText: { fontSize: 13, fontWeight: '700', color: colors.error ?? '#C62828', textDecorationLine: 'underline' },
   actionDock: { padding: 14, paddingBottom: 18, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: colors.border },
-  nextActionLabel: { fontSize: 10, fontWeight: '800', letterSpacing: 0.8, color: colors.textSecondary, marginBottom: 8 },
+  nextActionLabel: { fontSize: 11, fontWeight: '800', letterSpacing: 0.8, color: colors.textSecondary, marginBottom: 8 },
   container: {
     flex: 1,
     backgroundColor: colors.background,
@@ -529,7 +529,7 @@ const styles = appStyles({
     elevation: 2,
   },
   stageLabel: {
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: '600',
     color: colors.textSecondary,
     textAlign: 'center',
@@ -571,7 +571,7 @@ const styles = appStyles({
     flex: 1,
   },
   addressType: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
     color: colors.textSecondary,
     letterSpacing: 0.4,

@@ -347,7 +347,7 @@ const styles = appStyles({
     marginVertical: spacing.xs,
   },
   fieldLabel: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
     color: colors.textSecondary,
     letterSpacing: 0.4,

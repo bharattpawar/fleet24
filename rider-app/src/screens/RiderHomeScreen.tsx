@@ -603,7 +603,7 @@ const styles = appStyles({
     borderRadius: borderRadius.xs,
   },
   orderPoolEarningsLabel: {
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: '700',
     color: colors.textSecondary,
     textTransform: 'uppercase',
