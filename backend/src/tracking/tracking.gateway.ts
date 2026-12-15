@@ -33,6 +33,8 @@ import { isAllowedOrigin, parseCorsOrigins } from '../config/cors-origins';
 
 export interface AuthenticatedSocket extends Socket {
   user?: AuthenticatedUserPayload;
+  /** Settles once the handshake token has been checked; message handlers wait for it. */
+  authReady?: Promise<void>;
 }
 
 @Injectable()
@@ -115,7 +117,14 @@ export class TrackingGateway implements OnGatewayConnection, OnGatewayDisconnect
    * Authenticate socket during initial handshake.
    * Token can be supplied in socket.handshake.auth.token or Authorization header.
    */
-  async handleConnection(client: AuthenticatedSocket) {
+  handleConnection(client: AuthenticatedSocket): Promise<void> {
+    // Stored synchronously: a client may emit subscribe as soon as it connects, before the
+    // session lookup below has finished.
+    client.authReady = this.authenticate(client);
+    return client.authReady;
+  }
+
+  private async authenticate(client: AuthenticatedSocket): Promise<void> {
     try {
       const originHeader =
         typeof client.handshake.headers?.origin === 'string'
@@ -238,6 +247,7 @@ export class TrackingGateway implements OnGatewayConnection, OnGatewayDisconnect
     @ConnectedSocket() client: AuthenticatedSocket,
     @MessageBody() data: SubscribeDeliveryPayload,
   ) {
+    await client.authReady;
     if (!client.user) {
       client.emit(DELIVERY_WS_EVENTS.ERROR, {
         code: 'UNAUTHENTICATED',
@@ -351,6 +361,7 @@ export class TrackingGateway implements OnGatewayConnection, OnGatewayDisconnect
     @ConnectedSocket() client: AuthenticatedSocket,
     @MessageBody() data: SubscribeOutletPayload,
   ) {
+    await client.authReady;
     if (!client.user) {
       client.emit(DELIVERY_WS_EVENTS.ERROR, {
         code: 'UNAUTHENTICATED',

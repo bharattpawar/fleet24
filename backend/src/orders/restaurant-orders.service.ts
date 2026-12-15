@@ -316,6 +316,7 @@ export class RestaurantOrdersService {
         .update(schema.orders)
         .set({
           status: dto.status,
+          ...(dto.status === RestaurantUpdatableStatus.CONFIRMED ? { confirmedAt: new Date() } : {}),
           updatedAt: new Date(),
         })
         // Compare-and-set on the status we validated: if the customer cancelled (or the
