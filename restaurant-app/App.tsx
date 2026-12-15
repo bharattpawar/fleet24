@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { colors, spacing, borderRadius, minTouchTarget, shadows } from './src/theme/tokens';
 import { RestaurantAuthProvider, useRestaurantAuth } from './src/context/RestaurantAuthContext';
+import { ScreenTransition } from './src/components/motion/ScreenTransition';
 import { RestaurantLoginScreen } from './src/screens/RestaurantLoginScreen';
 import { RestaurantOrdersScreen } from './src/screens/RestaurantOrdersScreen';
 import { RestaurantMenuScreen } from './src/screens/RestaurantMenuScreen';
@@ -126,6 +127,7 @@ const MainNavigator: React.FC = () => {
 
       {/* Screen Body */}
       <View style={styles.content}>
+        <ScreenTransition screenKey={currentTab}>
         {currentTab === 'orders' && (
           <RestaurantOrdersScreen onNavigateToOutlets={() => setCurrentTab('outlets')} />
         )}
@@ -142,6 +144,7 @@ const MainNavigator: React.FC = () => {
         {currentTab === 'profile' && (
           <RestaurantProfileScreen onNavigateToOutlets={() => setCurrentTab('outlets')} />
         )}
+        </ScreenTransition>
       </View>
 
       {/* Mobile Bottom Navigation Bar (Rendered on screens < 768px) */}
