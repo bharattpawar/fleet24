@@ -5,6 +5,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius } from './src/theme/tokens';
 import { RiderAuthProvider, useRiderAuth } from './src/context/RiderAuthContext';
+import { ScreenTransition } from './src/components/motion/ScreenTransition';
 import { RiderHomeScreen } from './src/screens/RiderHomeScreen';
 import { RiderEarningsScreen } from './src/screens/RiderEarningsScreen';
 import { RiderAccountScreen } from './src/screens/RiderAccountScreen';
@@ -71,11 +72,13 @@ const MainNavigator: React.FC = () => {
     <View style={styles.container}>
       {/* Tab Screen Content */}
       <View style={styles.content}>
+        <ScreenTransition screenKey={currentTab}>
         {currentTab === 'home' && (
           <RiderHomeScreen onNavigateToTab={(tab) => setCurrentTab(tab)} />
         )}
         {currentTab === 'earnings' && <RiderEarningsScreen />}
         {currentTab === 'account' && <RiderAccountScreen />}
+        </ScreenTransition>
       </View>
 
       {/* 3-Tab Bottom Navigation Bar */}
