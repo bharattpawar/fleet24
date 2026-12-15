@@ -228,7 +228,7 @@ export function FinancialSettingsScreen() {
       {active.isPending && <p role="status">Loading active settings…</p>}
       {active.isError && <p role="alert">{errorText(active.error)} <button className="admin-control" onClick={() => active.refetch()}>Retry</button></p>}
       {values && <div className="grid gap-3 lg:grid-cols-2">
-        {sections.map((section) => <details className="rounded-lg border border-[#E3E7EC] p-3" key={section.key}>
+        {sections.map((section) => <details className="rounded-lg border border-[#E0E9E2] p-3" key={section.key}>
           <summary className="cursor-pointer font-semibold">{section.title}</summary>
           <Fields fields={section.fields.map((field) => [field.label, display(values[section.key + '.' + field.key])])} />
           {section.key === 'riderEarnings' && current && riderTables.map((table) => {
@@ -244,7 +244,7 @@ export function FinancialSettingsScreen() {
       {history.isPending && <p role="status">Loading history…</p>}
       {history.isError && <p role="alert">{errorText(history.error)} <button className="admin-control" onClick={() => history.refetch()}>Retry</button></p>}
       {history.data?.items.length === 0 && <p className="mt-2 text-sm">No saved versions.</p>}
-      {history.data?.items.map((version) => <div key={version.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E3E7EC] py-3 text-sm">
+      {history.data?.items.map((version) => <div key={version.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E0E9E2] py-3 text-sm">
         <span>Version {version.versionNumber} · <strong className="capitalize">{version.status}</strong></span>
         <span>{version.effectiveFrom ? `${ist(version.effectiveFrom)} IST` : 'Effective time unset'}</span>
         <span className="break-all">{version.changeReason}</span>

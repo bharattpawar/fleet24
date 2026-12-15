@@ -50,7 +50,7 @@ export const RiderStatusBadge: React.FC<RiderStatusBadgeProps> = ({ type, status
   switch (status) {
     case 'available':
       return (
-        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] tabular-nums font-semibold bg-[#E8F2ED] text-[#24533F] border border-[#24533F]">
+        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] tabular-nums font-semibold bg-[#EAF2EC] text-[#24533F] border border-[#24533F]">
           <Radio className="w-2.5 h-2.5 animate-pulse text-[#24533F]" /> AVAILABLE
         </span>
       );
@@ -62,7 +62,7 @@ export const RiderStatusBadge: React.FC<RiderStatusBadgeProps> = ({ type, status
       );
     default:
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] tabular-nums font-semibold bg-slate-100 text-slate-600 border border-[#E3E7EC]">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] tabular-nums font-semibold bg-slate-100 text-slate-600 border border-[#E0E9E2]">
           OFFLINE
         </span>
       );

@@ -86,15 +86,15 @@ export const RiderDetailDrawer: React.FC<RiderDetailDrawerProps> = ({
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex justify-end z-50">
-      <div className="w-full max-w-2xl bg-[#FFFFFF] h-full shadow-2xl border-l border-[#E3E7EC] flex flex-col overflow-hidden">
+      <div className="w-full max-w-2xl bg-[#FFFFFF] h-full shadow-2xl border-l border-[#E0E9E2] flex flex-col overflow-hidden">
         {/* Drawer Header */}
-        <div className="p-6 border-b border-[#E3E7EC] flex items-center justify-between shrink-0 bg-[#F5F6F8]">
+        <div className="p-6 border-b border-[#E0E9E2] flex items-center justify-between shrink-0 bg-[#F5F8F5]">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-[#24533F] border border-[#24533F]/20 flex items-center justify-center text-[#24533F] font-bold">
               <Bike className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-[#171A21]">
+              <h2 className="text-base font-bold text-[#17211B]">
                 {isLoading ? 'Loading Rider...' : rider?.fullName || 'Unnamed Fleet Partner'}
               </h2>
               <div className="flex items-center gap-2 mt-0.5">
@@ -113,7 +113,7 @@ export const RiderDetailDrawer: React.FC<RiderDetailDrawerProps> = ({
 
           <button
             onClick={onClose}
-            className="p-2 text-slate-600 hover:text-[#171A21] rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+            className="p-2 text-slate-600 hover:text-[#17211B] rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -129,7 +129,7 @@ export const RiderDetailDrawer: React.FC<RiderDetailDrawerProps> = ({
 
         {/* Top Action Bar */}
         {!isLoading && rider && (
-          <div className="px-6 py-3 bg-[#F5F6F8] border-b border-[#E3E7EC] flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <div className="px-6 py-3 bg-[#F5F8F5] border-b border-[#E0E9E2] flex flex-wrap items-center justify-between gap-3 shrink-0">
             <div className="flex items-center gap-2">
               {isPending && (
                 <>
@@ -144,7 +144,7 @@ export const RiderDetailDrawer: React.FC<RiderDetailDrawerProps> = ({
                   <button
                     disabled={verifyMutation.isPending}
                     onClick={() => setRejectionModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F5F6F8] text-[#9A431F] border border-[#9A431F]/40 text-xs font-semibold hover:bg-[#9A431F]/10 transition-colors disabled:opacity-50 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F5F8F5] text-[#9A431F] border border-[#9A431F]/40 text-xs font-semibold hover:bg-[#9A431F]/10 transition-colors disabled:opacity-50 cursor-pointer"
                   >
                     <XCircle className="w-4 h-4" />
                     <span>Reject</span>
@@ -181,13 +181,13 @@ export const RiderDetailDrawer: React.FC<RiderDetailDrawerProps> = ({
         )}
 
         {/* Tab Navigation */}
-        <div className="flex items-center px-6 border-b border-[#E3E7EC] bg-[#FFFFFF] shrink-0">
+        <div className="flex items-center px-6 border-b border-[#E0E9E2] bg-[#FFFFFF] shrink-0">
           <button
             onClick={() => setActiveTab('info')}
             className={`py-3 px-4 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
               activeTab === 'info'
                 ? 'border-[#24533F] text-[#24533F]'
-                : 'border-transparent text-slate-600 hover:text-[#171A21]'
+                : 'border-transparent text-slate-600 hover:text-[#17211B]'
             }`}
           >
             Profile & Vehicle
@@ -197,7 +197,7 @@ export const RiderDetailDrawer: React.FC<RiderDetailDrawerProps> = ({
             className={`py-3 px-4 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
               activeTab === 'kyc'
                 ? 'border-[#24533F] text-[#24533F]'
-                : 'border-transparent text-slate-600 hover:text-[#171A21]'
+                : 'border-transparent text-slate-600 hover:text-[#17211B]'
             }`}
           >
             KYC Documentation
@@ -207,7 +207,7 @@ export const RiderDetailDrawer: React.FC<RiderDetailDrawerProps> = ({
             className={`py-3 px-4 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
               activeTab === 'operations'
                 ? 'border-[#24533F] text-[#24533F]'
-                : 'border-transparent text-slate-600 hover:text-[#171A21]'
+                : 'border-transparent text-slate-600 hover:text-[#17211B]'
             }`}
           >
             Operational State
@@ -231,7 +231,7 @@ export const RiderDetailDrawer: React.FC<RiderDetailDrawerProps> = ({
               {activeTab === 'info' && (
                 <div className="space-y-6 text-xs">
                   {/* Personal Contact */}
-                  <div className="p-5 rounded-xl bg-[#F5F6F8] border border-[#E3E7EC] space-y-3">
+                  <div className="p-5 rounded-xl bg-[#F5F8F5] border border-[#E0E9E2] space-y-3">
                     <div className="flex items-center gap-2">
                       <User className="w-4 h-4 text-[#24533F]" />
                       <h3 className="text-xs font-bold  text-slate-600">
@@ -241,11 +241,11 @@ export const RiderDetailDrawer: React.FC<RiderDetailDrawerProps> = ({
                     <div className="grid grid-cols-2 gap-4">
                       <div>
                         <span className="text-slate-600 text-[11px]">Full Legal Name</span>
-                        <div className="font-bold text-[#171A21] text-sm mt-0.5">{rider?.fullName || 'N/A'}</div>
+                        <div className="font-bold text-[#17211B] text-sm mt-0.5">{rider?.fullName || 'N/A'}</div>
                       </div>
                       <div>
                         <span className="text-slate-600 text-[11px]">Phone Number</span>
-                        <div className="tabular-nums text-[#171A21] text-sm mt-0.5">{rider?.user?.phone || 'N/A'}</div>
+                        <div className="tabular-nums text-[#17211B] text-sm mt-0.5">{rider?.user?.phone || 'N/A'}</div>
                       </div>
                       <div>
                         <span className="text-slate-600 text-[11px]">Email Address</span>
@@ -261,7 +261,7 @@ export const RiderDetailDrawer: React.FC<RiderDetailDrawerProps> = ({
                   </div>
 
                   {/* Vehicle Information */}
-                  <div className="p-5 rounded-xl bg-[#F5F6F8] border border-[#E3E7EC] space-y-3">
+                  <div className="p-5 rounded-xl bg-[#F5F8F5] border border-[#E0E9E2] space-y-3">
                     <div className="flex items-center gap-2">
                       <Bike className="w-4 h-4 text-[#24533F]" />
                       <h3 className="text-xs font-bold  text-slate-600">
@@ -275,7 +275,7 @@ export const RiderDetailDrawer: React.FC<RiderDetailDrawerProps> = ({
                       </div>
                       <div>
                         <span className="text-slate-600 text-[11px]">Vehicle Registration Plate</span>
-                        <div className="tabular-nums text-[#171A21] font-bold mt-0.5">
+                        <div className="tabular-nums text-[#17211B] font-bold mt-0.5">
                           {rider?.vehicleNumber || 'No Plate Registered'}
                         </div>
                       </div>
@@ -297,16 +297,16 @@ export const RiderDetailDrawer: React.FC<RiderDetailDrawerProps> = ({
 
               {activeTab === 'kyc' && (
                 <div className="space-y-4 text-xs">
-                  <div className="p-5 rounded-xl bg-[#F5F6F8] border border-[#E3E7EC] space-y-3">
+                  <div className="p-5 rounded-xl bg-[#F5F8F5] border border-[#E0E9E2] space-y-3">
                     <div className="flex items-center gap-2">
                       <FileText className="w-4 h-4 text-[#24533F]" />
                       <h3 className="text-xs font-bold  text-slate-600">
                         License Verification
                       </h3>
                     </div>
-                    <div className="flex items-center justify-between p-3 rounded-lg bg-[#F5F6F8] border border-[#E3E7EC]">
+                    <div className="flex items-center justify-between p-3 rounded-lg bg-[#F5F8F5] border border-[#E0E9E2]">
                       <div>
-                        <div className="font-bold text-[#171A21]">Commercial Driving License</div>
+                        <div className="font-bold text-[#17211B]">Commercial Driving License</div>
                         <div className="tabular-nums text-[11px] text-[#24533F] mt-0.5">
                           {rider?.licenseNumber || 'No License Number Uploaded'}
                         </div>
@@ -316,10 +316,10 @@ export const RiderDetailDrawer: React.FC<RiderDetailDrawerProps> = ({
                   </div>
 
                   {rider?.approvedAt && (
-                    <div className="p-4 rounded-xl bg-[#E8F2ED] border border-[#E3E7EC] flex items-center justify-between">
+                    <div className="p-4 rounded-xl bg-[#EAF2EC] border border-[#E0E9E2] flex items-center justify-between">
                       <div>
                         <span className="text-slate-600 text-[11px]">Approved On</span>
-                        <div className="tabular-nums text-xs text-[#171A21]">
+                        <div className="tabular-nums text-xs text-[#17211B]">
                           {new Date(rider.approvedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
                         </div>
                       </div>
@@ -336,7 +336,7 @@ export const RiderDetailDrawer: React.FC<RiderDetailDrawerProps> = ({
 
               {activeTab === 'operations' && (
                 <div className="space-y-4 text-xs">
-                  <div className="p-5 rounded-xl bg-[#F5F6F8] border border-[#E3E7EC] space-y-4">
+                  <div className="p-5 rounded-xl bg-[#F5F8F5] border border-[#E0E9E2] space-y-4">
                     <div className="flex items-center gap-2">
                       <Activity className="w-4 h-4 text-[#24533F]" />
                       <h3 className="text-xs font-bold  text-slate-600">
@@ -345,7 +345,7 @@ export const RiderDetailDrawer: React.FC<RiderDetailDrawerProps> = ({
                     </div>
 
                     <div className="grid grid-cols-2 gap-4">
-                      <div className="p-3 rounded-lg bg-[#F5F6F8] border border-[#E3E7EC] space-y-1">
+                      <div className="p-3 rounded-lg bg-[#F5F8F5] border border-[#E0E9E2] space-y-1">
                         <span className="text-[10px] text-slate-600">Current Active Deliveries</span>
                         <div className="text-xl font-bold tabular-nums text-[#24533F]">
                           {rider?.currentActiveOrdersCount || 0}
@@ -353,18 +353,18 @@ export const RiderDetailDrawer: React.FC<RiderDetailDrawerProps> = ({
                         <p className="text-[10px] text-slate-600">Simultaneous batch deliveries</p>
                       </div>
 
-                      <div className="p-3 rounded-lg bg-[#F5F6F8] border border-[#E3E7EC] space-y-1">
+                      <div className="p-3 rounded-lg bg-[#F5F8F5] border border-[#E0E9E2] space-y-1">
                         <span className="text-[10px] text-slate-600">Max Allowed Capacity</span>
-                        <div className="text-xl font-bold tabular-nums text-[#171A21]">
+                        <div className="text-xl font-bold tabular-nums text-[#17211B]">
                           {rider?.maxActiveOrders || 2}
                         </div>
                         <p className="text-[10px] text-slate-600">System dispatch ceiling</p>
                       </div>
                     </div>
 
-                    <div className="pt-2 border-t border-[#E3E7EC] flex items-center justify-between text-[11px]">
+                    <div className="pt-2 border-t border-[#E0E9E2] flex items-center justify-between text-[11px]">
                       <span className="text-slate-600">Fleet Online Toggle (Socket connection):</span>
-                      <span className="tabular-nums font-semibold text-[#171A21]">
+                      <span className="tabular-nums font-semibold text-[#17211B]">
                         {rider?.isOnline ? 'Connected' : 'Disconnected'}
                       </span>
                     </div>
@@ -395,13 +395,13 @@ export const RiderDetailDrawer: React.FC<RiderDetailDrawerProps> = ({
                   onChange={(e) => setSuspensionReason(e.target.value)}
                   placeholder="Reason for suspending rider (e.g. repeated delivery cancellations, customer dispute)..."
                   rows={3}
-                  className="w-full text-xs p-2 rounded-lg bg-[#F5F6F8] border border-[#9A431F]/40 text-[#171A21] focus:outline-none focus:border-[#9A431F]"
+                  className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#9A431F]/40 text-[#17211B] focus:outline-none focus:border-[#9A431F]"
                 />
               </div>
               <div className="flex items-center justify-end gap-3 pt-2">
                 <button
                   onClick={() => setSuspensionModalOpen(false)}
-                  className="px-3 py-1.5 text-xs text-slate-600 hover:text-[#171A21] cursor-pointer"
+                  className="px-3 py-1.5 text-xs text-slate-600 hover:text-[#17211B] cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -437,13 +437,13 @@ export const RiderDetailDrawer: React.FC<RiderDetailDrawerProps> = ({
                   onChange={(e) => setRejectionReason(e.target.value)}
                   placeholder="Reason (e.g. invalid driving license, expired documents)..."
                   rows={3}
-                  className="w-full text-xs p-2 rounded-lg bg-[#F5F6F8] border border-[#9A431F]/40 text-[#171A21] focus:outline-none focus:border-[#9A431F]"
+                  className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#9A431F]/40 text-[#17211B] focus:outline-none focus:border-[#9A431F]"
                 />
               </div>
               <div className="flex items-center justify-end gap-3 pt-2">
                 <button
                   onClick={() => setRejectionModalOpen(false)}
-                  className="px-3 py-1.5 text-xs text-slate-600 hover:text-[#171A21] cursor-pointer"
+                  className="px-3 py-1.5 text-xs text-slate-600 hover:text-[#17211B] cursor-pointer"
                 >
                   Cancel
                 </button>

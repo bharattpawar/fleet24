@@ -103,12 +103,12 @@ export const AddRestaurantModal: React.FC<AddRestaurantModalProps> = ({
   return (
     <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 z-50">
       <div className="bg-[#FFFFFF] border border-[#24533F] rounded-2xl max-w-xl w-full p-6 space-y-5 shadow-2xl overflow-hidden">
-        <div className="flex items-center gap-3 pb-3 border-b border-[#E3E7EC]">
+        <div className="flex items-center gap-3 pb-3 border-b border-[#E0E9E2]">
           <div className="w-9 h-9 rounded-xl bg-[#24533F] text-white flex items-center justify-center font-bold">
             <Store className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-base font-bold text-[#171A21]">Onboard New Restaurant</h2>
+            <h2 className="text-base font-bold text-[#17211B]">Onboard New Restaurant</h2>
             <p className="text-[11px] text-slate-600">
               Create restaurant brand and initialize primary operating outlet in Super Admin directory
             </p>
@@ -150,7 +150,7 @@ export const AddRestaurantModal: React.FC<AddRestaurantModalProps> = ({
                   placeholder="e.g. Royal Biryani House"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-lg bg-[#F5F6F8] border border-[#24533F] text-[#171A21] focus:outline-none focus:border-[#24533F]"
+                  className="w-full text-xs p-2.5 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F]"
                 />
               </div>
 
@@ -163,7 +163,7 @@ export const AddRestaurantModal: React.FC<AddRestaurantModalProps> = ({
                   placeholder="royal-biryani-house"
                   value={slug}
                   onChange={(e) => setSlug(e.target.value.toLowerCase())}
-                  className="w-full text-xs p-2.5 rounded-lg bg-[#F5F6F8] border border-[#24533F] text-[#171A21] focus:outline-none focus:border-[#24533F] tabular-nums"
+                  className="w-full text-xs p-2.5 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F] tabular-nums"
                 />
               </div>
             </div>
@@ -177,7 +177,7 @@ export const AddRestaurantModal: React.FC<AddRestaurantModalProps> = ({
                 placeholder="https://images.unsplash.com/..."
                 value={logoUrl}
                 onChange={(e) => setLogoUrl(e.target.value)}
-                className="w-full text-xs p-2.5 rounded-lg bg-[#F5F6F8] border border-[#24533F] text-[#171A21] focus:outline-none focus:border-[#24533F]"
+                className="w-full text-xs p-2.5 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F]"
               />
             </div>
 
@@ -190,7 +190,7 @@ export const AddRestaurantModal: React.FC<AddRestaurantModalProps> = ({
                 placeholder="e.g. 00000000-0000-0000-0000-000000000001"
                 value={ownerId}
                 onChange={(e) => setOwnerId(e.target.value)}
-                className="w-full text-xs p-2.5 rounded-lg bg-[#F5F6F8] border border-[#24533F] text-[#171A21] focus:outline-none focus:border-[#24533F] tabular-nums"
+                className="w-full text-xs p-2.5 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F] tabular-nums"
               />
             </div>
 
@@ -203,13 +203,13 @@ export const AddRestaurantModal: React.FC<AddRestaurantModalProps> = ({
                 placeholder="Authentic Hyderabadi biryani, kebabs, and Mughlai curries..."
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                className="w-full text-xs p-2.5 rounded-lg bg-[#F5F6F8] border border-[#24533F] text-[#171A21] focus:outline-none focus:border-[#24533F]"
+                className="w-full text-xs p-2.5 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F]"
               />
             </div>
           </div>
 
           {/* Primary Outlet Information */}
-          <div className="space-y-3 pt-2 border-t border-[#E3E7EC]">
+          <div className="space-y-3 pt-2 border-t border-[#E0E9E2]">
             <span className="text-[10px] font-bold  text-[#24533F]">
               2. Primary Operating Outlet
             </span>
@@ -225,7 +225,7 @@ export const AddRestaurantModal: React.FC<AddRestaurantModalProps> = ({
                   placeholder="e.g. Indiranagar Kitchen"
                   value={outletName}
                   onChange={(e) => setOutletName(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-lg bg-[#F5F6F8] border border-[#24533F] text-[#171A21] focus:outline-none focus:border-[#24533F]"
+                  className="w-full text-xs p-2.5 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F]"
                 />
               </div>
 
@@ -239,7 +239,7 @@ export const AddRestaurantModal: React.FC<AddRestaurantModalProps> = ({
                   placeholder="+919876543210"
                   value={outletPhone}
                   onChange={(e) => setOutletPhone(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-lg bg-[#F5F6F8] border border-[#24533F] text-[#171A21] focus:outline-none focus:border-[#24533F] tabular-nums"
+                  className="w-full text-xs p-2.5 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F] tabular-nums"
                 />
               </div>
             </div>
@@ -259,7 +259,7 @@ export const AddRestaurantModal: React.FC<AddRestaurantModalProps> = ({
                 placeholder="Building, street, city and postal code"
                 value={outletAddress}
                 onChange={(e) => setOutletAddress(e.target.value)}
-                className="w-full text-xs p-2.5 rounded-lg bg-[#F5F6F8] border border-[#24533F] text-[#171A21] focus:outline-none focus:border-[#24533F]"
+                className="w-full text-xs p-2.5 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F]"
               />
             </div>
 
@@ -273,7 +273,7 @@ export const AddRestaurantModal: React.FC<AddRestaurantModalProps> = ({
                   step="any"
                   value={latitude}
                   onChange={(e) => setLatitude(e.target.value)}
-                  className="w-full text-xs p-2 rounded-lg bg-[#F5F6F8] border border-[#24533F] text-[#171A21] focus:outline-none focus:border-[#24533F] tabular-nums"
+                  className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F] tabular-nums"
                 />
               </div>
 
@@ -286,7 +286,7 @@ export const AddRestaurantModal: React.FC<AddRestaurantModalProps> = ({
                   step="any"
                   value={longitude}
                   onChange={(e) => setLongitude(e.target.value)}
-                  className="w-full text-xs p-2 rounded-lg bg-[#F5F6F8] border border-[#24533F] text-[#171A21] focus:outline-none focus:border-[#24533F] tabular-nums"
+                  className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F] tabular-nums"
                 />
               </div>
 
@@ -302,17 +302,17 @@ export const AddRestaurantModal: React.FC<AddRestaurantModalProps> = ({
                   required
                   value={deliveryRadiusKm}
                   onChange={(e) => setDeliveryRadiusKm(e.target.value)}
-                  className="w-full text-xs p-2 rounded-lg bg-[#F5F6F8] border border-[#24533F] text-[#171A21] focus:outline-none focus:border-[#24533F] tabular-nums"
+                  className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F] tabular-nums"
                 />
               </div>
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#E3E7EC]">
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#E0E9E2]">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs text-slate-600 hover:text-[#171A21] cursor-pointer"
+              className="px-4 py-2 text-xs text-slate-600 hover:text-[#17211B] cursor-pointer"
             >
               Cancel
             </button>

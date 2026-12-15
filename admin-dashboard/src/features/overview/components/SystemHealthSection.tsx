@@ -35,7 +35,7 @@ export const SystemHealthSection: React.FC<SystemHealthSectionProps> = ({
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-sm font-bold  text-[#171A21]">
+          <h2 className="text-sm font-bold  text-[#17211B]">
             System Diagnostics & Availability
           </h2>
           <p className="text-xs text-slate-600 mt-0.5">
@@ -53,7 +53,7 @@ export const SystemHealthSection: React.FC<SystemHealthSectionProps> = ({
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* API Gateway */}
-        <div className="p-5 rounded-xl bg-[#FFFFFF] border border-[#E3E7EC] space-y-3">
+        <div className="p-5 rounded-xl bg-[#FFFFFF] border border-[#E0E9E2] space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold  text-slate-600">
               API Gateway
@@ -72,21 +72,21 @@ export const SystemHealthSection: React.FC<SystemHealthSectionProps> = ({
             ) : (
               <>
                 <CheckCircle2 className="w-5 h-5 text-[#24533F]" />
-                <span className="text-base font-bold text-[#171A21]">
+                <span className="text-base font-bold text-[#17211B]">
                   {health?.status || 'ONLINE'}
                 </span>
               </>
             )}
           </div>
 
-          <div className="pt-2 border-t border-[#E3E7EC] flex items-center justify-between text-[11px] tabular-nums text-slate-600">
+          <div className="pt-2 border-t border-[#E0E9E2] flex items-center justify-between text-[11px] tabular-nums text-slate-600">
             <span>Uptime:</span>
             <span>{isHealthLoading ? '...' : formatUptime(health?.uptime)}</span>
           </div>
         </div>
 
         {/* PostgreSQL Database */}
-        <div className="p-5 rounded-xl bg-[#FFFFFF] border border-[#E3E7EC] space-y-3">
+        <div className="p-5 rounded-xl bg-[#FFFFFF] border border-[#E0E9E2] space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold  text-slate-600">
               PostgreSQL Core
@@ -105,12 +105,12 @@ export const SystemHealthSection: React.FC<SystemHealthSectionProps> = ({
             ) : (
               <>
                 <CheckCircle2 className="w-5 h-5 text-[#24533F]" />
-                <span className="text-base font-bold text-[#171A21]">Connected</span>
+                <span className="text-base font-bold text-[#17211B]">Connected</span>
               </>
             )}
           </div>
 
-          <div className="pt-2 border-t border-[#E3E7EC] flex items-center justify-between text-[11px] tabular-nums text-slate-600">
+          <div className="pt-2 border-t border-[#E0E9E2] flex items-center justify-between text-[11px] tabular-nums text-slate-600">
             <span>Ping Latency:</span>
             <span>
               {isReadinessLoading
@@ -123,7 +123,7 @@ export const SystemHealthSection: React.FC<SystemHealthSectionProps> = ({
         </div>
 
         {/* WebSocket Dispatch Gateway */}
-        <div className="p-5 rounded-xl bg-[#FFFFFF] border border-[#E3E7EC] space-y-3">
+        <div className="p-5 rounded-xl bg-[#FFFFFF] border border-[#E0E9E2] space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold  text-slate-600">
               WebSocket Gateway
@@ -133,10 +133,10 @@ export const SystemHealthSection: React.FC<SystemHealthSectionProps> = ({
 
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full bg-[#24533F] animate-pulse" />
-            <span className="text-base font-bold text-[#171A21]">/tracking</span>
+            <span className="text-base font-bold text-[#17211B]">/tracking</span>
           </div>
 
-          <div className="pt-2 border-t border-[#E3E7EC] flex items-center justify-between text-[11px] tabular-nums text-slate-600">
+          <div className="pt-2 border-t border-[#E0E9E2] flex items-center justify-between text-[11px] tabular-nums text-slate-600">
             <span>Namespace:</span>
             <span>Socket.IO Active</span>
           </div>

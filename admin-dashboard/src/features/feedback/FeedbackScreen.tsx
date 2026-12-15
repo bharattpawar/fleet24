@@ -35,7 +35,7 @@ function SummaryCards() {
           <h2 className="mb-2 text-sm font-bold">Lowest-rated kitchens</h2>
           {s.lowestRatedOutlets.length === 0 ? <p className="text-sm text-slate-600">Kitchens appear here after {s.minRatingsForRanking} ratings.</p> : (
             <table className="w-full text-left text-sm"><thead className="text-xs text-slate-600"><tr><th>Kitchen</th><th>Food</th><th>Ratings</th><th>Complaints</th></tr></thead>
-              <tbody className="divide-y divide-[#E3E7EC]">{s.lowestRatedOutlets.map((o) => (
+              <tbody className="divide-y divide-[#E0E9E2]">{s.lowestRatedOutlets.map((o) => (
                 <tr key={o.outletId} className="[&>td]:py-1.5"><td>{o.restaurantName}<div className="text-xs text-slate-600">{o.outletName}</div></td><td><Stars value={o.avgFood} /></td><td>{o.ratings}</td><td>{o.issues}</td></tr>
               ))}</tbody></table>
           )}
@@ -44,7 +44,7 @@ function SummaryCards() {
           <h2 className="mb-2 text-sm font-bold">Lowest-rated riders</h2>
           {s.lowestRatedRiders.length === 0 ? <p className="text-sm text-slate-600">Riders appear here after {s.minRatingsForRanking} delivery ratings.</p> : (
             <table className="w-full text-left text-sm"><thead className="text-xs text-slate-600"><tr><th>Rider</th><th>Delivery</th><th>Ratings</th><th>Delivery complaints</th></tr></thead>
-              <tbody className="divide-y divide-[#E3E7EC]">{s.lowestRatedRiders.map((r) => (
+              <tbody className="divide-y divide-[#E0E9E2]">{s.lowestRatedRiders.map((r) => (
                 <tr key={r.riderId} className="[&>td]:py-1.5"><td><Link className="underline" to={`/riders?record=${r.riderId}`}>{r.riderName || 'Rider'}</Link></td><td><Stars value={r.avgDelivery} /></td><td>{r.ratings}</td><td>{r.issues}</td></tr>
               ))}</tbody></table>
           )}
@@ -86,7 +86,7 @@ function FeedbackDrawer({ record, close }: { record: FeedbackRecord; close: () =
         ['Resolved (IST)', ist(current.resolvedAt)],
       ]} />
       {current.issueStatus === 'open' && (
-        <form className="mt-4 grid gap-2 border-t border-[#E3E7EC] pt-4" onSubmit={(e: FormEvent) => { e.preventDefault(); resolve.mutate(); }}>
+        <form className="mt-4 grid gap-2 border-t border-[#E0E9E2] pt-4" onSubmit={(e: FormEvent) => { e.preventDefault(); resolve.mutate(); }}>
           <label className="grid gap-1 text-sm">What was done? (the customer sees this)
             <textarea className="admin-control" required maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Called the customer, refunded ₹80 for the missing item" />
           </label>
@@ -139,10 +139,10 @@ export function FeedbackScreen() {
               <p className="flex items-center gap-2 p-4 text-sm text-slate-600"><MessageSquareWarning className="h-4 w-4" /> Nothing here for these filters.</p>
             ) : (
               <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-                <thead className="border-b border-[#E3E7EC] bg-[#F5F6F8]"><tr className="[&>th]:px-3 [&>th]:py-2">
+                <thead className="border-b border-[#E0E9E2] bg-[#F5F8F5]"><tr className="[&>th]:px-3 [&>th]:py-2">
                   <th>Order</th><th>Restaurant</th><th>Food</th><th>Delivery</th><th>Problem</th><th>Comment</th><th>When (IST)</th><th><span className="sr-only">Details</span></th>
                 </tr></thead>
-                <tbody className="divide-y divide-[#E3E7EC]">{list.data.items.map((r) => (
+                <tbody className="divide-y divide-[#E0E9E2]">{list.data.items.map((r) => (
                   <tr key={r.orderId} className="[&>td]:px-3 [&>td]:py-2">
                     <td className="font-semibold tabular-nums">#{r.orderNumber}</td>
                     <td>{r.restaurantName}<div className="text-xs text-slate-600">{r.riderName ? `Rider: ${r.riderName}` : ''}</div></td>
@@ -156,7 +156,7 @@ export function FeedbackScreen() {
                 ))}</tbody>
               </table></div>
             )}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E3E7EC] p-3 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E0E9E2] p-3 text-sm">
               <span>Page {list.data.pagination.page} of {list.data.pagination.totalPages} · {list.data.pagination.total} total</span>
               <div className="flex gap-2">
                 <button className="admin-control" disabled={filters.page <= 1} onClick={() => set({ page: filters.page - 1 })}>Previous</button>

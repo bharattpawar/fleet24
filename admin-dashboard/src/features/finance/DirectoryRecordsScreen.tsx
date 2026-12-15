@@ -16,9 +16,9 @@ const linkStyle = 'text-[#24533F] underline break-all';
 
 function DirectoryTable({ headings, children }: { headings: string[]; children: ReactNode }) {
   return <div className="overflow-x-auto"><table className="w-full text-left">
-    <thead className="border-b border-[#E3E7EC] bg-[#F5F6F8]"><tr>{headings.map((heading) =>
+    <thead className="border-b border-[#E0E9E2] bg-[#F5F8F5]"><tr>{headings.map((heading) =>
       <th key={heading} scope="col" className="px-3">{heading}</th>)}</tr></thead>
-    <tbody className="divide-y divide-[#E3E7EC]">{children}</tbody>
+    <tbody className="divide-y divide-[#E0E9E2]">{children}</tbody>
   </table></div>;
 }
 
@@ -60,7 +60,7 @@ function CustomerAccessControl({ id, blocked }: { id: string; blocked: boolean }
     },
     onError: (err) => setError(apiErrorMessage(err)),
   });
-  return <section className="mt-4 space-y-2 border-t border-[#E3E7EC] pt-4">
+  return <section className="mt-4 space-y-2 border-t border-[#E0E9E2] pt-4">
     <h3 className="font-bold">Account access</h3>
     {blocked
       ? <button className="admin-control" disabled={mutation.isPending} onClick={() => mutation.mutate()}>Unblock customer</button>
@@ -183,7 +183,7 @@ function DirectoryList({ customers, scopedOrder, params, setParams }: {
             </tr>)}
           </DirectoryTable>
         )}
-        <div className="flex items-center justify-between gap-2 border-t border-[#E3E7EC] p-3 text-sm">
+        <div className="flex items-center justify-between gap-2 border-t border-[#E0E9E2] p-3 text-sm">
           <span>{pagination?.total ?? 0} records · Page {page} of {Math.max(1, pagination?.totalPages ?? 1)}</span>
           <div className="flex gap-2">
             <button className="admin-control" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>

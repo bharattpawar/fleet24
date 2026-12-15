@@ -90,10 +90,10 @@ export const CriticalAlerts: React.FC<CriticalAlertsProps> = ({ overview }) => {
   }
 
   return (
-    <section className="space-y-4 rounded-3xl border border-[#DCE7DE] bg-[#EDF4ED] p-5" aria-label="Operations needing attention">
+    <section className="space-y-4 rounded-3xl border border-[#E0E9E2] bg-[#EDF4ED] p-5" aria-label="Operations needing attention">
       <div className="flex items-center gap-2">
         <ShieldAlert className="w-4 h-4 text-[#9A431F]" />
-        <h2 className="text-xs font-bold  text-[#171A21]">
+        <h2 className="text-xs font-bold  text-[#17211B]">
           Needs attention ({alerts.length})
         </h2>
       </div>
@@ -105,11 +105,11 @@ export const CriticalAlerts: React.FC<CriticalAlertsProps> = ({ overview }) => {
             to={alert.href}
             className={`p-4 rounded-xl border flex items-start gap-3 ${
               alert.level === 'urgent'
-                ? 'bg-[#9A431F]/15 border-[#9A431F]/40 text-[#171A21]'
-                : 'bg-[#F5F6F8] border-[#E3E7EC] text-[#171A21]'
+                ? 'bg-[#9A431F]/15 border-[#9A431F]/40 text-[#17211B]'
+                : 'bg-[#F5F8F5] border-[#E0E9E2] text-[#17211B]'
             }`}
           >
-            <div className="p-1.5 rounded-lg bg-[#F5F6F8] text-[#9A431F] shrink-0 mt-0.5">
+            <div className="p-1.5 rounded-lg bg-[#F5F8F5] text-[#9A431F] shrink-0 mt-0.5">
               {alert.level === 'urgent' ? (
                 <AlertTriangle className="w-4 h-4" />
               ) : (
@@ -118,7 +118,7 @@ export const CriticalAlerts: React.FC<CriticalAlertsProps> = ({ overview }) => {
             </div>
 
             <div className="space-y-1">
-              <h3 className="text-xs font-bold text-[#171A21]">{alert.title}</h3>
+              <h3 className="text-xs font-bold text-[#17211B]">{alert.title}</h3>
               <p className="text-[11px] text-slate-600 leading-relaxed">
                 {alert.description}
               </p>

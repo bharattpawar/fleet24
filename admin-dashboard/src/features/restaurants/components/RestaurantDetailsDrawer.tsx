@@ -99,15 +99,15 @@ export const RestaurantDetailsDrawer: React.FC<RestaurantDetailsDrawerProps> = (
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex justify-end z-50">
-      <div className="w-full max-w-2xl bg-[#FFFFFF] h-full shadow-2xl border-l border-[#E3E7EC] flex flex-col overflow-hidden">
+      <div className="w-full max-w-2xl bg-[#FFFFFF] h-full shadow-2xl border-l border-[#E0E9E2] flex flex-col overflow-hidden">
         {/* Drawer Header */}
-        <div className="p-6 border-b border-[#E3E7EC] flex items-center justify-between shrink-0 bg-[#F5F6F8]">
+        <div className="p-6 border-b border-[#E0E9E2] flex items-center justify-between shrink-0 bg-[#F5F8F5]">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-[#24533F] border border-[#24533F]/20 flex items-center justify-center text-[#24533F] font-bold">
               <Store className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-[#171A21]">
+              <h2 className="text-base font-bold text-[#17211B]">
                 {isLoading ? 'Loading Partner...' : restaurant?.name}
               </h2>
               <div className="flex items-center gap-2 mt-0.5">
@@ -135,7 +135,7 @@ export const RestaurantDetailsDrawer: React.FC<RestaurantDetailsDrawerProps> = (
 
           <button
             onClick={onClose}
-            className="p-2 text-slate-600 hover:text-[#171A21] rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+            className="p-2 text-slate-600 hover:text-[#17211B] rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -151,7 +151,7 @@ export const RestaurantDetailsDrawer: React.FC<RestaurantDetailsDrawerProps> = (
 
         {/* Action Bar (Top Super Admin Controls) */}
         {!isLoading && restaurant && (
-          <div className="px-6 py-3 bg-[#F5F6F8] border-b border-[#E3E7EC] flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <div className="px-6 py-3 bg-[#F5F8F5] border-b border-[#E0E9E2] flex flex-wrap items-center justify-between gap-3 shrink-0">
             <div className="flex items-center gap-2">
               {isPending && (
                 <>
@@ -168,7 +168,7 @@ export const RestaurantDetailsDrawer: React.FC<RestaurantDetailsDrawerProps> = (
                   <button
                     disabled={verifyRestaurantMutation.isPending}
                     onClick={() => setRejectionModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F5F6F8] text-[#9A431F] border border-[#9A431F]/40 text-xs font-semibold hover:bg-[#9A431F]/10 transition-colors disabled:opacity-50 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F5F8F5] text-[#9A431F] border border-[#9A431F]/40 text-xs font-semibold hover:bg-[#9A431F]/10 transition-colors disabled:opacity-50 cursor-pointer"
                   >
                     <XCircle className="w-4 h-4" />
                     <span>Reject</span>
@@ -206,13 +206,13 @@ export const RestaurantDetailsDrawer: React.FC<RestaurantDetailsDrawerProps> = (
         )}
 
         {/* Tab Navigation */}
-        <div className="flex items-center px-6 border-b border-[#E3E7EC] bg-[#FFFFFF] shrink-0">
+        <div className="flex items-center px-6 border-b border-[#E0E9E2] bg-[#FFFFFF] shrink-0">
           <button
             onClick={() => setActiveTab('info')}
             className={`py-3 px-4 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
               activeTab === 'info'
                 ? 'border-[#24533F] text-[#24533F]'
-                : 'border-transparent text-slate-600 hover:text-[#171A21]'
+                : 'border-transparent text-slate-600 hover:text-[#17211B]'
             }`}
           >
             Brand Details & KYC
@@ -222,7 +222,7 @@ export const RestaurantDetailsDrawer: React.FC<RestaurantDetailsDrawerProps> = (
             className={`py-3 px-4 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
               activeTab === 'outlets'
                 ? 'border-[#24533F] text-[#24533F]'
-                : 'border-transparent text-slate-600 hover:text-[#171A21]'
+                : 'border-transparent text-slate-600 hover:text-[#17211B]'
             }`}
           >
             Outlets ({outlets.length})
@@ -232,7 +232,7 @@ export const RestaurantDetailsDrawer: React.FC<RestaurantDetailsDrawerProps> = (
             className={`py-3 px-4 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
               activeTab === 'menu'
                 ? 'border-[#24533F] text-[#24533F]'
-                : 'border-transparent text-slate-600 hover:text-[#171A21]'
+                : 'border-transparent text-slate-600 hover:text-[#17211B]'
             }`}
           >
             Menu & Food Items
@@ -242,7 +242,7 @@ export const RestaurantDetailsDrawer: React.FC<RestaurantDetailsDrawerProps> = (
             className={`py-3 px-4 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
               activeTab === 'documents'
                 ? 'border-[#24533F] text-[#24533F]'
-                : 'border-transparent text-slate-600 hover:text-[#171A21]'
+                : 'border-transparent text-slate-600 hover:text-[#17211B]'
             }`}
           >
             KYC Documents ({documents.length})
@@ -266,14 +266,14 @@ export const RestaurantDetailsDrawer: React.FC<RestaurantDetailsDrawerProps> = (
               {activeTab === 'info' && (
                 <div className="space-y-6 text-xs">
                   {/* Brand Profile Card */}
-                  <div className="p-5 rounded-xl bg-[#F5F6F8] border border-[#E3E7EC] space-y-3">
+                  <div className="p-5 rounded-xl bg-[#F5F8F5] border border-[#E0E9E2] space-y-3">
                     <div className="flex items-center justify-between">
                       <h3 className="text-xs font-bold  text-slate-600">
                         Brand Registration Profile
                       </h3>
                       <button
                         onClick={() => setEditModalOpen(true)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#E8F2ED] border border-[#24533F] text-[11px] font-semibold text-[#24533F] hover:bg-[#24533F] transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#EAF2EC] border border-[#24533F] text-[11px] font-semibold text-[#24533F] hover:bg-[#24533F] transition-colors cursor-pointer"
                       >
                         <Edit3 className="w-3 h-3" />
                         <span>Edit Profile</span>
@@ -282,7 +282,7 @@ export const RestaurantDetailsDrawer: React.FC<RestaurantDetailsDrawerProps> = (
                     <div className="grid grid-cols-2 gap-4">
                       <div>
                         <span className="text-slate-600 text-[11px]">Brand Name</span>
-                        <div className="font-bold text-[#171A21] text-sm mt-0.5">{restaurant?.name}</div>
+                        <div className="font-bold text-[#17211B] text-sm mt-0.5">{restaurant?.name}</div>
                       </div>
                       <div>
                         <span className="text-slate-600 text-[11px]">Unique Slug</span>
@@ -298,7 +298,7 @@ export const RestaurantDetailsDrawer: React.FC<RestaurantDetailsDrawerProps> = (
                   </div>
 
                   {/* Registered Owner Identity */}
-                  <div className="p-5 rounded-xl bg-[#F5F6F8] border border-[#E3E7EC] space-y-3">
+                  <div className="p-5 rounded-xl bg-[#F5F8F5] border border-[#E0E9E2] space-y-3">
                     <div className="flex items-center gap-2">
                       <User className="w-4 h-4 text-[#24533F]" />
                       <h3 className="text-xs font-bold  text-slate-600">
@@ -309,11 +309,11 @@ export const RestaurantDetailsDrawer: React.FC<RestaurantDetailsDrawerProps> = (
                       <div className="grid grid-cols-2 gap-4">
                         <div>
                           <span className="text-slate-600 text-[11px]">Full Name</span>
-                          <div className="font-bold text-[#171A21] mt-0.5">{owner.fullName || 'N/A'}</div>
+                          <div className="font-bold text-[#17211B] mt-0.5">{owner.fullName || 'N/A'}</div>
                         </div>
                         <div>
                           <span className="text-slate-600 text-[11px]">Phone Number</span>
-                          <div className="tabular-nums text-[#171A21] mt-0.5">{owner.phone}</div>
+                          <div className="tabular-nums text-[#17211B] mt-0.5">{owner.phone}</div>
                         </div>
                         <div className="col-span-2">
                           <span className="text-slate-600 text-[11px]">Email Address</span>
@@ -355,7 +355,7 @@ export const RestaurantDetailsDrawer: React.FC<RestaurantDetailsDrawerProps> = (
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <div>
-                      <h3 className="text-xs font-bold text-[#171A21]">Physical Outlets</h3>
+                      <h3 className="text-xs font-bold text-[#17211B]">Physical Outlets</h3>
                       <p className="text-[11px] text-slate-600">Manage branch locations, delivery radii, and order acceptance</p>
                     </div>
                     <button
@@ -437,13 +437,13 @@ export const RestaurantDetailsDrawer: React.FC<RestaurantDetailsDrawerProps> = (
                   onChange={(e) => setSuspensionReason(e.target.value)}
                   placeholder="Reason for suspending partner (e.g. food quality complaints, legal dispute)..."
                   rows={3}
-                  className="w-full text-xs p-2 rounded-lg bg-[#F5F6F8] border border-[#9A431F]/40 text-[#171A21] focus:outline-none focus:border-[#9A431F]"
+                  className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#9A431F]/40 text-[#17211B] focus:outline-none focus:border-[#9A431F]"
                 />
               </div>
               <div className="flex items-center justify-end gap-3 pt-2">
                 <button
                   onClick={() => setSuspensionModalOpen(false)}
-                  className="px-3 py-1.5 text-xs text-slate-600 hover:text-[#171A21] cursor-pointer"
+                  className="px-3 py-1.5 text-xs text-slate-600 hover:text-[#17211B] cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -479,13 +479,13 @@ export const RestaurantDetailsDrawer: React.FC<RestaurantDetailsDrawerProps> = (
                   onChange={(e) => setRejectionReason(e.target.value)}
                   placeholder="Reason for rejection (e.g. invalid FSSAI license, duplicate brand)..."
                   rows={3}
-                  className="w-full text-xs p-2 rounded-lg bg-[#F5F6F8] border border-[#9A431F]/40 text-[#171A21] focus:outline-none focus:border-[#9A431F]"
+                  className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#9A431F]/40 text-[#17211B] focus:outline-none focus:border-[#9A431F]"
                 />
               </div>
               <div className="flex items-center justify-end gap-3 pt-2">
                 <button
                   onClick={() => setRejectionModalOpen(false)}
-                  className="px-3 py-1.5 text-xs text-slate-600 hover:text-[#171A21] cursor-pointer"
+                  className="px-3 py-1.5 text-xs text-slate-600 hover:text-[#17211B] cursor-pointer"
                 >
                   Cancel
                 </button>

@@ -28,8 +28,8 @@ export function RecordDrawer({ title, close, children }: { title: string; close:
   }, []);
   return (
     <dialog ref={dialog} aria-label={title} onCancel={(event) => { event.preventDefault(); close(); }}
-      className="fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-dvh w-full max-w-xl border-l border-[#E3E7EC] bg-white text-[#171A21] backdrop:bg-black/40">
-      <header className="sticky top-0 flex items-center justify-between border-b border-[#E3E7EC] bg-white p-5">
+      className="fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-dvh w-full max-w-xl border-l border-[#E0E9E2] bg-white text-[#17211B] backdrop:bg-black/40">
+      <header className="sticky top-0 flex items-center justify-between border-b border-[#E0E9E2] bg-white p-5">
         <h2 className="text-lg font-bold">{title}</h2>
         <button className="admin-control" aria-label="Close details" onClick={close}><X size={18} /></button>
       </header>
@@ -39,7 +39,7 @@ export function RecordDrawer({ title, close, children }: { title: string; close:
 }
 
 export function Fields({ fields }: { fields: [string, ReactNode][] }) {
-  return <dl className="divide-y divide-[#E3E7EC]">{fields.map(([label, value]) => (
+  return <dl className="divide-y divide-[#E0E9E2]">{fields.map(([label, value]) => (
     <div key={label} className="grid grid-cols-2 gap-3 py-2 text-sm">
       <dt className="text-slate-600">{label}</dt><dd className="break-words">{value ?? '—'}</dd>
     </div>
@@ -176,8 +176,8 @@ export function TransactionsScreen({ mode }: { mode: 'payments' | 'refunds' }) {
           {query.data.data.length === 0 ? <p className="p-5 text-sm">No {mode} match these filters.</p> : (
             <div className="overflow-x-auto">
               <table className="w-full text-left">
-                <thead className="border-b border-[#E3E7EC] bg-[#F5F6F8]"><tr>{headings.map((heading) => <th key={heading} scope="col" className="px-3">{heading || <span className="sr-only">Details</span>}</th>)}</tr></thead>
-                <tbody className="divide-y divide-[#E3E7EC]">
+                <thead className="border-b border-[#E0E9E2] bg-[#F5F8F5]"><tr>{headings.map((heading) => <th key={heading} scope="col" className="px-3">{heading || <span className="sr-only">Details</span>}</th>)}</tr></thead>
+                <tbody className="divide-y divide-[#E0E9E2]">
                   {payments ? paymentQuery.data?.data.map((row) => (
                     <tr key={row.id} className="[&>td]:px-3">
                       <td>{row.orderNumber}</td><td>{row.customer || row.customerPhone}</td>
@@ -198,7 +198,7 @@ export function TransactionsScreen({ mode }: { mode: 'payments' | 'refunds' }) {
               </table>
             </div>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E3E7EC] p-3 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E0E9E2] p-3 text-sm">
             <span>{query.data.total} records · Page {page} of {Math.max(1, query.data.totalPages)}</span>
             <div className="flex gap-2">
               <button className="admin-control" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>

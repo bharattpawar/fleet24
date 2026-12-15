@@ -113,7 +113,7 @@ export const AdminLoginScreen: React.FC = () => {
 
           <div className="relative flex items-center justify-center my-3">
             <div className="border-t border-border w-full" />
-            <span className="bg-white px-3 text-[11px] text-muted-foreground uppercase tracking-wider font-semibold">
+            <span className="shrink-0 whitespace-nowrap bg-white px-3 text-[11px] text-muted-foreground uppercase tracking-wider font-semibold">
               Or with phone OTP
             </span>
             <div className="border-t border-border w-full" />
@@ -123,7 +123,7 @@ export const AdminLoginScreen: React.FC = () => {
         {step === 'phone' ? (
           <form onSubmit={handleRequestOtp} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-charcoal mb-1">
+              <label className="block text-sm font-semibold text-charcoal mb-1">
                 Admin Mobile Number
               </label>
               <div className="relative">
@@ -137,7 +137,7 @@ export const AdminLoginScreen: React.FC = () => {
                   className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-border text-sm text-charcoal focus:outline-none focus:ring-2 focus:ring-forest/20 focus:border-forest font-mono"
                 />
               </div>
-              <p className="text-[11px] text-muted-foreground mt-1">
+              <p className="text-xs text-muted-foreground mt-1">
                 Enter your authorized 10-digit platform administrator mobile number.
               </p>
             </div>
@@ -145,7 +145,7 @@ export const AdminLoginScreen: React.FC = () => {
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full py-2.5 bg-forest hover:bg-forest/90 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+              className="w-full py-2.5 bg-forest hover:bg-forest/90 text-white font-bold text-sm rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
             >
               {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}
               Send Admin Verification Code
@@ -155,7 +155,7 @@ export const AdminLoginScreen: React.FC = () => {
           <form onSubmit={handleVerifyOtp} className="space-y-4">
             <div>
               <div className="flex justify-between items-center mb-1">
-                <label className="block text-xs font-semibold text-charcoal">
+                <label className="block text-sm font-semibold text-charcoal">
                   Enter 6-Digit OTP
                 </label>
                 <button
@@ -178,7 +178,7 @@ export const AdminLoginScreen: React.FC = () => {
                   className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-border text-sm text-charcoal focus:outline-none focus:ring-2 focus:ring-forest/20 focus:border-forest font-mono tracking-widest text-center"
                 />
               </div>
-              <p className="text-[11px] text-muted-foreground mt-1">
+              <p className="text-xs text-muted-foreground mt-1">
                 Sent to <span className="font-semibold text-charcoal">{phone}</span>
               </p>
             </div>
@@ -186,7 +186,7 @@ export const AdminLoginScreen: React.FC = () => {
             <button
               type="submit"
               disabled={isLoading || otp.length < 6}
-              className="w-full py-2.5 bg-forest hover:bg-forest/90 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+              className="w-full py-2.5 bg-forest hover:bg-forest/90 text-white font-bold text-sm rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
             >
               {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}
               Verify & Enter Console

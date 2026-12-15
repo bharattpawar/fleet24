@@ -173,9 +173,9 @@ export const MenuManagementTab: React.FC<MenuManagementTabProps> = ({
 
   if (outlets.length === 0) {
     return (
-      <div className="p-8 text-center bg-[#F5F6F8] rounded-2xl border border-dashed border-[#E3E7EC] space-y-2">
+      <div className="p-8 text-center bg-[#F5F8F5] rounded-2xl border border-dashed border-[#E0E9E2] space-y-2">
         <UtensilsCrossed className="w-8 h-8 text-[#24533F]/40 mx-auto" />
-        <h3 className="text-sm font-bold text-[#171A21]">No Outlets Configured</h3>
+        <h3 className="text-sm font-bold text-[#17211B]">No Outlets Configured</h3>
         <p className="text-xs text-slate-600 max-w-sm mx-auto">
           Add an outlet for this restaurant first before configuring menu categories and items.
         </p>
@@ -195,7 +195,7 @@ export const MenuManagementTab: React.FC<MenuManagementTabProps> = ({
   return (
     <div className="space-y-6">
       {/* Outlet Selector & Search Toolbar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 rounded-xl bg-[#F5F6F8] border border-[#E3E7EC]">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 rounded-xl bg-[#F5F8F5] border border-[#E0E9E2]">
         <div className="flex items-center gap-3">
           <label className="text-xs font-semibold text-slate-600 shrink-0">Active Outlet:</label>
           <select
@@ -204,7 +204,7 @@ export const MenuManagementTab: React.FC<MenuManagementTabProps> = ({
               setSelectedOutletId(e.target.value);
               setSelectedCategoryId('all');
             }}
-            className="text-xs bg-[#FFFFFF] border border-[#24533F] text-[#171A21] rounded-lg px-3 py-1.5 focus:outline-none focus:border-[#24533F]"
+            className="text-xs bg-[#FFFFFF] border border-[#24533F] text-[#17211B] rounded-lg px-3 py-1.5 focus:outline-none focus:border-[#24533F]"
           >
             {outlets.map((o) => (
               <option key={o.id} value={o.id}>
@@ -222,7 +222,7 @@ export const MenuManagementTab: React.FC<MenuManagementTabProps> = ({
               setCategoryDisplayOrder(categories.length);
               setCategoryModalOpen(true);
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#E8F2ED] text-[#24533F] border border-[#24533F] text-xs font-semibold hover:bg-[#24533F] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#EAF2EC] text-[#24533F] border border-[#24533F] text-xs font-semibold hover:bg-[#24533F] transition-colors cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Add Category</span>
@@ -261,7 +261,7 @@ export const MenuManagementTab: React.FC<MenuManagementTabProps> = ({
               className={`px-3 py-1 rounded-full text-xs font-medium transition-all shrink-0 cursor-pointer ${
                 selectedCategoryId === 'all'
                   ? 'bg-[#24533F] text-white font-bold border border-[#24533F]/30 shadow-xs'
-                  : 'bg-[#FFFFFF] text-slate-600 hover:text-[#171A21] border border-[#E3E7EC]'
+                  : 'bg-[#FFFFFF] text-slate-600 hover:text-[#17211B] border border-[#E0E9E2]'
               }`}
             >
               All Items ({menuItems.length})
@@ -273,7 +273,7 @@ export const MenuManagementTab: React.FC<MenuManagementTabProps> = ({
                   className={`px-3 py-1 rounded-full text-xs font-medium transition-all cursor-pointer ${
                     selectedCategoryId === c.id
                       ? 'bg-[#24533F] text-white font-bold border border-[#24533F]/30 shadow-xs'
-                      : 'bg-[#FFFFFF] text-slate-600 hover:text-[#171A21] border border-[#E3E7EC]'
+                      : 'bg-[#FFFFFF] text-slate-600 hover:text-[#17211B] border border-[#E0E9E2]'
                   }`}
                 >
                   {c.name}
@@ -301,7 +301,7 @@ export const MenuManagementTab: React.FC<MenuManagementTabProps> = ({
               placeholder="Search dishes..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-8 pr-3 py-1 rounded-lg bg-[#FFFFFF] border border-[#E3E7EC] text-xs text-[#171A21] placeholder-slate-600 focus:outline-none focus:border-[#24533F]"
+              className="w-full pl-8 pr-3 py-1 rounded-lg bg-[#FFFFFF] border border-[#E0E9E2] text-xs text-[#17211B] placeholder-slate-600 focus:outline-none focus:border-[#24533F]"
             />
           </div>
         </div>
@@ -315,7 +315,7 @@ export const MenuManagementTab: React.FC<MenuManagementTabProps> = ({
           ))}
         </div>
       ) : filteredItems.length === 0 ? (
-        <div className="p-8 text-center bg-[#FFFFFF] rounded-xl border border-dashed border-[#E3E7EC] space-y-2">
+        <div className="p-8 text-center bg-[#FFFFFF] rounded-xl border border-dashed border-[#E0E9E2] space-y-2">
           <UtensilsCrossed className="w-6 h-6 text-slate-600 mx-auto" />
           <p className="text-xs text-slate-600 font-semibold">No food items found.</p>
           <p className="text-[11px] text-slate-600">
@@ -331,8 +331,8 @@ export const MenuManagementTab: React.FC<MenuManagementTabProps> = ({
               key={item.id}
               className={`p-3.5 rounded-xl border transition-all flex flex-col justify-between space-y-2.5 ${
                 item.isAvailable
-                  ? 'bg-[#FFFFFF] border-[#E3E7EC] hover:border-[#24533F]'
-                  : 'bg-[#F5F6F8] border-[#E3E7EC] opacity-60'
+                  ? 'bg-[#FFFFFF] border-[#E0E9E2] hover:border-[#24533F]'
+                  : 'bg-[#F5F8F5] border-[#E0E9E2] opacity-60'
               }`}
             >
               <div className="flex items-start justify-between gap-2">
@@ -349,7 +349,7 @@ export const MenuManagementTab: React.FC<MenuManagementTabProps> = ({
                         }`}
                       />
                     </span>
-                    <span className="font-bold text-xs text-[#171A21] truncate">{item.name}</span>
+                    <span className="font-bold text-xs text-[#17211B] truncate">{item.name}</span>
                   </div>
                   {item.description && (
                     <p className="text-[11px] text-slate-600 line-clamp-2 leading-relaxed">
@@ -363,7 +363,7 @@ export const MenuManagementTab: React.FC<MenuManagementTabProps> = ({
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-[#E3E7EC] flex items-center justify-between text-[11px]">
+              <div className="pt-2 border-t border-[#E0E9E2] flex items-center justify-between text-[11px]">
                 <button
                   onClick={() =>
                     toggleAvailabilityMutation.mutate({
@@ -405,7 +405,7 @@ export const MenuManagementTab: React.FC<MenuManagementTabProps> = ({
       {categoryModalOpen && (
         <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-60">
           <div className="bg-[#FFFFFF] border border-[#24533F] rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-2xl">
-            <h3 className="text-sm font-bold text-[#171A21]">
+            <h3 className="text-sm font-bold text-[#17211B]">
               {editingCategoryId ? 'Edit Menu Category' : 'Create Menu Category'}
             </h3>
             <div className="space-y-3">
@@ -418,7 +418,7 @@ export const MenuManagementTab: React.FC<MenuManagementTabProps> = ({
                   value={categoryName}
                   onChange={(e) => setCategoryName(e.target.value)}
                   placeholder="e.g. Starters, Main Course, Biryani"
-                  className="w-full text-xs p-2 rounded-lg bg-[#F5F6F8] border border-[#24533F] text-[#171A21] focus:outline-none focus:border-[#24533F]"
+                  className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F]"
                 />
               </div>
               <div>
@@ -429,14 +429,14 @@ export const MenuManagementTab: React.FC<MenuManagementTabProps> = ({
                   type="number"
                   value={categoryDisplayOrder}
                   onChange={(e) => setCategoryDisplayOrder(parseInt(e.target.value) || 0)}
-                  className="w-full text-xs p-2 rounded-lg bg-[#F5F6F8] border border-[#24533F] text-[#171A21] focus:outline-none focus:border-[#24533F]"
+                  className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F]"
                 />
               </div>
             </div>
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 onClick={() => setCategoryModalOpen(false)}
-                className="px-3 py-1.5 text-xs text-slate-600 hover:text-[#171A21] cursor-pointer"
+                className="px-3 py-1.5 text-xs text-slate-600 hover:text-[#17211B] cursor-pointer"
               >
                 Cancel
               </button>
@@ -462,7 +462,7 @@ export const MenuManagementTab: React.FC<MenuManagementTabProps> = ({
       {itemModalOpen && (
         <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-60">
           <div className="bg-[#FFFFFF] border border-[#24533F] rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
-            <h3 className="text-sm font-bold text-[#171A21]">
+            <h3 className="text-sm font-bold text-[#17211B]">
               {editingItemId ? 'Edit Food Item' : 'Add Food Item to Menu'}
             </h3>
             <div className="space-y-3 max-h-[460px] overflow-y-auto pr-1">
@@ -475,7 +475,7 @@ export const MenuManagementTab: React.FC<MenuManagementTabProps> = ({
                   value={itemName}
                   onChange={(e) => setItemName(e.target.value)}
                   placeholder="e.g. Paneer Butter Masala"
-                  className="w-full text-xs p-2 rounded-lg bg-[#F5F6F8] border border-[#24533F] text-[#171A21] focus:outline-none focus:border-[#24533F]"
+                  className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F]"
                 />
               </div>
 
@@ -487,7 +487,7 @@ export const MenuManagementTab: React.FC<MenuManagementTabProps> = ({
                   <select
                     value={itemCategoryId}
                     onChange={(e) => setItemCategoryId(e.target.value)}
-                    className="w-full text-xs p-2 rounded-lg bg-[#F5F6F8] border border-[#24533F] text-[#171A21] focus:outline-none focus:border-[#24533F]"
+                    className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F]"
                   >
                     {categories.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -507,7 +507,7 @@ export const MenuManagementTab: React.FC<MenuManagementTabProps> = ({
                     value={itemPrice}
                     onChange={(e) => setItemPrice(e.target.value)}
                     placeholder="250.00"
-                    className="w-full text-xs p-2 rounded-lg bg-[#F5F6F8] border border-[#24533F] text-[#171A21] focus:outline-none focus:border-[#24533F] tabular-nums"
+                    className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F] tabular-nums"
                   />
                 </div>
               </div>
@@ -521,7 +521,7 @@ export const MenuManagementTab: React.FC<MenuManagementTabProps> = ({
                   value={itemDescription}
                   onChange={(e) => setItemDescription(e.target.value)}
                   placeholder="Dish ingredients, portion size, spice level..."
-                  className="w-full text-xs p-2 rounded-lg bg-[#F5F6F8] border border-[#24533F] text-[#171A21] focus:outline-none focus:border-[#24533F]"
+                  className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F]"
                 />
               </div>
 
@@ -534,12 +534,12 @@ export const MenuManagementTab: React.FC<MenuManagementTabProps> = ({
                   value={itemImageUrl}
                   onChange={(e) => setItemImageUrl(e.target.value)}
                   placeholder="https://images.unsplash.com/..."
-                  className="w-full text-xs p-2 rounded-lg bg-[#F5F6F8] border border-[#24533F] text-[#171A21] focus:outline-none focus:border-[#24533F]"
+                  className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F]"
                 />
               </div>
 
               <div className="flex items-center gap-6 pt-1">
-                <label className="flex items-center gap-2 text-xs text-[#171A21] cursor-pointer">
+                <label className="flex items-center gap-2 text-xs text-[#17211B] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={itemIsVeg}
@@ -549,7 +549,7 @@ export const MenuManagementTab: React.FC<MenuManagementTabProps> = ({
                   <span>Vegetarian (Green mark)</span>
                 </label>
 
-                <label className="flex items-center gap-2 text-xs text-[#171A21] cursor-pointer">
+                <label className="flex items-center gap-2 text-xs text-[#17211B] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={itemIsAvailable}
@@ -564,7 +564,7 @@ export const MenuManagementTab: React.FC<MenuManagementTabProps> = ({
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 onClick={() => setItemModalOpen(false)}
-                className="px-3 py-1.5 text-xs text-slate-600 hover:text-[#171A21] cursor-pointer"
+                className="px-3 py-1.5 text-xs text-slate-600 hover:text-[#17211B] cursor-pointer"
               >
                 Cancel
               </button>

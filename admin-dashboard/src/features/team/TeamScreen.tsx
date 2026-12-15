@@ -53,15 +53,15 @@ export function TeamScreen() {
       </form>
 
       <section className="admin-panel">
-        <h2 className="border-b border-[#E3E7EC] p-4 text-sm font-bold">Current admins</h2>
+        <h2 className="border-b border-[#E0E9E2] p-4 text-sm font-bold">Current admins</h2>
         {team.isPending ? <p className="p-4" role="status">Loading…</p>
           : team.isError ? <p className="p-4" role="alert">Could not load admins. <button className="admin-control" onClick={() => team.refetch()}>Retry</button></p>
           : (
-            <ul className="divide-y divide-[#E3E7EC]">
+            <ul className="divide-y divide-[#E0E9E2]">
               {team.data.admins.map((a) => (
                 <li key={a.userId} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
                   <div>
-                    <p className="font-semibold">{a.fullName || 'Unnamed'} {a.userId === myId && <span className="ml-1 rounded bg-[#E8F2ED] px-2 py-0.5 text-xs text-[#24533F]">You</span>}{!a.isActive && <span className="ml-1 rounded bg-red-100 px-2 py-0.5 text-xs text-red-800">Blocked</span>}</p>
+                    <p className="font-semibold">{a.fullName || 'Unnamed'} {a.userId === myId && <span className="ml-1 rounded bg-[#EAF2EC] px-2 py-0.5 text-xs text-[#24533F]">You</span>}{!a.isActive && <span className="ml-1 rounded bg-red-100 px-2 py-0.5 text-xs text-red-800">Blocked</span>}</p>
                     <p className="text-slate-600">{[a.email, a.phone].filter(Boolean).join(' · ') || '—'}</p>
                     <p className="text-xs text-slate-500">Admin since {ist(a.adminSince)} IST</p>
                   </div>

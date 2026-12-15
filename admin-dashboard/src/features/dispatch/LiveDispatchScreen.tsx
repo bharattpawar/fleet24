@@ -93,13 +93,13 @@ export const LiveDispatchScreen: React.FC = () => {
   return (
     <div className="max-w-7xl mx-auto space-y-4 pb-8">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-[#E3E7EC]">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-[#E0E9E2]">
         <div>
           <div className="flex items-center gap-3">
-            <h1 className="text-xl font-bold tracking-tight text-[#171A21]">
+            <h1 className="text-xl font-bold tracking-tight text-[#17211B]">
               Live Dispatch & Delivery Telemetry
             </h1>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#E8F2ED] text-[#24533F] text-[10px] tabular-nums border border-[#24533F]">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#EAF2EC] text-[#24533F] text-[10px] tabular-nums border border-[#24533F]">
               <span className="w-1.5 h-1.5 rounded-full bg-[#24533F] animate-pulse" />
               Live Telemetry Polling Active (10s)
             </span>
@@ -112,7 +112,7 @@ export const LiveDispatchScreen: React.FC = () => {
         <button
           onClick={() => refetch()}
           disabled={isFetching}
-          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#E8F2ED] border border-[#24533F] text-xs font-medium text-[#24533F] hover:bg-[#E8F2ED] transition-colors disabled:opacity-50 cursor-pointer self-start md:self-auto"
+          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#EAF2EC] border border-[#24533F] text-xs font-medium text-[#24533F] hover:bg-[#EAF2EC] transition-colors disabled:opacity-50 cursor-pointer self-start md:self-auto"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? 'animate-spin' : ''}`} />
           <span>Sync Dispatch</span>
@@ -131,7 +131,7 @@ export const LiveDispatchScreen: React.FC = () => {
         <h2 className="text-sm font-bold">Available riders</h2>
         <span className="text-sm text-slate-600">{availableRiders.isLoading ? 'Loading…' : availableRiders.isError ? 'Unavailable' : availableRiders.data?.pagination.total ?? 0}</span>
         {availableRiders.data?.data.slice(0, 4).map((rider) => (
-          <span key={rider.id} className="rounded-md bg-[#E8F2ED] px-2 py-1 text-xs text-[#24533F]">{rider.fullName || rider.vehicleType}</span>
+          <span key={rider.id} className="rounded-md bg-[#EAF2EC] px-2 py-1 text-xs text-[#24533F]">{rider.fullName || rider.vehicleType}</span>
         ))}
       </section>
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -164,7 +164,7 @@ export const LiveDispatchScreen: React.FC = () => {
                 Failed to load active delivery stream.
               </div>
             ) : deliveries.length === 0 ? (
-              <div className="p-8 text-center bg-[#FFFFFF] rounded-xl border border-dashed border-[#E3E7EC] space-y-2">
+              <div className="p-8 text-center bg-[#FFFFFF] rounded-xl border border-dashed border-[#E0E9E2] space-y-2">
                 <CheckCircle2 className="w-6 h-6 text-[#24533F] mx-auto" />
                 <p className="text-xs text-slate-600 font-semibold">{view === 'unassigned' ? 'No unassigned deliveries on this page' : 'Zero In-Flight Deliveries'}</p>
                 <p className="text-[11px] text-slate-600">
@@ -183,12 +183,12 @@ export const LiveDispatchScreen: React.FC = () => {
                     onClick={() => setSelectedDelivery(del)}
                     className={`p-4 rounded-xl border transition-all cursor-pointer space-y-2.5 ${
                       isSelected
-                        ? 'bg-[#E8F2ED] border-[#24533F] shadow-lg'
-                        : 'bg-[#FFFFFF] border-[#E3E7EC] hover:border-[#E3E7EC]'
+                        ? 'bg-[#EAF2EC] border-[#24533F] shadow-lg'
+                        : 'bg-[#FFFFFF] border-[#E0E9E2] hover:border-[#E0E9E2]'
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <div className="tabular-nums font-bold text-xs text-[#171A21]">
+                      <div className="tabular-nums font-bold text-xs text-[#17211B]">
                         #{del.orderNumber}
                       </div>
                       <OrderStatusBadge type="delivery" status={del.deliveryStatus} />
@@ -216,7 +216,7 @@ export const LiveDispatchScreen: React.FC = () => {
                     </div>
 
                     {/* Telemetry info */}
-                    <div className="pt-2 border-t border-[#E3E7EC] flex items-center justify-between text-[10px] tabular-nums text-slate-600">
+                    <div className="pt-2 border-t border-[#E0E9E2] flex items-center justify-between text-[10px] tabular-nums text-slate-600">
                       <span>{formatLocationSummary(del.location)}</span>
                       {isUnassigned && (
                         <div className="flex flex-wrap justify-end gap-2">
@@ -265,12 +265,12 @@ export const LiveDispatchScreen: React.FC = () => {
             onSelect={setSelectedDelivery}
           />
           {/* Coordinate Telemetry Details */}
-          <div className="rounded-2xl border border-[#E3E7EC] bg-[#FFFFFF] p-5 flex flex-col justify-between relative overflow-hidden">
+          <div className="rounded-2xl border border-[#E0E9E2] bg-[#FFFFFF] p-5 flex flex-col justify-between relative overflow-hidden">
             {selectedDelivery ? (
               <div className="space-y-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <h3 className="text-base font-bold text-[#171A21] flex items-center gap-2">
+                    <h3 className="text-base font-bold text-[#17211B] flex items-center gap-2">
                       <Navigation className="w-5 h-5 text-[#24533F]" />
                       <span>Order #{selectedDelivery.orderNumber} In-Flight Status</span>
                     </h3>
@@ -289,7 +289,7 @@ export const LiveDispatchScreen: React.FC = () => {
                     <button
                       disabled={retryDispatchMutation.isPending}
                       onClick={() => retryDispatchMutation.mutate(selectedDelivery.orderId)}
-                      className="px-3 py-1.5 rounded-lg bg-[#F5F6F8] text-[#24533F] border border-[#24533F] text-xs font-semibold hover:bg-[#E8F2ED] transition-colors cursor-pointer"
+                      className="px-3 py-1.5 rounded-lg bg-[#F5F8F5] text-[#24533F] border border-[#24533F] text-xs font-semibold hover:bg-[#EAF2EC] transition-colors cursor-pointer"
                     >
                       Retry Dispatch
                     </button>
@@ -299,8 +299,8 @@ export const LiveDispatchScreen: React.FC = () => {
                 {/* Coordinate Telemetry Grid */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   {/* Outlet Node */}
-                  <div className="p-4 rounded-xl bg-[#F5F6F8] border border-[#E3E7EC] space-y-2">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#171A21]">
+                  <div className="p-4 rounded-xl bg-[#F5F8F5] border border-[#E0E9E2] space-y-2">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#17211B]">
                       <Store className="w-4 h-4 text-[#24533F]" />
                       <span>Kitchen Coordinates</span>
                     </div>
@@ -315,8 +315,8 @@ export const LiveDispatchScreen: React.FC = () => {
                   </div>
 
                   {/* Rider Live Node */}
-                  <div className="p-4 rounded-xl bg-[#F5F6F8] border border-[#E3E7EC] space-y-2">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#171A21]">
+                  <div className="p-4 rounded-xl bg-[#F5F8F5] border border-[#E0E9E2] space-y-2">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#17211B]">
                       <Bike className="w-4 h-4 text-[#24533F]" />
                       <span>Rider GPS Fix</span>
                     </div>
@@ -334,8 +334,8 @@ export const LiveDispatchScreen: React.FC = () => {
                   </div>
 
                   {/* Customer Dropoff Node */}
-                  <div className="p-4 rounded-xl bg-[#F5F6F8] border border-[#E3E7EC] space-y-2">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#171A21]">
+                  <div className="p-4 rounded-xl bg-[#F5F8F5] border border-[#E0E9E2] space-y-2">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#17211B]">
                       <MapPin className="w-4 h-4 text-[#9A431F]" />
                       <span>Dropoff Pin</span>
                     </div>
@@ -388,13 +388,13 @@ export const LiveDispatchScreen: React.FC = () => {
                 value={targetRiderId}
                 onChange={(e) => setTargetRiderId(e.target.value)}
                 placeholder="Enter rider UUID..."
-                className="w-full text-xs p-2 rounded-lg bg-[#F5F6F8] border border-[#24533F] text-[#171A21] focus:outline-none focus:border-[#24533F] tabular-nums"
+                className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F] tabular-nums"
               />
             </div>
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 onClick={() => setManualAssignOrderId(null)}
-                className="px-3 py-1.5 text-xs text-slate-600 hover:text-[#171A21] cursor-pointer"
+                className="px-3 py-1.5 text-xs text-slate-600 hover:text-[#17211B] cursor-pointer"
               >
                 Cancel
               </button>

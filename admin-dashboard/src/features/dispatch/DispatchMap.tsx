@@ -193,7 +193,7 @@ export function DispatchMap({ deliveries, idleRiders, selectedId, onSelect }: Pr
 
   if (failed) {
     return (
-      <div className="rounded-2xl border border-[#E3E7EC] bg-white p-6 text-sm text-slate-600">
+      <div className="rounded-2xl border border-[#E0E9E2] bg-white p-6 text-sm text-slate-600">
         {MAPS_KEY ? 'The map could not load. Check the Maps JavaScript API key and its allowed websites.' : <>The live map needs <code>VITE_GOOGLE_MAPS_API_KEY</code>.</>}
       </div>
     );
@@ -201,7 +201,7 @@ export function DispatchMap({ deliveries, idleRiders, selectedId, onSelect }: Pr
 
   return (
     <div className="space-y-2">
-      <div ref={host} className="h-[380px] w-full overflow-hidden rounded-2xl border border-[#E3E7EC] bg-[#F5F6F8]" aria-label="Live dispatch map" role="region" />
+      <div ref={host} className="h-[380px] w-full overflow-hidden rounded-2xl border border-[#E0E9E2] bg-[#F5F8F5]" aria-label="Live dispatch map" role="region" />
       <div className="flex flex-wrap gap-4 text-xs text-slate-600">
         <Legend color={COLORS.kitchen} label="K · Kitchen" />
         <Legend color={COLORS.customer} label="C · Customer" />

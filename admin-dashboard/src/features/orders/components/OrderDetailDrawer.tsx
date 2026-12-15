@@ -83,16 +83,16 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex justify-end z-50">
-      <div className="w-full max-w-2xl bg-[#FFFFFF] h-full shadow-2xl border-l border-[#E3E7EC] flex flex-col overflow-hidden">
+      <div className="w-full max-w-2xl bg-[#FFFFFF] h-full shadow-2xl border-l border-[#E0E9E2] flex flex-col overflow-hidden">
         {/* Drawer Header */}
-        <div className="p-6 border-b border-[#E3E7EC] flex items-center justify-between shrink-0 bg-[#F5F6F8]">
+        <div className="p-6 border-b border-[#E0E9E2] flex items-center justify-between shrink-0 bg-[#F5F8F5]">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-[#24533F] border border-[#24533F]/20 flex items-center justify-center text-[#24533F] font-bold">
               <ShoppingBag className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-[#171A21]">
+                <h2 className="text-base font-bold text-[#17211B]">
                   {isLoading ? 'Loading Order...' : `#${order?.orderNumber}`}
                 </h2>
                 {order && <OrderStatusBadge type="order" status={order.status} />}
@@ -105,7 +105,7 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
 
           <button
             onClick={onClose}
-            className="p-2 text-slate-600 hover:text-[#171A21] rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+            className="p-2 text-slate-600 hover:text-[#17211B] rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -122,7 +122,7 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
         {order && <Link className="mx-6 my-2 self-start text-sm text-[#24533F] underline" to={`/finance/ledger?orderId=${orderId}`}>View ledger entries</Link>}
         {/* Action Controls Bar */}
         {!isLoading && order && (
-          <div className="px-6 py-3 bg-[#F5F6F8] border-b border-[#E3E7EC] flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <div className="px-6 py-3 bg-[#F5F8F5] border-b border-[#E0E9E2] flex flex-wrap items-center justify-between gap-3 shrink-0">
             <div className="flex items-center gap-2">
               {!readOnly && isDispatchRetryEligible && (
                 <button
@@ -172,30 +172,30 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
               {/* Restaurant & Customer Dual Card */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* Outlet */}
-                <div className="p-4 rounded-xl bg-[#F5F6F8] border border-[#E3E7EC] space-y-2">
+                <div className="p-4 rounded-xl bg-[#F5F8F5] border border-[#E0E9E2] space-y-2">
                   <div className="flex items-center gap-2">
                     <Store className="w-4 h-4 text-[#24533F]" />
-                    <span className="font-bold text-[#171A21]  text-[11px]">
+                    <span className="font-bold text-[#17211B]  text-[11px]">
                       Kitchen Outlet
                     </span>
                   </div>
                   <div>
-                    <div className="font-bold text-[#171A21]">{order.restaurant.name}</div>
+                    <div className="font-bold text-[#17211B]">{order.restaurant.name}</div>
                     <div className="text-[#24533F] text-[11px] font-medium">{order.restaurant.outletName}</div>
                     <div className="text-slate-600 text-[11px] mt-1">{order.restaurant.address}</div>
                   </div>
                 </div>
 
                 {/* Customer */}
-                <div className="p-4 rounded-xl bg-[#F5F6F8] border border-[#E3E7EC] space-y-2">
+                <div className="p-4 rounded-xl bg-[#F5F8F5] border border-[#E0E9E2] space-y-2">
                   <div className="flex items-center gap-2">
                     <User className="w-4 h-4 text-[#24533F]" />
-                    <span className="font-bold text-[#171A21]  text-[11px]">
+                    <span className="font-bold text-[#17211B]  text-[11px]">
                       Customer Destination
                     </span>
                   </div>
                   <div>
-                    <div className="font-bold text-[#171A21]">{order.customer.fullName || 'Anonymous User'}</div>
+                    <div className="font-bold text-[#17211B]">{order.customer.fullName || 'Anonymous User'}</div>
                     <div className="tabular-nums text-slate-600 text-[11px]">{order.customer.phone}</div>
                     <div className="text-slate-600 text-[11px] mt-1 flex items-start gap-1">
                       <MapPin className="w-3.5 h-3.5 text-[#9A431F] shrink-0 mt-0.5" />
@@ -206,15 +206,15 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
               </div>
 
               {/* Items Breakdown Table */}
-              <div className="rounded-xl border border-[#E3E7EC] bg-[#F5F6F8] overflow-hidden">
-                <div className="p-3 bg-[#F5F6F8] border-b border-[#E3E7EC] text-[11px] font-bold  text-slate-600">
+              <div className="rounded-xl border border-[#E0E9E2] bg-[#F5F8F5] overflow-hidden">
+                <div className="p-3 bg-[#F5F8F5] border-b border-[#E0E9E2] text-[11px] font-bold  text-slate-600">
                   Ordered Items ({order.items?.length || 0})
                 </div>
-                <div className="divide-y divide-[#E3E7EC] p-2">
+                <div className="divide-y divide-[#E0E9E2] p-2">
                   {order.items?.map((item) => (
                     <div key={item.id} className="py-2 px-2 flex items-center justify-between text-xs">
                       <div>
-                        <span className="font-semibold text-[#171A21]">{item.name}</span>
+                        <span className="font-semibold text-[#17211B]">{item.name}</span>
                         <span className="text-[#24533F] tabular-nums ml-2">× {item.quantity}</span>
                       </div>
                       <div className="tabular-nums text-slate-600">
@@ -224,22 +224,22 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
                   ))}
                 </div>
                 {/* Cost Breakdown */}
-                <div className="bg-[#F5F6F8] p-4 border-t border-[#E3E7EC] space-y-1.5 text-[11px]">
+                <div className="bg-[#F5F8F5] p-4 border-t border-[#E0E9E2] space-y-1.5 text-[11px]">
                   <div className="flex justify-between text-slate-600">
                     <span>Item Subtotal</span>
-                    <span className="tabular-nums text-[#171A21]">{formatCurrency(order.itemSubtotal)}</span>
+                    <span className="tabular-nums text-[#17211B]">{formatCurrency(order.itemSubtotal)}</span>
                   </div>
                   <div className="flex justify-between text-slate-600">
                     <span>Delivery Charge</span>
-                    <span className="tabular-nums text-[#171A21]">{formatCurrency(order.deliveryCharge)}</span>
+                    <span className="tabular-nums text-[#17211B]">{formatCurrency(order.deliveryCharge)}</span>
                   </div>
                   <div className="flex justify-between text-slate-600">
                     <span>Packaging & Taxes</span>
-                    <span className="tabular-nums text-[#171A21]">
+                    <span className="tabular-nums text-[#17211B]">
                       {formatCurrency((order.packagingCharge || 0) + (order.taxes || 0))}
                     </span>
                   </div>
-                  <div className="flex justify-between text-[#171A21] font-bold pt-2 border-t border-[#E3E7EC] text-xs">
+                  <div className="flex justify-between text-[#17211B] font-bold pt-2 border-t border-[#E0E9E2] text-xs">
                     <span>Total Charged</span>
                     <span className="tabular-nums text-[#24533F]">{formatCurrency(order.totalPayable)}</span>
                   </div>
@@ -247,11 +247,11 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
               </div>
 
               {/* Payment & Refunds Section */}
-              <div className="p-4 rounded-xl bg-[#F5F6F8] border border-[#E3E7EC] space-y-3">
+              <div className="p-4 rounded-xl bg-[#F5F8F5] border border-[#E0E9E2] space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <IndianRupee className="w-4 h-4 text-[#24533F]" />
-                    <span className="font-bold  text-[11px] text-[#171A21]">
+                    <span className="font-bold  text-[11px] text-[#17211B]">
                       Payment & Settlement Ledger
                     </span>
                   </div>
@@ -271,10 +271,10 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
                       <dt>Provider payment reference</dt><dd className="break-all">{order.payment.providerPaymentId || '—'}</dd>
                     </dl>
                     {order.payment.refunds.length > 0 && (
-                      <div className="border-t border-[#E3E7EC] pt-2">
+                      <div className="border-t border-[#E0E9E2] pt-2">
                         <h3 className="font-bold">Refunds</h3>
                         {order.payment.refunds.map((refund) => (
-                          <div key={refund.id} className="mt-2 rounded-lg border border-[#E3E7EC] p-2">
+                          <div key={refund.id} className="mt-2 rounded-lg border border-[#E0E9E2] p-2">
                             <p className="font-semibold">{new Intl.NumberFormat('en-IN', { style: 'currency', currency: order.payment!.currency }).format(refund.amount)} · {refund.status}</p>
                             <p>{refund.reason}</p>
                             <Link className="text-[#24533F] underline" to={`/finance/refunds?record=${refund.id}`}>Open refund</Link>
@@ -293,14 +293,14 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
 
               {/* Order Status History Timeline */}
               {order.timeline && order.timeline.length > 0 && (
-                <div className="p-4 rounded-xl bg-[#F5F6F8] border border-[#E3E7EC] space-y-3">
+                <div className="p-4 rounded-xl bg-[#F5F8F5] border border-[#E0E9E2] space-y-3">
                   <div className="flex items-center gap-2">
                     <Clock className="w-4 h-4 text-[#24533F]" />
-                    <span className="font-bold  text-[11px] text-[#171A21]">
+                    <span className="font-bold  text-[11px] text-[#17211B]">
                       Lifecycle State Timeline
                     </span>
                   </div>
-                  <div className="space-y-2 border-l border-[#E3E7EC] pl-3 ml-1.5">
+                  <div className="space-y-2 border-l border-[#E0E9E2] pl-3 ml-1.5">
                     {order.timeline.map((evt) => (
                       <div key={evt.id} className="relative space-y-0.5">
                         <div className="flex items-center justify-between text-[11px]">
@@ -339,13 +339,13 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
                   onChange={(e) => setCancelReason(e.target.value)}
                   placeholder="Reason (e.g. restaurant unable to prepare, customer address unreachable)..."
                   rows={3}
-                  className="w-full text-xs p-2 rounded-lg bg-[#F5F6F8] border border-[#9A431F]/40 text-[#171A21] focus:outline-none focus:border-[#9A431F]"
+                  className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#9A431F]/40 text-[#17211B] focus:outline-none focus:border-[#9A431F]"
                 />
               </div>
               <div className="flex items-center justify-end gap-3 pt-2">
                 <button
                   onClick={() => setCancelModalOpen(false)}
-                  className="px-3 py-1.5 text-xs text-slate-600 hover:text-[#171A21] cursor-pointer"
+                  className="px-3 py-1.5 text-xs text-slate-600 hover:text-[#17211B] cursor-pointer"
                 >
                   Keep Order
                 </button>

@@ -45,7 +45,7 @@ export function DelayedOrdersPanel({ data, isLoading, isError, onRetry }: Props)
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
-          <thead className="border-b border-[#E3E7EC] text-xs text-slate-600">
+          <thead className="border-b border-[#E0E9E2] text-xs text-slate-600">
             <tr className="[&>th]:px-2 [&>th]:py-1">
               <th scope="col">Order</th>
               <th scope="col">Restaurant</th>
@@ -55,7 +55,7 @@ export function DelayedOrdersPanel({ data, isLoading, isError, onRetry }: Props)
               <th scope="col"><span className="sr-only">Action</span></th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#E3E7EC]">
+          <tbody className="divide-y divide-[#E0E9E2]">
             {data.items.map((o) => (
               <tr key={o.orderId} className="[&>td]:px-2 [&>td]:py-2">
                 <td className="font-semibold tabular-nums">#{o.orderNumber}</td>

@@ -90,11 +90,11 @@ export const PaymentConflictDrawer: React.FC<PaymentConflictDrawerProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl bg-white h-full shadow-2xl flex flex-col border-l border-[#E3E7EC] overflow-hidden"
+        className="w-full max-w-xl bg-white h-full shadow-2xl flex flex-col border-l border-[#E0E9E2] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="p-4 border-b border-[#E3E7EC] flex items-center justify-between bg-slate-50">
+        <div className="p-4 border-b border-[#E0E9E2] flex items-center justify-between bg-slate-50">
           <div>
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
@@ -104,7 +104,7 @@ export const PaymentConflictDrawer: React.FC<PaymentConflictDrawerProps> = ({
                 {conflict?.orderNumber || 'Loading...'}
               </span>
             </div>
-            <h2 className="text-base font-bold text-[#171A21] mt-1">
+            <h2 className="text-base font-bold text-[#17211B] mt-1">
               Conflict Review & Resolution
             </h2>
           </div>
@@ -165,10 +165,10 @@ export const PaymentConflictDrawer: React.FC<PaymentConflictDrawerProps> = ({
                   <CreditCard className="w-3.5 h-3.5" />
                   Captured Payment Evidence
                 </h3>
-                <div className="grid grid-cols-2 gap-2.5 p-3 rounded-lg border border-[#E3E7EC] bg-slate-50/50 text-xs">
+                <div className="grid grid-cols-2 gap-2.5 p-3 rounded-lg border border-[#E0E9E2] bg-slate-50/50 text-xs">
                   <div>
                     <span className="text-slate-500 block">Captured Total:</span>
-                    <span className="font-bold text-base text-[#171A21]">
+                    <span className="font-bold text-base text-[#17211B]">
                       {formatCurrency(conflict.payment?.amount ?? conflict.totalPayable)}
                     </span>
                   </div>
@@ -205,14 +205,14 @@ export const PaymentConflictDrawer: React.FC<PaymentConflictDrawerProps> = ({
 
               {/* 2. Customer & Restaurant Context */}
               <div className="grid grid-cols-2 gap-3 text-xs">
-                <div className="p-3 rounded-lg border border-[#E3E7EC] bg-slate-50/50 space-y-1">
+                <div className="p-3 rounded-lg border border-[#E0E9E2] bg-slate-50/50 space-y-1">
                   <span className="text-slate-500 font-bold block uppercase text-[10px]">
                     Customer
                   </span>
                   <p className="font-semibold text-slate-800">{conflict.customer.name}</p>
                   <p className="text-slate-500 font-mono">{conflict.customer.phone}</p>
                 </div>
-                <div className="p-3 rounded-lg border border-[#E3E7EC] bg-slate-50/50 space-y-1">
+                <div className="p-3 rounded-lg border border-[#E0E9E2] bg-slate-50/50 space-y-1">
                   <span className="text-slate-500 font-bold block uppercase text-[10px]">
                     Restaurant Outlet
                   </span>
@@ -227,7 +227,7 @@ export const PaymentConflictDrawer: React.FC<PaymentConflictDrawerProps> = ({
                   <RotateCcw className="w-3.5 h-3.5" />
                   Refund Execution Status
                 </h3>
-                <div className="p-3 rounded-lg border border-[#E3E7EC] bg-slate-50/50 space-y-2 text-xs">
+                <div className="p-3 rounded-lg border border-[#E0E9E2] bg-slate-50/50 space-y-2 text-xs">
                   <div className="flex items-center justify-between">
                     <span className="text-slate-500">Current Status:</span>
                     <span
@@ -246,7 +246,7 @@ export const PaymentConflictDrawer: React.FC<PaymentConflictDrawerProps> = ({
                   </div>
 
                   {conflict.refund && (
-                    <div className="space-y-1 pt-1.5 border-t border-[#E3E7EC]">
+                    <div className="space-y-1 pt-1.5 border-t border-[#E0E9E2]">
                       <div className="flex justify-between">
                         <span className="text-slate-500">Refund Amount:</span>
                         <span className="font-semibold text-slate-800">
@@ -273,7 +273,7 @@ export const PaymentConflictDrawer: React.FC<PaymentConflictDrawerProps> = ({
                   )}
 
                   {conflict.conflictDetails?.approvedByAdminUserId && (
-                    <div className="pt-1.5 border-t border-[#E3E7EC] text-[11px] text-slate-600">
+                    <div className="pt-1.5 border-t border-[#E0E9E2] text-[11px] text-slate-600">
                       <span className="text-slate-500 block">Approval Audit:</span>
                       Approved by Admin <code className="text-slate-800">{conflict.conflictDetails.approvedByAdminUserId.slice(0, 8)}...</code>{' '}
                       on {formatDate(conflict.conflictDetails.approvedAt)}
@@ -288,7 +288,7 @@ export const PaymentConflictDrawer: React.FC<PaymentConflictDrawerProps> = ({
                   <Clock className="w-3.5 h-3.5" />
                   Chronological Audit Trail
                 </h3>
-                <div className="border border-[#E3E7EC] rounded-lg divide-y divide-[#E3E7EC] bg-white max-h-48 overflow-y-auto">
+                <div className="border border-[#E0E9E2] rounded-lg divide-y divide-[#E0E9E2] bg-white max-h-48 overflow-y-auto">
                   {conflict.auditEvents && conflict.auditEvents.length > 0 ? (
                     conflict.auditEvents.map((evt) => (
                       <div key={evt.id} className="p-2.5 text-xs space-y-0.5">
@@ -317,7 +317,7 @@ export const PaymentConflictDrawer: React.FC<PaymentConflictDrawerProps> = ({
         </div>
 
         {/* Footer Action Bar */}
-        <div className="p-4 border-t border-[#E3E7EC] bg-slate-50 flex flex-col gap-3">
+        <div className="p-4 border-t border-[#E0E9E2] bg-slate-50 flex flex-col gap-3">
           {actionError && (
             <div className="p-2 rounded bg-red-50 border border-red-200 text-red-700 text-xs">
               {actionError}
@@ -345,7 +345,7 @@ export const PaymentConflictDrawer: React.FC<PaymentConflictDrawerProps> = ({
                   value={adminNote}
                   onChange={(e) => setAdminNote(e.target.value)}
                   placeholder="e.g., Confirmed duplicate order with customer"
-                  className="w-full text-xs px-2.5 py-1.5 border border-[#E3E7EC] rounded bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#24533F]"
+                  className="w-full text-xs px-2.5 py-1.5 border border-[#E0E9E2] rounded bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#24533F]"
                 />
               </div>
 
@@ -353,7 +353,7 @@ export const PaymentConflictDrawer: React.FC<PaymentConflictDrawerProps> = ({
                 <button
                   onClick={() => approveMutation.mutate()}
                   disabled={approveMutation.isPending}
-                  className="px-3 py-1.5 rounded-md bg-[#24533F] text-white text-xs font-bold hover:bg-[#184433] transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  className="px-3 py-1.5 rounded-md bg-[#24533F] text-white text-xs font-bold hover:bg-[#193B2C] transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                 >
                   {approveMutation.isPending ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -375,7 +375,7 @@ export const PaymentConflictDrawer: React.FC<PaymentConflictDrawerProps> = ({
             <div className="flex items-center justify-between">
               <button
                 onClick={onClose}
-                className="px-3.5 py-1.5 rounded-md border border-[#E3E7EC] text-slate-700 text-xs font-medium hover:bg-slate-100 transition-colors cursor-pointer"
+                className="px-3.5 py-1.5 rounded-md border border-[#E0E9E2] text-slate-700 text-xs font-medium hover:bg-slate-100 transition-colors cursor-pointer"
               >
                 Close Drawer
               </button>
@@ -383,7 +383,7 @@ export const PaymentConflictDrawer: React.FC<PaymentConflictDrawerProps> = ({
               {isEligibleForRefund ? (
                 <button
                   onClick={() => setShowConfirm(true)}
-                  className="px-3.5 py-1.5 rounded-md bg-[#24533F] text-white text-xs font-bold hover:bg-[#184433] transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+                  className="px-3.5 py-1.5 rounded-md bg-[#24533F] text-white text-xs font-bold hover:bg-[#193B2C] transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Approve Full Refund</span>

@@ -71,9 +71,9 @@ export const PaymentConflictsScreen: React.FC = () => {
   return (
     <div className="max-w-7xl mx-auto space-y-5 pb-10">
       {/* 1. Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-[#E3E7EC]">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-[#E0E9E2]">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-[#171A21] flex items-center gap-2">
+          <h1 className="text-xl font-bold tracking-tight text-[#17211B] flex items-center gap-2">
             <ShieldAlert className="w-5 h-5 text-amber-600" />
             <span>Payment Conflict Queue</span>
           </h1>
@@ -85,7 +85,7 @@ export const PaymentConflictsScreen: React.FC = () => {
         <button
           onClick={() => refetch()}
           disabled={isFetching}
-          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#E8F2ED] border border-[#24533F] text-xs font-semibold text-[#24533F] hover:bg-[#d8e8df] transition-colors disabled:opacity-50 cursor-pointer self-start md:self-auto"
+          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#EAF2EC] border border-[#24533F] text-xs font-semibold text-[#24533F] hover:bg-[#d8e8df] transition-colors disabled:opacity-50 cursor-pointer self-start md:self-auto"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? 'animate-spin' : ''}`} />
           <span>Refresh Queue</span>
@@ -94,11 +94,11 @@ export const PaymentConflictsScreen: React.FC = () => {
 
       {/* 2. Operational Metrics Cards */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-        <div className="p-3 rounded-lg border border-[#E3E7EC] bg-white shadow-xs">
+        <div className="p-3 rounded-lg border border-[#E0E9E2] bg-white shadow-xs">
           <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
             Total Records
           </span>
-          <p className="text-lg font-bold text-[#171A21] mt-0.5">{totalCount}</p>
+          <p className="text-lg font-bold text-[#17211B] mt-0.5">{totalCount}</p>
         </div>
 
         <div className="p-3 rounded-lg border border-amber-200 bg-amber-50/50 shadow-xs">
@@ -133,7 +133,7 @@ export const PaymentConflictsScreen: React.FC = () => {
       {/* 3. Filter Tabs & Search Bar */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         {/* Filter Tabs */}
-        <div className="flex flex-wrap items-center bg-white border border-[#E3E7EC] rounded-lg p-1 shadow-xs">
+        <div className="flex flex-wrap items-center bg-white border border-[#E0E9E2] rounded-lg p-1 shadow-xs">
           {statusTabs.map((tab) => (
             <button
               key={tab.value}
@@ -144,7 +144,7 @@ export const PaymentConflictsScreen: React.FC = () => {
               className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer ${
                 filterStatus === tab.value
                   ? 'bg-[#24533F] text-white shadow-xs'
-                  : 'text-slate-600 hover:text-[#171A21] hover:bg-slate-100'
+                  : 'text-slate-600 hover:text-[#17211B] hover:bg-slate-100'
               }`}
             >
               {tab.label}
@@ -163,16 +163,16 @@ export const PaymentConflictsScreen: React.FC = () => {
               setSearchTerm(e.target.value);
               setPage(1);
             }}
-            className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-[#E3E7EC] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#24533F] text-slate-800 placeholder-slate-400 shadow-xs"
+            className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-[#E0E9E2] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#24533F] text-slate-800 placeholder-slate-400 shadow-xs"
           />
         </div>
       </div>
 
       {/* 4. Conflict Table */}
-      <div className="bg-white border border-[#E3E7EC] rounded-xl overflow-hidden shadow-xs">
+      <div className="bg-white border border-[#E0E9E2] rounded-xl overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 border-b border-[#E3E7EC] text-slate-600 font-semibold uppercase text-[10px] tracking-wider">
+            <thead className="bg-slate-50 border-b border-[#E0E9E2] text-slate-600 font-semibold uppercase text-[10px] tracking-wider">
               <tr>
                 <th className="py-3 px-4">Order / Conflict</th>
                 <th className="py-3 px-4">Customer</th>
@@ -183,7 +183,7 @@ export const PaymentConflictsScreen: React.FC = () => {
                 <th className="py-3 px-4 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E3E7EC] text-slate-700">
+            <tbody className="divide-y divide-[#E0E9E2] text-slate-700">
               {isLoading && (
                 <tr>
                   <td colSpan={7} className="py-16 text-center text-slate-500">
@@ -284,7 +284,7 @@ export const PaymentConflictsScreen: React.FC = () => {
                             e.stopPropagation();
                             setSelectedOrderId(row.orderId);
                           }}
-                          className="px-2.5 py-1 rounded bg-slate-100 text-slate-700 hover:bg-[#E8F2ED] hover:text-[#24533F] font-semibold text-[11px] transition-colors inline-flex items-center gap-1 cursor-pointer"
+                          className="px-2.5 py-1 rounded bg-slate-100 text-slate-700 hover:bg-[#EAF2EC] hover:text-[#24533F] font-semibold text-[11px] transition-colors inline-flex items-center gap-1 cursor-pointer"
                         >
                           <span>Review</span>
                           <ChevronRight className="w-3 h-3" />
@@ -299,7 +299,7 @@ export const PaymentConflictsScreen: React.FC = () => {
 
         {/* Pagination Footer */}
         {data && data.totalPages > 1 && (
-          <div className="p-3 border-t border-[#E3E7EC] bg-slate-50 flex items-center justify-between text-xs text-slate-500">
+          <div className="p-3 border-t border-[#E0E9E2] bg-slate-50 flex items-center justify-between text-xs text-slate-500">
             <span>
               Page {data.page} of {data.totalPages} ({data.total} total conflicts)
             </span>
@@ -307,14 +307,14 @@ export const PaymentConflictsScreen: React.FC = () => {
               <button
                 disabled={page <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="px-2.5 py-1 rounded border border-[#E3E7EC] bg-white hover:bg-slate-100 disabled:opacity-40 cursor-pointer text-xs"
+                className="px-2.5 py-1 rounded border border-[#E0E9E2] bg-white hover:bg-slate-100 disabled:opacity-40 cursor-pointer text-xs"
               >
                 Previous
               </button>
               <button
                 disabled={page >= data.totalPages}
                 onClick={() => setPage((p) => Math.min(data.totalPages, p + 1))}
-                className="px-2.5 py-1 rounded border border-[#E3E7EC] bg-white hover:bg-slate-100 disabled:opacity-40 cursor-pointer text-xs"
+                className="px-2.5 py-1 rounded border border-[#E0E9E2] bg-white hover:bg-slate-100 disabled:opacity-40 cursor-pointer text-xs"
               >
                 Next
               </button>

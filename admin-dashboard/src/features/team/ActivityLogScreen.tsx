@@ -46,8 +46,8 @@ export function ActivityLogScreen() {
           <div className="admin-panel">
             {logs.data.items.length === 0 ? <p className="p-4 text-sm text-slate-600">No activity recorded for these filters.</p> : (
               <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-                <thead className="border-b border-[#E3E7EC] bg-[#F5F6F8]"><tr className="[&>th]:px-3 [&>th]:py-2"><th>When (IST)</th><th>Who</th><th>Action</th><th>About</th><th>Details</th></tr></thead>
-                <tbody className="divide-y divide-[#E3E7EC]">{logs.data.items.map((l) => {
+                <thead className="border-b border-[#E0E9E2] bg-[#F5F8F5]"><tr className="[&>th]:px-3 [&>th]:py-2"><th>When (IST)</th><th>Who</th><th>Action</th><th>About</th><th>Details</th></tr></thead>
+                <tbody className="divide-y divide-[#E0E9E2]">{logs.data.items.map((l) => {
                   const to = entityLink(l.entityType, l.entityId);
                   return (
                     <tr key={l.id} className="align-top [&>td]:px-3 [&>td]:py-2">
@@ -67,7 +67,7 @@ export function ActivityLogScreen() {
                 })}</tbody>
               </table></div>
             )}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E3E7EC] p-3 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E0E9E2] p-3 text-sm">
               <span>Page {logs.data.pagination.page} of {logs.data.pagination.totalPages} · {logs.data.pagination.total} entries</span>
               <div className="flex gap-2">
                 <button className="admin-control" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>

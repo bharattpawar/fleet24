@@ -20,7 +20,7 @@ function TransferReference({ value }: { value: string | null }) {
 }
 
 function Pagination({ page, totalPages, onChange }: { page: number; totalPages: number; onChange: (page: number) => void }) {
-  return <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E3E7EC] p-3 text-sm">
+  return <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E0E9E2] p-3 text-sm">
     <span>Page {page} of {totalPages}</span>
     <div className="flex gap-2">
       <button className="admin-control" disabled={page === 1} onClick={() => onChange(page - 1)}>Previous</button>
@@ -34,7 +34,7 @@ function RiderEarnings({ riderId }: { riderId: string }) {
   const balance = useQuery({ queryKey: ['finance', 'balance', riderId], queryFn: () => disbursementsApi.balance(riderId) });
   const earnings = useQuery({ queryKey: ['finance', 'earnings', riderId, page], queryFn: () => disbursementsApi.earnings(riderId, page) });
   const current = balance.data;
-  return <section className="space-y-3 border-t border-[#E3E7EC] pt-4">
+  return <section className="space-y-3 border-t border-[#E0E9E2] pt-4">
     <h3 className="font-bold">Current rider balance</h3>
     {balance.isPending && <p role="status">Loading balance…</p>}
     {balance.isError && <p role="alert">Could not load balance. <button className="admin-control" onClick={() => balance.refetch()}>Retry</button></p>}
@@ -50,7 +50,7 @@ function RiderEarnings({ riderId }: { riderId: string }) {
     {earnings.isError && <p role="alert">Could not load earnings. <button className="admin-control" onClick={() => earnings.refetch()}>Retry</button></p>}
     {earnings.data && <>
       {earnings.data.items.length === 0 && <p>No earnings on this page.</p>}
-      <ul className="divide-y divide-[#E3E7EC]">
+      <ul className="divide-y divide-[#E0E9E2]">
         {earnings.data.items.map((item) => <li key={item.id} className="py-2 text-sm">
           <strong>{money(item.amount, item.currency)}</strong> · {item.entryType.replaceAll('_', ' ')} · {ist(item.createdAt)} IST
           {item.orderId && <div className="break-all text-slate-600">Order {item.orderId}</div>}
@@ -102,7 +102,7 @@ function DisbursementActions({ kind, record, onDone }: {
   const canPay = record.status === 'approved';
   if (!needsApproval && !canPay) return null;
 
-  return <section className="space-y-3 rounded-xl border border-[#E3E7EC] bg-[#F5F6F8] p-4">
+  return <section className="space-y-3 rounded-xl border border-[#E0E9E2] bg-[#F5F8F5] p-4">
     <h3 className="font-bold">Actions</h3>
     {needsApproval && <div className="flex flex-wrap gap-2">
       <button className="admin-control bg-[#24533F] text-white" disabled={mutation.isPending} onClick={() => run('approve')}>Approve</button>
@@ -155,7 +155,7 @@ function GenerateSettlementForm() {
     onError: (err) => setMessage(apiErrorMessage(err)),
   });
   if (!open) return <button className="admin-control" onClick={() => setOpen(true)}>Generate settlement</button>;
-  return <form className="grid gap-3 rounded-xl border border-[#E3E7EC] p-4 md:grid-cols-4" onSubmit={(e: FormEvent) => { e.preventDefault(); setMessage(''); mutation.mutate(); }}>
+  return <form className="grid gap-3 rounded-xl border border-[#E0E9E2] p-4 md:grid-cols-4" onSubmit={(e: FormEvent) => { e.preventDefault(); setMessage(''); mutation.mutate(); }}>
     <label className="grid gap-1 text-sm">Restaurant
       <select className="admin-control" required value={restaurantId} onChange={(e) => setRestaurantId(e.target.value)}>
         <option value="">{restaurants.isPending ? 'Loading…' : 'Choose restaurant'}</option>
@@ -259,8 +259,8 @@ export function DisbursementsScreen({ mode }: { mode: 'settlements' | 'payouts' 
       : <div className="admin-panel">
         {query.data.items.length === 0 ? <p className="p-4">No {mode} match these filters.</p>
           : <div className="overflow-x-auto"><table className="w-full text-left">
-            <thead className="border-b border-[#E3E7EC] bg-[#F5F6F8]"><tr>{headings.map((heading) => <th key={heading} scope="col" className="px-3">{heading}</th>)}</tr></thead>
-            <tbody className="divide-y divide-[#E3E7EC]">{query.data.items.map((row) => <tr key={row.id} className="[&>td]:px-3">
+            <thead className="border-b border-[#E0E9E2] bg-[#F5F8F5]"><tr>{headings.map((heading) => <th key={heading} scope="col" className="px-3">{heading}</th>)}</tr></thead>
+            <tbody className="divide-y divide-[#E0E9E2]">{query.data.items.map((row) => <tr key={row.id} className="[&>td]:px-3">
               {'restaurantId' in row ? <>
                 <td>{row.restaurantName}</td><td>{ist(row.periodStart)}<br />{ist(row.periodEnd)}</td>
                 <td>{money(row.grossOrderAmount, row.currency)}</td><td>{money(row.commissionAmount, row.currency)}</td>

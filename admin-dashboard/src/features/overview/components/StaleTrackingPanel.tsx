@@ -21,7 +21,7 @@ const STATUS_LABELS: Record<string, string> = {
 export const StaleTrackingPanel: React.FC<StaleTrackingPanelProps> = ({ data, isError, onRetry }) => {
   if (isError) {
     return (
-      <div role="alert" className="rounded-2xl border border-[#E3E7EC] bg-[#F5F6F8] p-4 text-xs text-slate-700">
+      <div role="alert" className="rounded-2xl border border-[#E0E9E2] bg-[#F5F8F5] p-4 text-xs text-slate-700">
         Could not check for silent riders.{' '}
         <button type="button" onClick={onRetry} className="font-bold underline">Try again</button>
       </div>
@@ -33,7 +33,7 @@ export const StaleTrackingPanel: React.FC<StaleTrackingPanelProps> = ({ data, is
     <section aria-label="Silent riders after pickup" className="rounded-3xl border border-[#9A431F]/40 bg-[#9A431F]/10 p-5">
       <div className="flex items-center gap-2">
         <WifiOff className="h-4 w-4 text-[#9A431F]" />
-        <h2 className="text-xs font-bold text-[#171A21]">
+        <h2 className="text-xs font-bold text-[#17211B]">
           {data.items.length} picked-up {data.items.length === 1 ? 'delivery has' : 'deliveries have'} no live location
         </h2>
       </div>
@@ -42,7 +42,7 @@ export const StaleTrackingPanel: React.FC<StaleTrackingPanelProps> = ({ data, is
       </p>
       <ul className="mt-3 space-y-2">
         {data.items.map((item) => (
-          <li key={item.deliveryId} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E3E7EC] bg-white p-3 text-xs">
+          <li key={item.deliveryId} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E0E9E2] bg-white p-3 text-xs">
             <span className="font-bold">#{item.orderNumber}</span>
             <span>{STATUS_LABELS[item.deliveryStatus] ?? item.deliveryStatus}</span>
             <span>

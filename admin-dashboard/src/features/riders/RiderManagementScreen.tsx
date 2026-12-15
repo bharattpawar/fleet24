@@ -62,9 +62,9 @@ export const RiderManagementScreen: React.FC = () => {
   return (
     <div className="max-w-7xl mx-auto space-y-4 pb-8">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-[#E3E7EC]">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-[#E0E9E2]">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-[#171A21]">
+          <h1 className="text-xl font-bold tracking-tight text-[#17211B]">
             Delivery Fleet Management & KYC
           </h1>
           <p className="text-xs text-slate-600 mt-1">
@@ -75,7 +75,7 @@ export const RiderManagementScreen: React.FC = () => {
         <button
           onClick={() => refetch()}
           disabled={isFetching}
-          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#E8F2ED] border border-[#24533F] text-xs font-medium text-[#24533F] hover:bg-[#E8F2ED] transition-colors disabled:opacity-50 cursor-pointer self-start md:self-auto"
+          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#EAF2EC] border border-[#24533F] text-xs font-medium text-[#24533F] hover:bg-[#EAF2EC] transition-colors disabled:opacity-50 cursor-pointer self-start md:self-auto"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? 'animate-spin' : ''}`} />
           <span>Refresh Fleet</span>
@@ -85,7 +85,7 @@ export const RiderManagementScreen: React.FC = () => {
       {/* Filter Tabs & Search Bar */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         {/* Verification Status Tabs */}
-        <div className="flex flex-wrap items-center bg-[#FFFFFF] border border-[#E3E7EC] rounded-lg p-1">
+        <div className="flex flex-wrap items-center bg-[#FFFFFF] border border-[#E0E9E2] rounded-lg p-1">
           {verificationTabs.map((tab) => (
             <button
               key={tab.value}
@@ -96,7 +96,7 @@ export const RiderManagementScreen: React.FC = () => {
               className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all cursor-pointer ${
                 selectedVerificationStatus === tab.value
                   ? 'bg-[#24533F] text-white shadow-sm font-semibold'
-                  : 'text-slate-600 hover:text-[#171A21] hover:bg-slate-100'
+                  : 'text-slate-600 hover:text-[#17211B] hover:bg-slate-100'
               }`}
             >
               {tab.label}
@@ -112,7 +112,7 @@ export const RiderManagementScreen: React.FC = () => {
               setSelectedAvailabilityStatus(e.target.value as RiderAvailabilityStatus);
               setPage(1);
             }}
-            className="bg-[#FFFFFF] border border-[#E3E7EC] rounded-lg px-3 py-1.5 text-xs text-[#171A21] focus:outline-none focus:border-[#24533F] cursor-pointer"
+            className="bg-[#FFFFFF] border border-[#E0E9E2] rounded-lg px-3 py-1.5 text-xs text-[#17211B] focus:outline-none focus:border-[#24533F] cursor-pointer"
           >
             <option value="all">Availability: All</option>
             <option value="available">Available Only</option>
@@ -130,7 +130,7 @@ export const RiderManagementScreen: React.FC = () => {
                 setPage(1);
               }}
               placeholder="Search rider, plate, license..."
-              className="w-full bg-[#FFFFFF] border border-[#E3E7EC] rounded-lg pl-9 pr-3 py-1.5 text-xs text-[#171A21] placeholder-slate-600 focus:outline-none focus:border-[#24533F]"
+              className="w-full bg-[#FFFFFF] border border-[#E0E9E2] rounded-lg pl-9 pr-3 py-1.5 text-xs text-[#17211B] placeholder-slate-600 focus:outline-none focus:border-[#24533F]"
             />
           </div>
         </div>
@@ -140,7 +140,7 @@ export const RiderManagementScreen: React.FC = () => {
       {isError ? (
         <div className="p-8 rounded-xl bg-[#9A431F]/10 border border-[#9A431F]/30 text-center space-y-3">
           <AlertCircle className="w-8 h-8 text-[#9A431F] mx-auto" />
-          <p className="text-sm font-semibold text-[#171A21]">
+          <p className="text-sm font-semibold text-[#17211B]">
             Failed to retrieve rider directory from backend.
           </p>
           <button
@@ -151,9 +151,9 @@ export const RiderManagementScreen: React.FC = () => {
           </button>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-[#E3E7EC] bg-[#FFFFFF]">
+        <div className="overflow-x-auto rounded-xl border border-[#E0E9E2] bg-[#FFFFFF]">
           <table className="w-full text-left text-xs">
-            <thead className="bg-[#F5F6F8] border-b border-[#E3E7EC] text-[10px] tabular-nums  text-slate-600">
+            <thead className="bg-[#F5F8F5] border-b border-[#E0E9E2] text-[10px] tabular-nums  text-slate-600">
               <tr>
                 <th className="px-5 py-3.5">Rider Partner</th>
                 <th className="px-5 py-3.5">Phone Contact</th>
@@ -165,7 +165,7 @@ export const RiderManagementScreen: React.FC = () => {
                 <th className="px-5 py-3.5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E3E7EC]">
+            <tbody className="divide-y divide-[#E0E9E2]">
               {isLoading ? (
                 <tr>
                   <td colSpan={8} className="px-5 py-12 text-center">
@@ -190,7 +190,7 @@ export const RiderManagementScreen: React.FC = () => {
                       className="hover:bg-slate-50 transition-colors cursor-pointer group"
                     >
                       <td className="px-5 py-3.5 space-y-0.5">
-                        <div className="font-bold text-[#171A21] group-hover:text-[#24533F] transition-colors flex items-center gap-1.5">
+                        <div className="font-bold text-[#17211B] group-hover:text-[#24533F] transition-colors flex items-center gap-1.5">
                           <span>{r.fullName || 'Unnamed Rider'}</span>
                         </div>
                         <div className="text-[11px] tabular-nums text-slate-600">
@@ -233,7 +233,7 @@ export const RiderManagementScreen: React.FC = () => {
                             e.stopPropagation();
                             setSelectedRiderId(r.id);
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#E8F2ED] hover:bg-[#24533F] text-[11px] font-semibold text-[#24533F] border border-[#24533F] transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#EAF2EC] hover:bg-[#24533F] text-[11px] font-semibold text-[#24533F] border border-[#24533F] transition-colors cursor-pointer"
                         >
                           <span>Manage</span>
                           <ChevronRight className="w-3 h-3" />
@@ -248,7 +248,7 @@ export const RiderManagementScreen: React.FC = () => {
 
           {/* Pagination Controls */}
           {data && data.pagination.totalPages > 1 && (
-            <div className="p-4 bg-[#F5F6F8] border-t border-[#E3E7EC] flex items-center justify-between text-xs text-slate-600">
+            <div className="p-4 bg-[#F5F8F5] border-t border-[#E0E9E2] flex items-center justify-between text-xs text-slate-600">
               <span>
                 Page {data.pagination.page} of {data.pagination.totalPages} ({data.pagination.total} total riders)
               </span>
@@ -256,14 +256,14 @@ export const RiderManagementScreen: React.FC = () => {
                 <button
                   disabled={page <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="px-3 py-1 rounded bg-[#F5F6F8] border border-[#E3E7EC] disabled:opacity-30 cursor-pointer"
+                  className="px-3 py-1 rounded bg-[#F5F8F5] border border-[#E0E9E2] disabled:opacity-30 cursor-pointer"
                 >
                   Previous
                 </button>
                 <button
                   disabled={page >= data.pagination.totalPages}
                   onClick={() => setPage((p) => p + 1)}
-                  className="px-3 py-1 rounded bg-[#F5F6F8] border border-[#E3E7EC] disabled:opacity-30 cursor-pointer"
+                  className="px-3 py-1 rounded bg-[#F5F8F5] border border-[#E0E9E2] disabled:opacity-30 cursor-pointer"
                 >
                   Next
                 </button>

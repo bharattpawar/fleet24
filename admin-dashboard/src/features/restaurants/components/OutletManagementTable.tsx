@@ -62,7 +62,7 @@ export const OutletManagementTable: React.FC<OutletManagementTableProps> = ({
 
   if (!outlets || outlets.length === 0) {
     return (
-      <div className="p-8 text-center bg-[#F5F6F8] rounded-xl border border-[#E3E7EC]">
+      <div className="p-8 text-center bg-[#F5F8F5] rounded-xl border border-[#E0E9E2]">
         <MapPin className="w-6 h-6 text-slate-600 mx-auto mb-2" />
         <p className="text-xs text-slate-600">No physical outlets configured for this restaurant brand.</p>
       </div>
@@ -87,9 +87,9 @@ export const OutletManagementTable: React.FC<OutletManagementTableProps> = ({
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-xl border border-[#E3E7EC] bg-[#FFFFFF]">
+      <div className="overflow-x-auto rounded-xl border border-[#E0E9E2] bg-[#FFFFFF]">
         <table className="w-full text-left text-xs">
-          <thead className="bg-[#F5F6F8] border-b border-[#E3E7EC] text-[10px] tabular-nums  text-slate-600">
+          <thead className="bg-[#F5F8F5] border-b border-[#E0E9E2] text-[10px] tabular-nums  text-slate-600">
             <tr>
               <th className="px-4 py-3">Outlet Name & Address</th>
               <th className="px-4 py-3">Contact</th>
@@ -99,12 +99,12 @@ export const OutletManagementTable: React.FC<OutletManagementTableProps> = ({
               <th className="px-4 py-3 text-right">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#E3E7EC]">
+          <tbody className="divide-y divide-[#E0E9E2]">
             {outlets.map((outlet) => {
               return (
                 <tr key={outlet.id} className="hover:bg-slate-50 transition-colors">
                   <td className="px-4 py-3 space-y-0.5">
-                    <div className="font-bold text-[#171A21] flex items-center gap-1.5">
+                    <div className="font-bold text-[#17211B] flex items-center gap-1.5">
                       <MapPin className="w-3.5 h-3.5 text-[#24533F]" />
                       <span>{outlet.name}</span>
                     </div>
@@ -130,7 +130,7 @@ export const OutletManagementTable: React.FC<OutletManagementTableProps> = ({
                         <CheckCircle2 className="w-3 h-3" /> ACTIVE
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] tabular-nums font-semibold bg-slate-100 text-slate-600 border border-[#E3E7EC]">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] tabular-nums font-semibold bg-slate-100 text-slate-600 border border-[#E0E9E2]">
                         INACTIVE
                       </span>
                     )}
@@ -138,7 +138,7 @@ export const OutletManagementTable: React.FC<OutletManagementTableProps> = ({
 
                   <td className="px-4 py-3">
                     {outlet.isAcceptingOrders ? (
-                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] tabular-nums font-semibold bg-[#E8F2ED] text-[#24533F] border border-[#24533F]">
+                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] tabular-nums font-semibold bg-[#EAF2EC] text-[#24533F] border border-[#24533F]">
                         <Radio className="w-2.5 h-2.5 animate-pulse text-[#24533F]" /> ACCEPTING
                       </span>
                     ) : (
@@ -152,7 +152,7 @@ export const OutletManagementTable: React.FC<OutletManagementTableProps> = ({
                     <div className="flex items-center justify-end gap-2">
                       <button
                         onClick={() => setDeliverySettingsOutlet(outlet)}
-                        className="px-2.5 py-1 rounded bg-[#F5F6F8] hover:bg-black/60 text-[11px] font-semibold text-slate-600 border border-[#E3E7EC] transition-colors cursor-pointer inline-flex items-center gap-1"
+                        className="px-2.5 py-1 rounded bg-[#F5F8F5] hover:bg-black/60 text-[11px] font-semibold text-slate-600 border border-[#E0E9E2] transition-colors cursor-pointer inline-flex items-center gap-1"
                         title="Configure Delivery Radius & Location"
                       >
                         <Settings className="w-3 h-3 text-[#24533F]" />
@@ -160,7 +160,7 @@ export const OutletManagementTable: React.FC<OutletManagementTableProps> = ({
                       </button>
                       <button
                         onClick={() => handleOpenOverride(outlet)}
-                        className="px-2.5 py-1 rounded bg-[#E8F2ED] hover:bg-[#24533F] text-[11px] font-semibold text-[#24533F] border border-[#24533F] transition-colors cursor-pointer"
+                        className="px-2.5 py-1 rounded bg-[#EAF2EC] hover:bg-[#24533F] text-[11px] font-semibold text-[#24533F] border border-[#24533F] transition-colors cursor-pointer"
                       >
                         Override
                       </button>
@@ -187,9 +187,9 @@ export const OutletManagementTable: React.FC<OutletManagementTableProps> = ({
       {overrideModalOutlet && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 z-50">
           <div className="bg-[#FFFFFF] border border-[#24533F] rounded-2xl max-w-md w-full p-6 space-y-5 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#E3E7EC] pb-3">
+            <div className="flex items-center justify-between border-b border-[#E0E9E2] pb-3">
               <div>
-                <h3 className="text-sm font-bold text-[#171A21]">
+                <h3 className="text-sm font-bold text-[#17211B]">
                   Super Admin Operational Override
                 </h3>
                 <p className="text-[11px] tabular-nums text-[#24533F] mt-0.5">
@@ -198,7 +198,7 @@ export const OutletManagementTable: React.FC<OutletManagementTableProps> = ({
               </div>
               <button
                 onClick={() => setOverrideModalOutlet(null)}
-                className="text-slate-600 hover:text-[#171A21] text-xs cursor-pointer"
+                className="text-slate-600 hover:text-[#17211B] text-xs cursor-pointer"
               >
                 ✕
               </button>
@@ -206,9 +206,9 @@ export const OutletManagementTable: React.FC<OutletManagementTableProps> = ({
 
             <div className="space-y-4 text-xs">
               {/* Toggle 1: Catalog Active */}
-              <div className="flex items-center justify-between p-3 rounded-lg bg-[#F5F6F8] border border-[#E3E7EC]">
+              <div className="flex items-center justify-between p-3 rounded-lg bg-[#F5F8F5] border border-[#E0E9E2]">
                 <div>
-                  <div className="font-semibold text-[#171A21]">Outlet Catalog Active (isActive)</div>
+                  <div className="font-semibold text-[#17211B]">Outlet Catalog Active (isActive)</div>
                   <div className="text-[10px] text-slate-600">Controls public search visibility</div>
                 </div>
                 <button
@@ -225,9 +225,9 @@ export const OutletManagementTable: React.FC<OutletManagementTableProps> = ({
               </div>
 
               {/* Toggle 2: Accepting Orders */}
-              <div className="flex items-center justify-between p-3 rounded-lg bg-[#F5F6F8] border border-[#E3E7EC]">
+              <div className="flex items-center justify-between p-3 rounded-lg bg-[#F5F8F5] border border-[#E0E9E2]">
                 <div>
-                  <div className="font-semibold text-[#171A21]">Accepting Customer Orders</div>
+                  <div className="font-semibold text-[#17211B]">Accepting Customer Orders</div>
                   <div className="text-[10px] text-slate-600">Controls cart checkout capability</div>
                 </div>
                 <button
@@ -254,7 +254,7 @@ export const OutletManagementTable: React.FC<OutletManagementTableProps> = ({
                   onChange={(e) => setOverrideReason(e.target.value)}
                   placeholder="Reason for changing live outlet operations (e.g. food safety audit, power outage, owner request)..."
                   rows={2}
-                  className="w-full text-xs p-2 rounded-lg bg-[#F5F6F8] border border-[#24533F] text-[#171A21] focus:outline-none focus:border-[#24533F]"
+                  className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F]"
                 />
               </div>
             </div>
@@ -262,7 +262,7 @@ export const OutletManagementTable: React.FC<OutletManagementTableProps> = ({
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 onClick={() => setOverrideModalOutlet(null)}
-                className="px-3 py-1.5 text-xs text-slate-600 hover:text-[#171A21] cursor-pointer"
+                className="px-3 py-1.5 text-xs text-slate-600 hover:text-[#17211B] cursor-pointer"
               >
                 Cancel
               </button>

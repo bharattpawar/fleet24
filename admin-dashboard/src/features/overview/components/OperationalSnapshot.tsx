@@ -17,9 +17,9 @@ export const OperationalSnapshot: React.FC<OperationalSnapshotProps> = ({
 }) => {
   if (isError) {
     return (
-      <div className="p-6 rounded-xl bg-[#FFFFFF] border border-[#E3E7EC] space-y-3">
+      <div className="p-6 rounded-xl bg-[#FFFFFF] border border-[#E0E9E2] space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold  text-[#171A21]">
+          <h2 className="text-sm font-bold  text-[#17211B]">
             Operational Snapshot
           </h2>
           <button
@@ -45,7 +45,7 @@ export const OperationalSnapshot: React.FC<OperationalSnapshotProps> = ({
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-bold  text-[#171A21]">
+        <h2 className="text-sm font-bold  text-[#17211B]">
           Operational Snapshot
         </h2>
         <span className="text-[11px] tabular-nums text-slate-600">
@@ -55,11 +55,11 @@ export const OperationalSnapshot: React.FC<OperationalSnapshotProps> = ({
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Orders Pipeline */}
-        <div className="p-5 rounded-xl bg-[#FFFFFF] border border-[#E3E7EC] space-y-4">
+        <div className="p-5 rounded-xl bg-[#FFFFFF] border border-[#E0E9E2] space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <ShoppingBag className="w-4 h-4 text-[#24533F]" />
-              <span className="text-xs font-bold  text-[#171A21]">
+              <span className="text-xs font-bold  text-[#17211B]">
                 Orders Pipeline
               </span>
             </div>
@@ -69,25 +69,25 @@ export const OperationalSnapshot: React.FC<OperationalSnapshotProps> = ({
           </div>
 
           <div className="space-y-2 text-xs">
-            <div className="flex items-center justify-between py-1 border-b border-[#E3E7EC]">
+            <div className="flex items-center justify-between py-1 border-b border-[#E0E9E2]">
               <span className="text-slate-600">Processing / In Kitchen</span>
-              <span className="tabular-nums text-[#171A21] font-semibold">
+              <span className="tabular-nums text-[#17211B] font-semibold">
                 {isLoading ? '...' : orders?.processingOrders || 0}
               </span>
             </div>
-            <div className="flex items-center justify-between py-1 border-b border-[#E3E7EC]">
+            <div className="flex items-center justify-between py-1 border-b border-[#E0E9E2]">
               <span className="text-slate-600">Awaiting Rider Assign</span>
               <span className="tabular-nums text-[#9A431F] font-semibold">
                 {isLoading ? '...' : orders?.awaitingRiderAssignment || 0}
               </span>
             </div>
-            <div className="flex items-center justify-between py-1 border-b border-[#E3E7EC]">
+            <div className="flex items-center justify-between py-1 border-b border-[#E0E9E2]">
               <span className="text-slate-600">Successfully Delivered</span>
               <span className="tabular-nums text-[#24533F] font-semibold">
                 {isLoading ? '...' : orders?.completedOrders || 0}
               </span>
             </div>
-            <div className="flex items-center justify-between py-1 border-b border-[#E3E7EC]">
+            <div className="flex items-center justify-between py-1 border-b border-[#E0E9E2]">
               <span className="text-slate-600">Cancelled by Customer</span>
               <span className="tabular-nums text-slate-600 font-semibold">
                 {isLoading ? '...' : orders?.cancelledOrders || 0}
@@ -103,11 +103,11 @@ export const OperationalSnapshot: React.FC<OperationalSnapshotProps> = ({
         </div>
 
         {/* Delivery Fleet Availability */}
-        <div className="p-5 rounded-xl bg-[#FFFFFF] border border-[#E3E7EC] space-y-4">
+        <div className="p-5 rounded-xl bg-[#FFFFFF] border border-[#E0E9E2] space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Bike className="w-4 h-4 text-[#24533F]" />
-              <span className="text-xs font-bold  text-[#171A21]">
+              <span className="text-xs font-bold  text-[#17211B]">
                 Fleet Status
               </span>
             </div>
@@ -117,25 +117,25 @@ export const OperationalSnapshot: React.FC<OperationalSnapshotProps> = ({
           </div>
 
           <div className="space-y-2 text-xs">
-            <div className="flex items-center justify-between py-1 border-b border-[#E3E7EC]">
+            <div className="flex items-center justify-between py-1 border-b border-[#E0E9E2]">
               <span className="text-slate-600">Available for Dispatch</span>
               <span className="tabular-nums text-[#24533F] font-semibold">
                 {isLoading ? '...' : riders?.availableRiders || 0}
               </span>
             </div>
-            <div className="flex items-center justify-between py-1 border-b border-[#E3E7EC]">
+            <div className="flex items-center justify-between py-1 border-b border-[#E0E9E2]">
               <span className="text-slate-600">Busy on Active Delivery</span>
-              <span className="tabular-nums text-[#171A21] font-semibold">
+              <span className="tabular-nums text-[#17211B] font-semibold">
                 {isLoading ? '...' : riders?.busyRiders || 0}
               </span>
             </div>
-            <div className="flex items-center justify-between py-1 border-b border-[#E3E7EC]">
+            <div className="flex items-center justify-between py-1 border-b border-[#E0E9E2]">
               <span className="text-slate-600">Offline Fleet</span>
               <span className="tabular-nums text-slate-600 font-semibold">
                 {isLoading ? '...' : riders?.offlineRiders || 0}
               </span>
             </div>
-            <div className="flex items-center justify-between py-1 border-b border-[#E3E7EC]">
+            <div className="flex items-center justify-between py-1 border-b border-[#E0E9E2]">
               <span className="text-slate-600">Pending KYC Verification</span>
               <span className="tabular-nums text-[#9A431F] font-semibold">
                 {isLoading ? '...' : riders?.pendingVerification || 0}
@@ -151,11 +151,11 @@ export const OperationalSnapshot: React.FC<OperationalSnapshotProps> = ({
         </div>
 
         {/* Restaurant Directory */}
-        <div className="p-5 rounded-xl bg-[#FFFFFF] border border-[#E3E7EC] space-y-4">
+        <div className="p-5 rounded-xl bg-[#FFFFFF] border border-[#E0E9E2] space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Store className="w-4 h-4 text-[#24533F]" />
-              <span className="text-xs font-bold  text-[#171A21]">
+              <span className="text-xs font-bold  text-[#17211B]">
                 Restaurant Outlets
               </span>
             </div>
@@ -165,25 +165,25 @@ export const OperationalSnapshot: React.FC<OperationalSnapshotProps> = ({
           </div>
 
           <div className="space-y-2 text-xs">
-            <div className="flex items-center justify-between py-1 border-b border-[#E3E7EC]">
+            <div className="flex items-center justify-between py-1 border-b border-[#E0E9E2]">
               <span className="text-slate-600">Active Brands</span>
               <span className="tabular-nums text-[#24533F] font-semibold">
                 {isLoading ? '...' : restaurants?.activeRestaurants || 0}
               </span>
             </div>
-            <div className="flex items-center justify-between py-1 border-b border-[#E3E7EC]">
+            <div className="flex items-center justify-between py-1 border-b border-[#E0E9E2]">
               <span className="text-slate-600">Total Onboarded Outlets</span>
-              <span className="tabular-nums text-[#171A21] font-semibold">
+              <span className="tabular-nums text-[#17211B] font-semibold">
                 {isLoading ? '...' : restaurants?.totalOutlets || 0}
               </span>
             </div>
-            <div className="flex items-center justify-between py-1 border-b border-[#E3E7EC]">
+            <div className="flex items-center justify-between py-1 border-b border-[#E0E9E2]">
               <span className="text-slate-600">Currently Accepting Orders</span>
               <span className="tabular-nums text-[#24533F] font-semibold">
                 {isLoading ? '...' : restaurants?.acceptingOrdersOutlets || 0}
               </span>
             </div>
-            <div className="flex items-center justify-between py-1 border-b border-[#E3E7EC]">
+            <div className="flex items-center justify-between py-1 border-b border-[#E0E9E2]">
               <span className="text-slate-600">Inactive Brands</span>
               <span className="tabular-nums text-slate-600 font-semibold">
                 {isLoading ? '...' : restaurants?.inactiveRestaurants || 0}

@@ -35,19 +35,19 @@ export const OrderStatusBadge: React.FC<OrderStatusBadgeProps> = ({ type, status
         );
       case 'cancelled':
         return (
-          <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] tabular-nums font-semibold bg-slate-100 text-slate-600 border border-[#E3E7EC]">
+          <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] tabular-nums font-semibold bg-slate-100 text-slate-600 border border-[#E0E9E2]">
             CANCELLED
           </span>
         );
       case 'expired':
         return (
-          <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] tabular-nums font-semibold bg-slate-100 text-slate-600 border border-[#E3E7EC]">
+          <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] tabular-nums font-semibold bg-slate-100 text-slate-600 border border-[#E0E9E2]">
             EXPIRED
           </span>
         );
       default:
         return (
-          <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] tabular-nums font-semibold bg-slate-100 text-slate-600 border border-[#E3E7EC]">
+          <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] tabular-nums font-semibold bg-slate-100 text-slate-600 border border-[#E0E9E2]">
             PENDING
           </span>
         );
@@ -79,7 +79,7 @@ export const OrderStatusBadge: React.FC<OrderStatusBadgeProps> = ({ type, status
         );
       case 'cancelled':
         return (
-          <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] tabular-nums font-semibold bg-slate-100 text-slate-600 border border-[#E3E7EC]">
+          <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] tabular-nums font-semibold bg-slate-100 text-slate-600 border border-[#E0E9E2]">
             CANCELLED
           </span>
         );
@@ -126,7 +126,7 @@ export const OrderStatusBadge: React.FC<OrderStatusBadgeProps> = ({ type, status
       );
     case 'placed':
       return (
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] tabular-nums font-bold bg-slate-100 text-slate-600 border border-[#E3E7EC]">
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] tabular-nums font-bold bg-slate-100 text-slate-600 border border-[#E0E9E2]">
           PLACED
         </span>
       );
@@ -150,7 +150,7 @@ export const OrderStatusBadge: React.FC<OrderStatusBadgeProps> = ({ type, status
       );
     default:
       return (
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] tabular-nums font-bold bg-slate-100 text-slate-600 border border-[#E3E7EC]">
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] tabular-nums font-bold bg-slate-100 text-slate-600 border border-[#E0E9E2]">
           PENDING PAYMENT
         </span>
       );

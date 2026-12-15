@@ -74,7 +74,7 @@ export const KycDocumentReview: React.FC<KycDocumentReviewProps> = ({
 
   if (!documents || documents.length === 0) {
     return (
-      <div className="p-6 rounded-xl bg-[#F5F6F8] border border-[#E3E7EC] text-center">
+      <div className="p-6 rounded-xl bg-[#F5F8F5] border border-[#E0E9E2] text-center">
         <FileText className="w-6 h-6 text-slate-600 mx-auto mb-2" />
         <p className="text-xs text-slate-600">No legal KYC documents uploaded yet.</p>
       </div>
@@ -97,12 +97,12 @@ export const KycDocumentReview: React.FC<KycDocumentReviewProps> = ({
           return (
             <div
               key={doc.id}
-              className="p-4 rounded-xl bg-[#FFFFFF] border border-[#E3E7EC] flex flex-col justify-between space-y-4"
+              className="p-4 rounded-xl bg-[#FFFFFF] border border-[#E0E9E2] flex flex-col justify-between space-y-4"
             >
               <div className="space-y-2">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <h4 className="text-xs font-bold text-[#171A21]">{getDocTypeLabel(doc.documentType)}</h4>
+                    <h4 className="text-xs font-bold text-[#17211B]">{getDocTypeLabel(doc.documentType)}</h4>
                     {doc.documentNumber && (
                       <span className="text-[11px] tabular-nums text-slate-600">
                         Doc No: {doc.documentNumber}
@@ -113,7 +113,7 @@ export const KycDocumentReview: React.FC<KycDocumentReviewProps> = ({
                 </div>
 
                 {doc.notes && (
-                  <p className="text-[11px] text-slate-600 bg-[#F5F6F8] p-2 rounded border border-[#E3E7EC] tabular-nums">
+                  <p className="text-[11px] text-slate-600 bg-[#F5F8F5] p-2 rounded border border-[#E0E9E2] tabular-nums">
                     Note: {doc.notes}
                   </p>
                 )}
@@ -132,7 +132,7 @@ export const KycDocumentReview: React.FC<KycDocumentReviewProps> = ({
               </div>
 
               {/* Action Controls for Super Admin */}
-              <div className="pt-3 border-t border-[#E3E7EC]">
+              <div className="pt-3 border-t border-[#E0E9E2]">
                 {isRejectModalOpen ? (
                   <div className="space-y-2">
                     <textarea
@@ -140,7 +140,7 @@ export const KycDocumentReview: React.FC<KycDocumentReviewProps> = ({
                       onChange={(e) => setRejectReason(e.target.value)}
                       placeholder="Mandatory rejection notes (e.g. illegible scan, expired license)..."
                       rows={2}
-                      className="w-full text-xs p-2 rounded bg-[#F5F6F8] border border-[#9A431F]/50 text-[#171A21] focus:outline-none focus:border-[#9A431F]"
+                      className="w-full text-xs p-2 rounded bg-[#F5F8F5] border border-[#9A431F]/50 text-[#17211B] focus:outline-none focus:border-[#9A431F]"
                     />
                     <div className="flex items-center justify-end gap-2">
                       <button
@@ -148,7 +148,7 @@ export const KycDocumentReview: React.FC<KycDocumentReviewProps> = ({
                           setRejectingDocId(null);
                           setRejectReason('');
                         }}
-                        className="px-2.5 py-1 text-xs text-slate-600 hover:text-[#171A21] cursor-pointer"
+                        className="px-2.5 py-1 text-xs text-slate-600 hover:text-[#17211B] cursor-pointer"
                       >
                         Cancel
                       </button>
@@ -171,7 +171,7 @@ export const KycDocumentReview: React.FC<KycDocumentReviewProps> = ({
                   <div className="flex items-center justify-end gap-2">
                     <button
                       onClick={() => setRejectingDocId(doc.id)}
-                      className="px-2.5 py-1 rounded bg-[#F5F6F8] hover:bg-[#9A431F]/20 text-xs font-medium text-[#9A431F] border border-transparent hover:border-[#9A431F]/30 transition-colors cursor-pointer"
+                      className="px-2.5 py-1 rounded bg-[#F5F8F5] hover:bg-[#9A431F]/20 text-xs font-medium text-[#9A431F] border border-transparent hover:border-[#9A431F]/30 transition-colors cursor-pointer"
                     >
                       Reject
                     </button>

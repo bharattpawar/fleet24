@@ -23,9 +23,9 @@ export const RecentActivitySection: React.FC<RecentActivitySectionProps> = ({
 }) => {
   if (isError) {
     return (
-      <div className="p-6 rounded-xl bg-[#FFFFFF] border border-[#E3E7EC] space-y-3">
+      <div className="p-6 rounded-xl bg-[#FFFFFF] border border-[#E0E9E2] space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold  text-[#171A21]">
+          <h2 className="text-sm font-bold  text-[#17211B]">
             Recent Platform Activity
           </h2>
           <button
@@ -59,10 +59,10 @@ export const RecentActivitySection: React.FC<RecentActivitySectionProps> = ({
   };
 
   return (
-    <div className="p-6 rounded-xl bg-[#FFFFFF] border border-[#E3E7EC] space-y-4">
+    <div className="p-6 rounded-xl bg-[#FFFFFF] border border-[#E0E9E2] space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-sm font-bold  text-[#171A21]">
+          <h2 className="text-sm font-bold  text-[#17211B]">
             Recent Platform Activity
           </h2>
           <p className="text-xs text-slate-600 mt-0.5">
@@ -81,12 +81,12 @@ export const RecentActivitySection: React.FC<RecentActivitySectionProps> = ({
           ))}
         </div>
       ) : events.length === 0 ? (
-        <div className="p-8 text-center bg-[#F5F6F8] rounded-lg border border-dashed border-[#E3E7EC]">
+        <div className="p-8 text-center bg-[#F5F8F5] rounded-lg border border-dashed border-[#E0E9E2]">
           <Clock className="w-6 h-6 text-slate-600 mx-auto mb-2" />
           <p className="text-xs text-slate-600">No recent events recorded in platform audit history</p>
         </div>
       ) : (
-        <div className="divide-y divide-[#E3E7EC]">
+        <div className="divide-y divide-[#E0E9E2]">
           {events.map((evt) => {
             const date = new Date(evt.timestamp);
             const timeStr = date.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' });
@@ -95,13 +95,13 @@ export const RecentActivitySection: React.FC<RecentActivitySectionProps> = ({
             return (
               <div key={evt.id} className="py-3 flex items-start justify-between gap-4">
                 <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-[#F5F6F8] border border-[#E3E7EC] flex items-center justify-center shrink-0 mt-0.5">
+                  <div className="w-8 h-8 rounded-lg bg-[#F5F8F5] border border-[#E0E9E2] flex items-center justify-center shrink-0 mt-0.5">
                     {getSourceIcon(evt.source)}
                   </div>
                   <div className="space-y-0.5">
-                    <p className="text-xs font-medium text-[#171A21]">{evt.description}</p>
+                    <p className="text-xs font-medium text-[#17211B]">{evt.description}</p>
                     <div className="flex items-center gap-2 text-[10px] text-slate-600 tabular-nums">
-                      <span className="uppercase px-1.5 py-0.2 rounded bg-slate-100 border border-[#E3E7EC]">
+                      <span className="uppercase px-1.5 py-0.2 rounded bg-slate-100 border border-[#E0E9E2]">
                         {evt.source}
                       </span>
                       <span>·</span>

@@ -60,7 +60,7 @@ export const OutletDeliverySettingsModal: React.FC<OutletDeliverySettingsModalPr
       <div className="bg-[#FFFFFF] border border-[#24533F] rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-2xl">
         <div className="flex items-center gap-2 text-[#24533F]">
           <Settings className="w-5 h-5" />
-          <h3 className="text-sm font-bold text-[#171A21]">Outlet & Delivery Configuration</h3>
+          <h3 className="text-sm font-bold text-[#17211B]">Outlet & Delivery Configuration</h3>
         </div>
 
         {error && (
@@ -86,7 +86,7 @@ export const OutletDeliverySettingsModal: React.FC<OutletDeliverySettingsModalPr
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full text-xs p-2 rounded-lg bg-[#F5F6F8] border border-[#24533F] text-[#171A21] focus:outline-none focus:border-[#24533F]"
+              className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F]"
             />
           </div>
 
@@ -99,7 +99,7 @@ export const OutletDeliverySettingsModal: React.FC<OutletDeliverySettingsModalPr
               required
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              className="w-full text-xs p-2 rounded-lg bg-[#F5F6F8] border border-[#24533F] text-[#171A21] focus:outline-none focus:border-[#24533F] tabular-nums"
+              className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F] tabular-nums"
             />
           </div>
 
@@ -112,7 +112,7 @@ export const OutletDeliverySettingsModal: React.FC<OutletDeliverySettingsModalPr
               required
               value={address}
               onChange={(e) => setAddress(e.target.value)}
-              className="w-full text-xs p-2 rounded-lg bg-[#F5F6F8] border border-[#24533F] text-[#171A21] focus:outline-none focus:border-[#24533F]"
+              className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F]"
             />
           </div>
 
@@ -127,7 +127,7 @@ export const OutletDeliverySettingsModal: React.FC<OutletDeliverySettingsModalPr
                 required
                 value={latitude}
                 onChange={(e) => setLatitude(e.target.value)}
-                className="w-full text-xs p-2 rounded-lg bg-[#F5F6F8] border border-[#24533F] text-[#171A21] focus:outline-none focus:border-[#24533F] tabular-nums"
+                className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F] tabular-nums"
               />
             </div>
 
@@ -141,7 +141,7 @@ export const OutletDeliverySettingsModal: React.FC<OutletDeliverySettingsModalPr
                 required
                 value={longitude}
                 onChange={(e) => setLongitude(e.target.value)}
-                className="w-full text-xs p-2 rounded-lg bg-[#F5F6F8] border border-[#24533F] text-[#171A21] focus:outline-none focus:border-[#24533F] tabular-nums"
+                className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F] tabular-nums"
               />
             </div>
 
@@ -157,7 +157,7 @@ export const OutletDeliverySettingsModal: React.FC<OutletDeliverySettingsModalPr
                 required
                 value={deliveryRadiusKm}
                 onChange={(e) => setDeliveryRadiusKm(e.target.value)}
-                className="w-full text-xs p-2 rounded-lg bg-[#F5F6F8] border border-[#24533F] text-[#171A21] focus:outline-none focus:border-[#24533F] tabular-nums"
+                className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F] tabular-nums"
               />
             </div>
           </div>
@@ -167,10 +167,10 @@ export const OutletDeliverySettingsModal: React.FC<OutletDeliverySettingsModalPr
             <p className="text-[11px] text-slate-600">Shown over the food photo on Home. Leave blank for no offer; the Offers tab only lists outlets with a discount line.</p>
             <div className="grid grid-cols-2 gap-3">
               <label className="text-[11px] font-semibold text-slate-600 block">Discount line
-                <input type="text" maxLength={30} placeholder="50% OFF" value={offerTitle} onChange={(e) => setOfferTitle(e.target.value)} className="w-full text-xs p-2 rounded-lg bg-[#F5F6F8] border border-[#24533F] text-[#171A21] focus:outline-none focus:border-[#24533F] mt-1" />
+                <input type="text" maxLength={30} placeholder="50% OFF" value={offerTitle} onChange={(e) => setOfferTitle(e.target.value)} className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F] mt-1" />
               </label>
               <label className="text-[11px] font-semibold text-slate-600 block">Sub-line
-                <input type="text" maxLength={30} placeholder="UPTO ₹100" value={offerSubtitle} onChange={(e) => setOfferSubtitle(e.target.value)} className="w-full text-xs p-2 rounded-lg bg-[#F5F6F8] border border-[#24533F] text-[#171A21] focus:outline-none focus:border-[#24533F] mt-1" />
+                <input type="text" maxLength={30} placeholder="UPTO ₹100" value={offerSubtitle} onChange={(e) => setOfferSubtitle(e.target.value)} className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F] mt-1" />
               </label>
             </div>
             <ImageField
@@ -186,7 +186,7 @@ export const OutletDeliverySettingsModal: React.FC<OutletDeliverySettingsModalPr
             <button
               type="button"
               onClick={onClose}
-              className="px-3 py-1.5 text-xs text-slate-600 hover:text-[#171A21] cursor-pointer"
+              className="px-3 py-1.5 text-xs text-slate-600 hover:text-[#17211B] cursor-pointer"
             >
               Cancel
             </button>
