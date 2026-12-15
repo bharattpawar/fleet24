@@ -7,6 +7,7 @@ import {
   ConflictException,
   UnauthorizedException,
   InternalServerErrorException,
+  ServiceUnavailableException,
   HttpStatus,
   Logger,
 } from '@nestjs/common';
@@ -73,6 +74,7 @@ export interface FinalizeCapturedPaymentResult {
     items?: Array<{ name: string; quantity: number }>;
   } | null;
 }
+import { assertOnlinePaymentsEnabled } from './online-payments';
 
 @Injectable()
 export class PaymentsService {
@@ -181,7 +183,9 @@ export class PaymentsService {
   verifyWebhookSignature(rawBody: string | Buffer, signature: string, secretOverride?: string): boolean {
     const secret = secretOverride || this.webhookSecret;
     if (!secret) {
-      throw new InternalServerErrorException('Razorpay webhook secret is not configured.');
+      // A deployment problem, not a bad request: refuse predictably, before anything is read or written.
+      this.logger.error('Razorpay webhook secret is not configured; every webhook is being refused.');
+      throw new ServiceUnavailableException('Payment webhooks are not configured.');
     }
 
     if (!rawBody || !signature) {
@@ -211,6 +215,11 @@ export class PaymentsService {
    * Creates or retrieves an existing Razorpay Order for an eligible pending order
    */
   async createPaymentSession(customerId: string, orderId: string): Promise<PaymentSessionResult> {
+    assertOnlinePaymentsEnabled(
+      this.configService.get<string>('ONLINE_PAYMENTS_ENABLED'),
+      this.configService.get<string>('NODE_ENV'),
+    );
+
     const order = await this.db.query.orders.findFirst({
       where: and(eq(schema.orders.id, orderId), eq(schema.orders.customerId, customerId)),
     });
@@ -857,7 +866,12 @@ export class PaymentsService {
       throw new UnauthorizedException('Invalid webhook signature.');
     }
 
-    const payload = JSON.parse(rawBody.toString('utf8'));
+    let payload: any;
+    try {
+      payload = JSON.parse(rawBody.toString('utf8'));
+    } catch {
+      throw new BadRequestException('Webhook body is not valid JSON.');
+    }
     const eventType = payload.event;
     const entityId =
       payload.payload?.refund?.entity?.id ||

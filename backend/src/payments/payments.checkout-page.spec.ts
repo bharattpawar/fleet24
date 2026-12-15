@@ -4,7 +4,7 @@ import { PaymentsController } from './payments.controller';
 describe('PaymentsController hosted checkout page', () => {
   const ATTACK = '"></script><script>alert(document.domain)</script>';
 
-  function makeController(nodeEnv: string, orderStatus = 'pending_payment') {
+  function makeController(nodeEnv: string, orderStatus = 'pending_payment', paymentsFlag = 'true') {
     const paymentsService = {
       getOrderForCheckout: jest.fn().mockResolvedValue({
         order: { id: 'order-1', orderNumber: 'F24-1001', totalPayable: '249.00', status: orderStatus },
@@ -14,7 +14,9 @@ describe('PaymentsController hosted checkout page', () => {
       }),
     };
     const configService = {
-      get: jest.fn((key: string) => (key === 'NODE_ENV' ? nodeEnv : undefined)),
+      get: jest.fn((key: string) =>
+        key === 'NODE_ENV' ? nodeEnv : key === 'ONLINE_PAYMENTS_ENABLED' ? paymentsFlag : undefined,
+      ),
     };
     return new PaymentsController(paymentsService as any, {} as any, configService as any);
   }
@@ -58,6 +60,15 @@ describe('PaymentsController hosted checkout page', () => {
       res,
     );
     expect(res.body).toContain('http://localhost:8081/payment-callback');
+  });
+
+  it('renders no checkout while online payments are off', async () => {
+    const controller = makeController('production', 'pending_payment', 'false');
+    const res = makeRes();
+    await controller.renderCheckout('order-1', { query: {} } as any, res);
+    expect(res.status).toHaveBeenCalledWith(503);
+    expect(res.body).toContain('Payments temporarily unavailable');
+    expect(res.body).not.toContain('order_RZP_1');
   });
 
   it('refuses to render for orders that are no longer awaiting payment', async () => {

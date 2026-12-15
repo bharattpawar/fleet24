@@ -180,6 +180,11 @@ export class EnvironmentVariables {
   @IsOptional()
   RAZORPAY_WEBHOOK_SECRET?: string;
 
+  /** 'false' stops new online payments; in production they are off unless this is 'true'. */
+  @IsEnum(['true', 'false'])
+  @IsOptional()
+  ONLINE_PAYMENTS_ENABLED?: 'true' | 'false';
+
   @IsEnum(['test', 'live'])
   @IsOptional()
   RAZORPAY_MODE: 'test' | 'live' = 'test';
@@ -345,7 +350,11 @@ export function validate(config: Record<string, unknown>) {
     }
     if (!validatedConfig.RAZORPAY_KEY_ID?.trim()) missing.push('RAZORPAY_KEY_ID');
     if (!validatedConfig.RAZORPAY_KEY_SECRET?.trim()) missing.push('RAZORPAY_KEY_SECRET');
-    if (!validatedConfig.RAZORPAY_WEBHOOK_SECRET?.trim()) missing.push('RAZORPAY_WEBHOOK_SECRET');
+    // A deployment that explicitly takes no payments may start before the webhook exists
+    // (unsigned webhooks are still rejected).
+    if (validatedConfig.ONLINE_PAYMENTS_ENABLED !== 'false' && !validatedConfig.RAZORPAY_WEBHOOK_SECRET?.trim()) {
+      missing.push('RAZORPAY_WEBHOOK_SECRET');
+    }
     if (validatedConfig.SMS_PROVIDER !== 'msg91') {
       missing.push("SMS_PROVIDER='msg91' (mock SMS is disabled in production)");
     } else {

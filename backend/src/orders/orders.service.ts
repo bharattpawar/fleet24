@@ -32,6 +32,7 @@ import { PromotionsService } from '../promotions/promotions.service';
  * routing provider is down, to estimate the delivery distance instead of refusing every checkout.
  */
 const ROAD_DETOUR_FACTOR = 1.4;
+import { assertOnlinePaymentsEnabled } from '../payments/online-payments';
 
 @Injectable()
 export class OrdersService {
@@ -99,6 +100,9 @@ export class OrdersService {
         };
       }
     }
+
+    // Online payment is the only payment method: create no order that cannot be paid.
+    assertOnlinePaymentsEnabled(process.env.ONLINE_PAYMENTS_ENABLED, process.env.NODE_ENV);
 
     // 2. Load and validate current cart with authoritative prices
     const cart = await this.cartService.getCart(customerId);

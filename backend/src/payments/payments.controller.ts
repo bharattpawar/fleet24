@@ -29,6 +29,7 @@ import {
   resolvePaymentReturnUrl,
   toInlineScriptLiteral,
 } from './payment-return-url.util';
+import { onlinePaymentsEnabled, PAYMENTS_UNAVAILABLE_MESSAGE } from './online-payments';
 
 @Controller()
 export class PaymentsController {
@@ -51,6 +52,17 @@ export class PaymentsController {
   ) {
     const limit = batchSize && batchSize > 0 && batchSize <= 100 ? batchSize : 25;
     return this.reconciliationService.reconcileBatch(limit);
+  }
+
+  /** Public: lets apps say "Payments temporarily unavailable" before the customer tries. */
+  @Get('payments/availability')
+  availability() {
+    return {
+      onlinePayments: onlinePaymentsEnabled(
+        this.configService.get<string>('ONLINE_PAYMENTS_ENABLED'),
+        this.configService.get<string>('NODE_ENV'),
+      ),
+    };
   }
 
   /**
@@ -119,6 +131,9 @@ export class PaymentsController {
     @Req() req: Request,
     @Res() res: Response,
   ) {
+    if (!this.availability().onlinePayments) {
+      return res.status(503).type('html').send(`<html><body><h3>${PAYMENTS_UNAVAILABLE_MESSAGE}</h3></body></html>`);
+    }
     const details = await this.paymentsService.getOrderForCheckout(orderId);
     const order = details.order;
     const payment = details.payment;
