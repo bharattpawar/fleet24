@@ -76,10 +76,12 @@ const mockServer = {
   maxInFlight: 0,
   faults: new Map<string, Fault[]>(),
   applied: new Set<string>(),
+  voided: new Set<string>(),
   sentIds: [] as string[],
   nextId: 1,
   reset() {
     this.applied = new Set();
+    this.voided = new Set();
     this.sentIds = [];
     this.outletId = 'outlet-1';
     this.items = [];
@@ -123,6 +125,13 @@ const mockServer = {
     };
   },
   apply(method: string, path: string, body: any) {
+    const settle = path.match(/^\/cart\/mutations\/([^/]+)\/resolve$/);
+    if (settle) {
+      if (this.applied.has(settle[1])) return { outcome: this.voided.has(settle[1]) ? 'cancelled' : 'applied' };
+      this.applied.add(settle[1]); // voided: a late copy is ignored by the id check below
+      this.voided.add(settle[1]);
+      return { outcome: 'cancelled' };
+    }
     if (method === 'GET' && path === '/orders/active') return { hasActiveOrder: false, activeOrder: null };
     if (method === 'GET' && path.startsWith('/cart/delivery-estimate')) return { deliveryEta: null };
     if (method === 'POST' && path === '/orders') {
@@ -840,6 +849,36 @@ describe('unconfirmed adds: retry with the same id, across restarts, per account
     await settle();
     expect(saved()).toEqual([]);
   });
+
+  it('"Cancel this add" settles it on the server, so a late copy cannot apply and checkout unblocks', async () => {
+    await mount();
+    await makeUnconfirmed();
+    const [record] = saved();
+    expect(await cartApi.hasUnresolvedAdds()).toBe(true);
+
+    await pressText('Cancel this add');
+    await settle();
+
+    expect(mockServer.voided.has(record.mutationId)).toBe(true);
+    expect(saved()).toEqual([]);
+    expect(await cartApi.hasUnresolvedAdds()).toBe(false);
+    // The original request arrives after all: the server ignores it.
+    mockServer.apply('POST', '/cart/items', { outletId: 'outlet-1', menuItemId: 'kulcha', quantity: 1, mutationId: record.mutationId });
+    expect(mockServer.items).toEqual([]);
+  }, 20000);
+
+  it('keeps the add unresolved, and checkout blocked, when it cannot be settled', async () => {
+    await mount();
+    await makeUnconfirmed();
+    mockServer.fault('POST /cart/mutations/' + saved()[0].mutationId + '/resolve', { kind: 'drop-before-apply' });
+
+    await pressText('Cancel this add');
+    await settle();
+
+    expect(saved()).toHaveLength(1);
+    expect(await cartApi.hasUnresolvedAdds()).toBe(true);
+    expect(texts()).toContain('Retry confirmation');
+  }, 20000);
 
   it('is shown only to the account that made it', async () => {
     await mount();

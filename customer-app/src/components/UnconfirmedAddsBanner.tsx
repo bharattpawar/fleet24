@@ -6,7 +6,7 @@ import { appStyles } from '../theme/appStyles';
 
 /** Adds whose outcome is unknown, each with a retry that reuses its original id. */
 export const UnconfirmedAddsBanner: React.FC = () => {
-  const { unconfirmedAdds, retryConfirmation, dismissUnconfirmedAdd } = useCart();
+  const { unconfirmedAdds, retryConfirmation, cancelUnconfirmedAdd } = useCart();
   const [busyId, setBusyId] = useState<string | null>(null);
 
   if (unconfirmedAdds.length === 0) return null;
@@ -23,11 +23,21 @@ export const UnconfirmedAddsBanner: React.FC = () => {
     }
   };
 
-  const dismiss = (mutationId: string) =>
-    Alert.alert('Stop checking this item?', 'If it did reach us, it can still appear in your cart. Check the cart before paying.', [
-      { text: 'Keep', style: 'cancel' },
-      { text: 'Dismiss', style: 'destructive', onPress: () => void dismissUnconfirmedAdd(mutationId) },
-    ]);
+  const cancel = async (mutationId: string) => {
+    if (busyId) return;
+    setBusyId(mutationId);
+    try {
+      const outcome = await cancelUnconfirmedAdd(mutationId);
+      Alert.alert(
+        outcome === 'applied' ? 'It was already added' : 'Add cancelled',
+        outcome === 'applied' ? 'This item is in your cart. Remove it there if you do not want it.' : 'It is not in your cart and will not be added.',
+      );
+    } catch {
+      Alert.alert('Could not cancel yet', 'We could not reach the server, so this add is still unconfirmed.');
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   return (
     <View style={styles.banner} accessibilityRole="alert">
@@ -40,8 +50,8 @@ export const UnconfirmedAddsBanner: React.FC = () => {
           <TouchableOpacity disabled={busyId !== null} onPress={() => void retry(add.mutationId)} accessibilityRole="button">
             <Text style={styles.action}>{busyId === add.mutationId ? 'Checking…' : 'Retry confirmation'}</Text>
           </TouchableOpacity>
-          <TouchableOpacity disabled={busyId !== null} onPress={() => dismiss(add.mutationId)} accessibilityRole="button">
-            <Text style={styles.dismiss}>Dismiss</Text>
+          <TouchableOpacity disabled={busyId !== null} onPress={() => void cancel(add.mutationId)} accessibilityRole="button">
+            <Text style={styles.dismiss}>Cancel this add</Text>
           </TouchableOpacity>
         </View>
       ))}

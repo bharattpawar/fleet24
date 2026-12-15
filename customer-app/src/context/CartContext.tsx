@@ -127,8 +127,14 @@ interface CartContextType {
   unconfirmedAdds: UnconfirmedAdd[];
   /** Re-sends an unconfirmed add with its ORIGINAL mutation id, so it cannot be added twice. */
   retryConfirmation: (mutationId: string) => Promise<void>;
-  /** Forget an unconfirmed add. It may still appear in the cart if it did reach the server. */
-  dismissUnconfirmedAdd: (mutationId: string) => Promise<void>;
+  /**
+   * Settles an unconfirmed add on the server: 'applied' means it is in the cart; 'cancelled' means
+   * it is not and can never be added by that request. Nothing is forgotten if the server cannot be
+   * reached, so checkout stays blocked.
+   */
+  cancelUnconfirmedAdd: (mutationId: string) => Promise<'applied' | 'cancelled'>;
+  /** True while any add (including a guest item transfer) has an unknown outcome. */
+  hasUnresolvedAdds: () => Promise<boolean>;
   removeItem: (cartItemId: string) => Promise<void>;
   clearCart: () => Promise<void>;
   /** True while cart changes are still being confirmed by the server. */
@@ -276,6 +282,23 @@ async function claimGuestCart(accountId: string): Promise<CartData | null> {
   return identified;
 }
 
+/** Asks the server to settle an unknown add for good: applied, or never to be applied. */
+const settleAdd = (mutationId: string) =>
+  timedRequest<{ outcome: 'applied' | 'cancelled' }>(`/cart/mutations/${mutationId}/resolve`, { method: 'POST' });
+
+/** Settles every add a saved guest cart may have sent, before the cart is thrown away or rebuilt. */
+async function settleTransfer(accountId: string): Promise<void> {
+  const saved = await readTransfer(accountId);
+  for (const item of saved?.items ?? []) {
+    if (!item.syncMutationId) continue;
+    try {
+      await settleAdd(item.syncMutationId);
+    } catch {
+      throw new Error('We could not confirm an earlier item yet. Check your connection and try again.');
+    }
+  }
+}
+
 export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated, user } = useAuth();
   const accountId: string | null = isAuthenticated ? (user?.id ?? null) : null;
@@ -310,6 +333,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // Status 0 = "unknown", so a saved id is kept for when this account is back.
         if (accountRef.current !== owner) throw new ApiError('Signed out before this change was confirmed.', 0);
         if (mutation.kind !== 'add' || !owner || !mutation.mutationId) return sendCartMutation(mutation, confirmed);
+        // Seen before: an earlier copy of this request may still be on its way.
+        const sentBefore = (await unconfirmedStore.list(owner)).some((a) => a.mutationId === mutation.mutationId);
         await unconfirmedStore.put(owner, {
           mutationId: mutation.mutationId,
           outletId: mutation.outletId,
@@ -324,7 +349,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return cart;
         } catch (err) {
           if (err instanceof ApiError && isDefiniteAddRefusal(err.statusCode)) {
-            await unconfirmedStore.remove(owner, mutation.mutationId);
+            // A refusal of this copy does not stop an earlier one, so void the id before forgetting it.
+            const settled = !sentBefore || (await settleAdd(mutation.mutationId).then(() => true, () => false));
+            if (settled) await unconfirmedStore.remove(owner, mutation.mutationId);
           }
           throw err;
         }
@@ -662,9 +689,19 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const dismissUnconfirmedAdd = async (mutationId: string) => {
+  const cancelUnconfirmedAdd = async (mutationId: string) => {
+    const { outcome } = await settleAdd(mutationId); // throws (and keeps the record) if unreachable
     if (accountId) await unconfirmedStore.remove(accountId, mutationId);
     await reloadUnconfirmed(accountId);
+    await queue.refresh();
+    return outcome;
+  };
+
+  const hasUnresolvedAdds = async () => {
+    if (!accountId) return false;
+    const adds = await unconfirmedStore.list(accountId);
+    const transfer = await readTransfer(accountId);
+    return adds.length > 0 || !!transfer?.items.some((item) => item.syncUncertain);
   };
 
   const retryGuestSync = async () => {
@@ -672,7 +709,10 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const discardUnsyncedGuestItems = async () => {
-    if (accountId) await writeTransfer(accountId, null);
+    if (accountId) {
+      await settleTransfer(accountId);
+      await writeTransfer(accountId, null);
+    }
     setGuestSync(GUEST_SYNC_IDLE);
   };
 
@@ -681,23 +721,11 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await discardUnsyncedGuestItems();
       return;
     }
-    // Replace the account cart with the saved items: clear it (in order), then sync again. An item
-    // that may already have been sent is settled with its ORIGINAL id first; only when every
-    // outcome is known do the items get new ids for the cart being built.
+    // Replace the account cart with the saved items: clear it (in order), then sync again. Every
+    // earlier send is settled first; only then do the items get new ids for the cart being built.
     const saved = accountId ? await readTransfer(accountId) : null;
     if (accountId && saved) {
-      for (const item of saved.items.filter((i) => i.syncUncertain && i.syncMutationId)) {
-        try {
-          await timedRequest('/cart/items', {
-            method: 'POST',
-            body: JSON.stringify({ outletId: saved.outletId, menuItemId: item.menuItemId, quantity: item.quantity, mutationId: item.syncMutationId }),
-          });
-        } catch (err) {
-          if (!(err instanceof ApiError && isDefiniteAddRefusal(err.statusCode))) {
-            throw new Error('We could not confirm an earlier item yet. Check your connection and try again.');
-          }
-        }
-      }
+      await settleTransfer(accountId);
       await writeTransfer(accountId, {
         ...saved,
         items: saved.items.map(({ syncUncertain: _uncertain, ...item }) => ({ ...item, syncMutationId: newMutationId() })),
@@ -724,7 +752,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         cart,
         unconfirmedAdds,
         retryConfirmation,
-        dismissUnconfirmedAdd,
+        cancelUnconfirmedAdd,
+        hasUnresolvedAdds,
         guestSync,
         retryGuestSync,
         discardUnsyncedGuestItems,

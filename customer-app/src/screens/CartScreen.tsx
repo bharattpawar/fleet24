@@ -7,7 +7,7 @@ import { UnconfirmedAddError } from '../context/unconfirmedAdds';
 import { confirmCartForCheckout } from '../context/checkoutPreflight';
 import { ScreenEmptyState } from '../components/ScreenEmptyState';
 import { useServiceAreas } from '../context/DeliveryLocationContext';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -47,6 +47,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { taxLabel } from '../utils/taxes';
 import { CouponSection } from '../components/CouponSection';
+import { PAYMENTS_UNAVAILABLE_LABEL, usePaymentsAvailable } from '../api/usePaymentsAvailable';
 
 // Ensures in-app browser handles complete auth/checkout sessions properly
 WebBrowser.maybeCompleteAuthSession();
@@ -66,7 +67,8 @@ export const CartScreen: React.FC<CartScreenProps> = ({
 }) => {
   const serviceAreas = useServiceAreas();
   const insets = useSafeAreaInsets();
-  const { cart, updateQuantity, removeItem, clearCart, fetchCart, applyPromo, removePromo, isSyncing, flushCart, addItem, unconfirmedAdds, retryConfirmation } = useCart();
+  const { cart, updateQuantity, removeItem, clearCart, fetchCart, applyPromo, removePromo, isSyncing, flushCart, addItem, hasUnresolvedAdds, retryConfirmation } = useCart();
+  const paymentsAvailable = usePaymentsAvailable();
   const { isAuthenticated } = useAuth();
 
   const delivery = useDeliveryLocation();
@@ -88,9 +90,6 @@ export const CartScreen: React.FC<CartScreenProps> = ({
 
   // Confirmed order modal state
   const [checkoutNotice, setCheckoutNotice] = useState<{ title: string; message: string }>();
-  // Read at the end of the pre-flight, after pending changes have settled.
-  const unconfirmedRef = useRef(0);
-  unconfirmedRef.current = unconfirmedAdds.length;
   const [confirmedOrder, setConfirmedOrder] = useState<ConfirmedOrderDetails | null>(null);
   const [isConfirmationOpen, setIsConfirmationOpen] = useState(false);
   const [conflictDetails, setConflictDetails] = useState<PaymentConflictDetails | null>(null);
@@ -316,7 +315,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
 
       // 0. Wait for every pending cart change and confirm the server's own cart matches what is
       //    on screen. The order is built by the server from that cart with server pricing.
-      const preflight = await confirmCartForCheckout(flushCart, cart, () => unconfirmedRef.current > 0);
+      const preflight = await confirmCartForCheckout(flushCart, cart, hasUnresolvedAdds);
       if (!preflight.ok) {
         setCheckoutNotice({ title: preflight.title, message: preflight.message });
         return;
@@ -785,11 +784,11 @@ export const CartScreen: React.FC<CartScreenProps> = ({
         </View>
 
         <TouchableOpacity
-          style={styles.checkoutBtn}
+          style={[styles.checkoutBtn, !paymentsAvailable && { opacity: 0.55 }]}
           accessibilityRole="button"
-          accessibilityState={{ busy: isPlacingOrder || isSyncing, disabled: isPlacingOrder || isSyncing }}
+          accessibilityState={{ busy: isPlacingOrder || isSyncing, disabled: isPlacingOrder || isSyncing || !paymentsAvailable }}
           activeOpacity={0.88}
-          disabled={isPlacingOrder || isSyncing}
+          disabled={isPlacingOrder || isSyncing || !paymentsAvailable}
           onPress={handleCheckout}
         >
           {isPlacingOrder ? (
@@ -797,7 +796,9 @@ export const CartScreen: React.FC<CartScreenProps> = ({
           ) : (
             <>
               <Text style={styles.checkoutBtnText}>
-                {!isAuthenticated
+                {!paymentsAvailable
+                  ? PAYMENTS_UNAVAILABLE_LABEL
+                  : !isAuthenticated
                   ? 'Sign In to Order'
                   : !selectedAddress
                   ? 'Select Address'

@@ -21,6 +21,7 @@ import * as Linking from 'expo-linking';
 import { apiRequest, API_BASE_URL } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { USE_MOCK_DATA, MOCK_ORDERS } from '../api/mockData';
+import { PAYMENTS_UNAVAILABLE_LABEL, usePaymentsAvailable } from '../api/usePaymentsAvailable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -64,6 +65,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
   const [isLoading, setIsLoading] = useState(!USE_MOCK_DATA);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [payingOrderId, setPayingOrderId] = useState<string | null>(null);
+  const paymentsAvailable = usePaymentsAvailable();
   const [ratingOrder, setRatingOrder] = useState<{ id: string; orderNumber: string; restaurantName: string } | null>(null);
 
   const requestVersion = useRef(0);
@@ -533,9 +535,9 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
                 {isPendingPayment ? (
                   <View style={styles.actionRowContainer}>
                     <TouchableOpacity
-                      style={styles.payNowBtn}
+                      style={[styles.payNowBtn, !paymentsAvailable && { opacity: 0.55 }]}
                       activeOpacity={0.88}
-                      disabled={Boolean(payingOrderId) || (verifyingOrderId === item.id && item.paymentStatus !== 'failed')}
+                      disabled={!paymentsAvailable || Boolean(payingOrderId) || (verifyingOrderId === item.id && item.paymentStatus !== 'failed')}
                       onPress={() => handlePayNow(item)}
                     >
                       {payingOrderId === item.id || (verifyingOrderId === item.id && item.paymentStatus !== 'failed') ? (
@@ -544,7 +546,9 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
                         <>
                           <Ionicons name="card-outline" size={16} color="#FFFFFF" />
                           <Text style={styles.payNowBtnText}>
-                            Complete Payment • ₹{parseFloat(item.totalPayable).toFixed(0)}
+                            {paymentsAvailable
+                              ? `Complete Payment • ₹${parseFloat(item.totalPayable).toFixed(0)}`
+                              : PAYMENTS_UNAVAILABLE_LABEL}
                           </Text>
                           <Ionicons name="arrow-forward" size={14} color="#FFFFFF" />
                         </>

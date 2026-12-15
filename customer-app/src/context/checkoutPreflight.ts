@@ -15,7 +15,7 @@ export type CheckoutPreflight =
 export async function confirmCartForCheckout(
   flushCart: () => Promise<CartData | null>,
   displayed: CartData,
-  hasUnconfirmedAdds: () => boolean = () => false,
+  hasUnconfirmedAdds: () => boolean | Promise<boolean> = () => false,
 ): Promise<CheckoutPreflight> {
   let confirmed: CartData | null;
   try {
@@ -29,11 +29,11 @@ export async function confirmCartForCheckout(
   }
 
   // An add with an unknown outcome could still land after the order, so it is settled first.
-  if (hasUnconfirmedAdds()) {
+  if (await hasUnconfirmedAdds()) {
     return {
       ok: false,
       title: 'Confirm your cart first',
-      message: 'An item could not be confirmed. Use “Retry confirmation” (or dismiss it) before paying.',
+      message: 'An item could not be confirmed. Use “Retry confirmation” or “Cancel this add” before paying.',
     };
   }
 

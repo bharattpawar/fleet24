@@ -491,7 +491,8 @@ export async function syncGuestCart(guest: CartData, deps: GuestSyncDeps): Promi
     }
 
     const mutationId = item.syncMutationId ?? newMutationId();
-    const identified: CartItem = { ...item, syncMutationId: mutationId };
+    // Uncertain until the server answers, so an app killed mid-request still blocks checkout.
+    const identified: CartItem = { ...item, syncMutationId: mutationId, syncUncertain: true };
     // Saved BEFORE sending, so a crash mid-request re-sends the same id.
     await deps.saveRemaining(withItems(guest, [...remaining, identified, ...pending.slice(index + 1)]));
 
