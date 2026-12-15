@@ -115,6 +115,22 @@ body {
   .admin-title p { display: none; }
   .admin-topbar h1 { font-size: 19px; }
 }
+/* Motion: one easing curve, 150-220ms. Disabled under prefers-reduced-motion (rule above). */
+:root { --admin-ease: cubic-bezier(.2, .7, .2, 1); }
+@keyframes admin-page-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes admin-pop-in { from { opacity: 0; transform: translateY(6px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes admin-fade-in { from { opacity: 0; } to { opacity: 1; } }
+.admin-page { animation: admin-page-in 220ms var(--admin-ease) both; }
+.admin-shell :is(a, button, summary, input, select, textarea, tr) { transition: background-color 150ms var(--admin-ease), border-color 150ms var(--admin-ease), color 150ms var(--admin-ease), box-shadow 150ms var(--admin-ease), opacity 150ms var(--admin-ease), transform 150ms var(--admin-ease); }
+.admin-shell :is(button, .admin-primary, .admin-control):active:not(:disabled) { transform: scale(.98); }
+.admin-account-panel { animation: admin-pop-in 160ms var(--admin-ease) both; transform-origin: top right; }
+.admin-nav-drawer[open] { animation: admin-drawer-in 220ms var(--admin-ease) both; }
+.admin-nav-drawer[open]::backdrop { animation: admin-fade-in 220ms ease both; }
+@keyframes admin-drawer-in { from { transform: translateX(-24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.admin-content [role="dialog"] { animation: admin-pop-in 180ms var(--admin-ease) both; }
+.admin-content .fixed.inset-0 { animation: admin-fade-in 160ms ease both; }
+.admin-content tbody tr:hover { background-color: color-mix(in srgb, var(--admin-selected) 55%, transparent); }
+
 @media (prefers-reduced-motion: reduce) {
-  .admin-shell *, .admin-shell *::before, .admin-shell *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
+  .admin-shell *, .admin-shell *::before, .admin-shell *::after, .admin-page { transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }

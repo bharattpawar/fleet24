@@ -28,7 +28,7 @@ export function DashboardLayout() {
       </dialog>
       <div className="admin-workspace">
         <Header title={pageTitles[pathname] || 'Fleet24'} description={pageDescriptions[pathname]} onOpenNavigation={() => drawer.current?.showModal()} />
-        <main className="admin-content" ref={content}><Outlet /></main>
+        <main className="admin-content" ref={content}><div key={pathname} className="admin-page"><Outlet /></div></main>
       </div>
     </div>
   );
