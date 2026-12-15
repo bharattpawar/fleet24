@@ -79,7 +79,8 @@ async function bootstrap() {
   app.useWebSocketAdapter(new CorsIoAdapter(app));
 
   const port = configService.get<number>('PORT', 4000);
-  await app.listen(port);
+  // 0.0.0.0 so a container host (Render sets PORT) can reach it.
+  await app.listen(port, '0.0.0.0');
 
   const devShortcuts = activeDevLoginShortcuts({
     NODE_ENV: configService.get<string>('NODE_ENV'),
