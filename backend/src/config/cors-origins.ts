@@ -47,3 +47,19 @@ export function isAllowedOrigin(
     (isDevelopment && isPrivateDevelopmentOrigin(parsed.origin))
   );
 }
+
+/**
+ * Socket origins: the CORS list plus this server's own public origin. React Native on Android sends
+ * the WebSocket URL's origin, so without it every mobile app is refused.
+ */
+export function socketOrigins(corsOrigins?: string, publicApiUrl?: string): string[] {
+  const allowed = parseCorsOrigins(corsOrigins);
+  // A missing or malformed public URL must not drop the configured list.
+  let own: URL | null = null;
+  try {
+    own = publicApiUrl ? parseHttpOrigin(new URL(publicApiUrl.trim()).origin) : null;
+  } catch {
+    own = null;
+  }
+  return own ? [...allowed, own.origin] : allowed;
+}

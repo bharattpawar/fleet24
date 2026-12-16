@@ -29,7 +29,7 @@ import {
   OrderCreatedPayload,
 } from './tracking.constants';
 import { RidersService } from '../riders/riders.service';
-import { isAllowedOrigin, parseCorsOrigins } from '../config/cors-origins';
+import { isAllowedOrigin, socketOrigins } from '../config/cors-origins';
 
 export interface AuthenticatedSocket extends Socket {
   user?: AuthenticatedUserPayload;
@@ -103,12 +103,10 @@ export class TrackingGateway implements OnGatewayConnection, OnGatewayDisconnect
     const rawCors = this.configService.get<string>('CORS_ORIGINS');
     const isDevelopment = this.configService.get<string>('NODE_ENV') === 'development';
     let allowedOrigins: string[] = [];
-    if (rawCors && /^https?:\/\//i.test(rawCors.trim())) {
-      try {
-        allowedOrigins = parseCorsOrigins(rawCors);
-      } catch {
-        allowedOrigins = [];
-      }
+    try {
+      allowedOrigins = socketOrigins(rawCors, this.configService.get<string>('PUBLIC_API_URL'));
+    } catch {
+      allowedOrigins = [];
     }
     return { allowedOrigins, isDevelopment };
   }

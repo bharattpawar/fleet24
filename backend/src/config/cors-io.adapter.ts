@@ -3,7 +3,7 @@ import { INestApplicationContext } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { IoAdapter } from '@nestjs/platform-socket.io';
 import { ServerOptions } from 'socket.io';
-import { isAllowedOrigin, parseCorsOrigins } from './cors-origins';
+import { isAllowedOrigin, socketOrigins } from './cors-origins';
 
 /**
  * Enforces the configured HTTP CORS origin policy across Socket.IO polling and WebSocket upgrades
@@ -19,7 +19,10 @@ export class CorsIoAdapter extends IoAdapter {
   constructor(appOrHttpServer: INestApplicationContext) {
     super(appOrHttpServer);
     const configService = appOrHttpServer.get(ConfigService);
-    this.allowedOrigins = parseCorsOrigins(configService.get<string>('CORS_ORIGINS'));
+    this.allowedOrigins = socketOrigins(
+      configService.get<string>('CORS_ORIGINS'),
+      configService.get<string>('PUBLIC_API_URL'),
+    );
     this.isDevelopment = configService.get<string>('NODE_ENV') === 'development';
   }
 
