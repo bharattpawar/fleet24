@@ -1,4 +1,5 @@
 import { useFonts } from 'expo-font';
+import { StatusBar } from 'expo-status-bar';
 import React, { useState } from 'react';
 import {
   View,
@@ -38,6 +39,7 @@ const MainNavigator: React.FC = () => {
   if (isLoading) {
     return (
       <View style={styles.loadingContainer}>
+        <StatusBar style="light" />
         <View style={styles.loadingIconCircle}>
           <Ionicons name="restaurant" size={32} color={colors.limeAccent} />
         </View>
@@ -76,6 +78,7 @@ const MainNavigator: React.FC = () => {
 
   return (
     <SafeAreaView style={[styles.container, isWide && styles.railLayout]} edges={['top', 'left', 'right', 'bottom']}>
+      {!isWide && <StatusBar style="light" />}
       {/* Desktop / Tablet Header Nav (Rendered on wide screens) */}
       {isWide && (
         <View style={styles.desktopNavBar}>
@@ -204,6 +207,8 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
+      {/* Dark icons on light screens; the dark-topped kitchen shell overrides this. */}
+      <StatusBar style="dark" />
       <RestaurantAuthProvider>
         <AppExperience fontsReady={fontsLoaded || Boolean(fontError)} />
       </RestaurantAuthProvider>

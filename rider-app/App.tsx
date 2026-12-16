@@ -1,4 +1,5 @@
 import { useFonts } from 'expo-font';
+import { StatusBar } from 'expo-status-bar';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -171,6 +172,8 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
+      {/* Dark clock and battery icons on the app's light background. */}
+      <StatusBar style="dark" />
       <RiderAuthProvider>
         <AppExperience fontsReady={fontsLoaded || Boolean(fontError)} />
       </RiderAuthProvider>
