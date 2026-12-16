@@ -13,7 +13,8 @@ module.exports = ({ config }) => {
       throw new Error('GOOGLE_MAPS_ANDROID_API_KEY is required for the production rider map.');
     }
   }
-  return { ...config, plugins: [
+  const extra = { ...config.extra, hasAndroidMapsKey: Boolean(process.env.GOOGLE_MAPS_ANDROID_API_KEY?.trim()) };
+  return { ...config, extra, plugins: [
     ...(config.plugins || []),
     ['react-native-maps', { androidGoogleMapsApiKey: process.env.GOOGLE_MAPS_ANDROID_API_KEY }],
     // R8 otherwise strips the Room database that WorkManager (used by background tasks) creates by

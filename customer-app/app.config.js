@@ -80,6 +80,7 @@ module.exports = ({ config }) => {
       googleWebClientId: webClientId,
       googleIosClientId: iosClientId,
       googleAndroidClientId: androidClientId,
+      hasAndroidMapsKey: Boolean(androidMapsKey),
     },
     android: {
       ...config.android,

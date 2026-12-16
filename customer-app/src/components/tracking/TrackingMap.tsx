@@ -11,6 +11,7 @@ import {
   trackingStatusLabel,
   type MapPoint,
 } from '../../utils/trackingMap';
+import { mapsUnavailable } from '../../utils/mapsAvailability';
 
 export interface TrackingMapProps {
   restaurant: MapPoint | null;
@@ -64,11 +65,11 @@ export function TrackingMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, hasRider]);
 
-  if (!initialRegion) {
+  if (!initialRegion || mapsUnavailable) {
     return (
       <View style={[styles.wrap, styles.empty]}>
         <Ionicons name="map-outline" size={28} color={colors.textMuted} />
-        <Text style={styles.emptyText}>Map will appear once the order has a location.</Text>
+        <Text style={styles.emptyText}>{mapsUnavailable ? 'Map not available in this build.' : 'Map will appear once the order has a location.'}</Text>
       </View>
     );
   }

@@ -14,6 +14,7 @@ test('native map places real coordinates and never invents missing rider/custome
     'react-native-maps': { default: 'Map', Marker: 'Marker', PROVIDER_GOOGLE: 'google' },
     '@expo/vector-icons': { Ionicons: 'Icon' }, '../theme/appStyles': { appStyles: value => value },
     '../utils/address': require('node:module').createRequire(__filename)('../src/utils/address.ts'),
+    '../utils/mapsAvailability': { mapsUnavailable: false },
   };
   const exports = {};
   const source = readFileSync(join(__dirname, '../src/components/RiderMap.native.tsx'), 'utf8');
@@ -59,6 +60,7 @@ test('web RiderMap replaces the schematic preview with Google Maps integration a
     '../theme/tokens': { colors: { online: '#0f0', error: '#f00', warning: '#fa0', primary: '#24533F', primaryDark: '#193B2C', textPrimary: '#111', textSecondary: '#555' }, spacing: { lg: 16 } },
     '../theme/appStyles': { appStyles: value => value },
     '../utils/address': require('node:module').createRequire(__filename)('../src/utils/address.ts'),
+    '../utils/mapsAvailability': { mapsUnavailable: false },
     '../utils/googleMapsWeb': { GOOGLE_MAPS_BROWSER_KEY: 'browser-key', loadGoogleMaps: () => Promise.resolve(fakeMaps) },
   };
   const exports = {};

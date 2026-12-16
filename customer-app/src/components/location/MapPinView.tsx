@@ -1,8 +1,9 @@
 import { appStyles } from '../../theme/appStyles';
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, StyleSheet, View, ViewStyle } from 'react-native';
+import { Animated, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import MapView, { Region } from 'react-native-maps';
 import { MovingPin } from './MovingPin';
+import { mapsUnavailable } from '../../utils/mapsAvailability';
 
 export interface MapPinViewProps {
   latitude: number;
@@ -36,7 +37,7 @@ export function MapPinView({ latitude, longitude, recenterKey, onMoveStart, onMo
 
   return (
     <View style={[styles.wrap, style]}>
-      <MapView
+      {mapsUnavailable ? <Text style={styles.unavailable}>Map not available in this build. Search for your address above.</Text> : <MapView
         ref={mapRef}
         style={StyleSheet.absoluteFill}
         initialRegion={{ latitude, longitude, latitudeDelta: DELTA, longitudeDelta: DELTA }}
@@ -57,12 +58,13 @@ export function MapPinView({ latitude, longitude, recenterKey, onMoveStart, onMo
           onMoveEnd(region.latitude, region.longitude);
         }}
         accessibilityLabel="Map. Drag to place the pin on your exact delivery spot."
-      />
-      <MovingPin lift={lift} />
+      />}
+      {!mapsUnavailable && <MovingPin lift={lift} />}
     </View>
   );
 }
 
 const styles = appStyles({
   wrap: { overflow: 'hidden', backgroundColor: '#E3EADF' },
+  unavailable: { padding: 24, textAlign: 'center', color: '#24533F', fontSize: 13 },
 });

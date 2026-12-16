@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { RiderMapProps } from './RiderMap';
 import { toCoordinate } from '../utils/address';
 import { appStyles } from '../theme/appStyles';
+import { mapsUnavailable } from '../utils/mapsAvailability';
 
 /** Native map markers always use actual delivery/device coordinates, never schematic positions. */
 export function RiderMap({ riderLocation, outletLocation, customerLocation, deliveryStatus,
@@ -30,7 +31,7 @@ export function RiderMap({ riderLocation, outletLocation, customerLocation, deli
     stale: 'GPS signal stale', error: 'GPS unavailable' };
   const permissionRequired = gpsStatus === 'permission_denied' || gpsStatus === 'services_disabled';
   return <View style={[styles.wrap, isExpanded ? { flex: 1 } : { height }]}>
-    {points.length ? <MapView ref={map} style={StyleSheet.absoluteFill}
+    {points.length && !mapsUnavailable ? <MapView ref={map} style={StyleSheet.absoluteFill}
       provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
       initialRegion={{ ...points[0], latitudeDelta: 0.02, longitudeDelta: 0.02 }}
       onMapReady={() => { ready.current = true; fit(); }} toolbarEnabled={false}
@@ -38,7 +39,7 @@ export function RiderMap({ riderLocation, outletLocation, customerLocation, deli
       {rider && <Marker identifier="rider" coordinate={rider} title={isMockMode ? 'Simulated rider' : 'Your location'} pinColor={gpsStatus === 'active' ? '#24533F' : '#9A6C26'} />}
       {pickup && <Marker identifier="pickup" coordinate={pickup} title={outletLocation?.name || 'Restaurant pickup'} pinColor="orange" />}
       {dropoff && <Marker identifier="dropoff" coordinate={dropoff} title="Customer dropoff" pinColor="blue" />}
-    </MapView> : <View style={styles.empty}><Ionicons name="map-outline" size={32} color="#24533F" /><Text style={styles.text}>Waiting for a GPS location</Text></View>}
+    </MapView> : <View style={styles.empty}><Ionicons name="map-outline" size={32} color="#24533F" /><Text style={styles.text}>{mapsUnavailable ? 'Map not available in this build' : 'Waiting for a GPS location'}</Text></View>}
     <View pointerEvents="none" style={[styles.badge, { top: 12, left: 12 }]}><Text style={styles.text}>{isMockMode ? 'Simulated location' : labels[gpsStatus]}</Text></View>
     <TouchableOpacity accessibilityRole="button" accessibilityLabel="Recenter map" style={[styles.button, { bottom: 12, right: 12 }]}
       onPress={() => { fit(); onRecenter?.(); }}><Ionicons name="locate" size={23} color="#24533F" /></TouchableOpacity>
