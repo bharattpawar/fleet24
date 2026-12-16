@@ -53,7 +53,8 @@ export function refreshAccessToken(): Promise<string | null> {
       });
       if (!res.ok) return null;
       const body = await res.json();
-      const tokens = body?.data?.tokens || body?.tokens;
+      // Login nests the pair under `tokens`; /auth/refresh returns it directly in `data`.
+      const tokens = body?.data?.tokens || body?.tokens || body?.data || body;
       if (!tokens?.accessToken) return null;
       await authStorage.setTokens(tokens.accessToken, tokens.refreshToken || refreshToken);
       return tokens.accessToken as string;

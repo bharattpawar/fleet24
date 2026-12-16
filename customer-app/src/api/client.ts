@@ -105,7 +105,8 @@ export function refreshAccessToken(): Promise<RefreshResult> {
     if (!res.ok) return { kind: 'network' };
     try {
       const body = await res.json();
-      const tokens = body?.data?.tokens || body?.tokens;
+      // Login nests the pair under `tokens`; /auth/refresh returns it directly in `data`.
+      const tokens = body?.data?.tokens || body?.tokens || body?.data || body;
       if (!tokens?.accessToken) return { kind: 'network' };
       await authStorage.setTokens(tokens.accessToken, tokens.refreshToken || refreshToken);
       return { kind: 'ok', accessToken: tokens.accessToken };

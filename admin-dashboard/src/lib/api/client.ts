@@ -48,7 +48,7 @@ apiClient.interceptors.response.use(
       if (refreshToken) {
         try {
           const res = await axios.post(`${baseURL}/auth/refresh`, { refreshToken });
-          const newTokens = res.data?.data?.tokens || res.data?.tokens;
+          const newTokens = res.data?.data?.tokens || res.data?.tokens || res.data?.data || res.data;
           if (newTokens?.accessToken) {
             localStorage.setItem(ADMIN_TOKEN_STORAGE_KEY, newTokens.accessToken);
             if (newTokens.refreshToken) {

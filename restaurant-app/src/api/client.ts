@@ -94,7 +94,8 @@ export async function refreshAuthSession(): Promise<RefreshSessionResult> {
         return { kind: 'network' };
       }
 
-      const tokens = resData?.data?.tokens || resData?.tokens;
+      // Login nests the pair under `tokens`; /auth/refresh returns it directly in `data`.
+      const tokens = resData?.data?.tokens || resData?.tokens || resData?.data || resData;
       if (tokens?.accessToken) {
         await authStorage.setTokens(tokens.accessToken, tokens.refreshToken);
         return { kind: 'ok', accessToken: tokens.accessToken };
