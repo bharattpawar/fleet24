@@ -55,6 +55,8 @@ test('registers when projectId is configured, respects sound preference, and unr
   coord.setSoundEnabled(false);
   assert.deepEqual(coord.getForegroundBehavior(), {
     shouldShowAlert: true,
+    shouldShowBanner: true,
+    shouldShowList: true,
     shouldPlaySound: false,
     shouldSetBadge: false,
   });

@@ -84,6 +84,8 @@ export class RestaurantPushCoordinator {
   public getForegroundBehavior() {
     return {
       shouldShowAlert: true,
+      shouldShowBanner: true,
+      shouldShowList: true,
       shouldPlaySound: this.soundEnabled,
       shouldSetBadge: false,
     };
