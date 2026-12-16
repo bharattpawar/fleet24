@@ -347,7 +347,13 @@ class RiderLocationService {
         ]);
       } catch {
         // Fallback to cached last known position on mobile device
-        position = await Location.getLastKnownPositionAsync({ maxAge: 60000, requiredAccuracy: 100 });
+        // Indoors a satellite fix often fails and the phone is only accurate to a little over 100 m,
+        // so ask again using network location too, then accept a recent fix within 200 m.
+        position = await Promise.race([
+          Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+          new Promise<null>((resolve) => { setTimeout(() => resolve(null), 10000); }),
+        ]).catch(() => null);
+        position = position ?? (await Location.getLastKnownPositionAsync({ maxAge: 60000, requiredAccuracy: 200 }));
       } finally {
         if (gpsTimeout) clearTimeout(gpsTimeout);
       }
