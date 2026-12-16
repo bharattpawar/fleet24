@@ -10,5 +10,13 @@ export function appStyles<T extends Record<string, ViewStyle | TextStyle | Image
       result[key] = { ...style, fontFamily: weight >= 700 ? 'HomeBold' : weight >= 500 ? 'HomeMedium' : 'HomeRegular' } as T[keyof T];
     }
   }
+  // Text does not shrink inside a row by default, so long labels push buttons and cards off narrow
+  // (360dp) screens. Let every text style shrink and wrap; an explicit flexShrink still wins.
+  for (const key of Object.keys(result) as (keyof T)[]) {
+    const style = result[key] as TextStyle;
+    if (style.fontSize !== undefined && style.flexShrink === undefined) {
+      result[key] = { ...style, flexShrink: 1 } as T[keyof T];
+    }
+  }
   return StyleSheet.create(result);
 }

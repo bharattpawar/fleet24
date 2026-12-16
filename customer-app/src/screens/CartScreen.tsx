@@ -1171,6 +1171,10 @@ const styles = appStyles({
     letterSpacing: -0.3,
   },
   checkoutBtn: {
+    flexShrink: 1,
+    marginLeft: 12,
+    justifyContent: 'center',
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -1185,6 +1189,7 @@ const styles = appStyles({
     elevation: 3,
   },
   checkoutBtnText: {
+    textAlign: 'center',
     color: '#FFFFFF',
     fontSize: 14.5,
     fontWeight: '800',
