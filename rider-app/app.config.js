@@ -16,5 +16,8 @@ module.exports = ({ config }) => {
   return { ...config, plugins: [
     ...(config.plugins || []),
     ['react-native-maps', { androidGoogleMapsApiKey: process.env.GOOGLE_MAPS_ANDROID_API_KEY }],
+    // R8 otherwise strips the Room database that WorkManager (used by background tasks) creates by
+    // reflection, and the release app crashes before it can start.
+    ['expo-build-properties', { android: { extraProguardRules: '-keep class * extends androidx.room.RoomDatabase { <init>(); }' } }],
   ] };
 };
