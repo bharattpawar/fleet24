@@ -30,7 +30,12 @@
     },
     "plugins": [
       "expo-font"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "12a95289-58e1-4805-abef-e42785f518bd"
+      }
+    },
+    "owner": "bharattpawar"
   }
 }
-

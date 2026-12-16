@@ -11,7 +11,11 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.fleet24.rider",
       "infoPlist": {
-        "UIBackgroundModes": ["location", "fetch", "remote-notification"],
+        "UIBackgroundModes": [
+          "location",
+          "fetch",
+          "remote-notification"
+        ],
         "NSLocationWhenInUseUsageDescription": "Fleet24 Rider needs your location to dispatch nearby delivery offers and track active deliveries.",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "Fleet24 Rider requires location access while delivering orders to provide customers and dispatch with accurate ETAs.",
         "NSLocationAlwaysUsageDescription": "Fleet24 Rider tracks your location during active deliveries."
@@ -58,7 +62,12 @@
           "color": "#193B2C"
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "85fa11c0-c57f-4bc9-9ceb-00d5b6018280"
+      }
+    },
+    "owner": "bharattpawar"
   }
 }
-
