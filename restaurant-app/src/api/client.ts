@@ -145,9 +145,9 @@ export async function apiRequest<T>(
     headers['Authorization'] = `Bearer ${accessToken}`;
   }
 
-  // 15-second request timeout controller
+  // Long enough for a sleeping staging server (free hosting takes about a minute to wake).
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 15000);
+  const timeoutId = setTimeout(() => controller.abort(), 70000);
 
   try {
     const response = await fetch(url, {
@@ -206,8 +206,8 @@ export async function apiRequest<T>(
     return json as T;
   } catch (err: any) {
     clearTimeout(timeoutId);
-    if (err.name === 'AbortError') {
-      throw new Error(`Request to ${endpoint} timed out. Please check your network connection.`);
+    if (controller.signal.aborted || err.name === 'AbortError') {
+      throw new Error(`Request to ${endpoint} timed out. The server may be waking up; please try again.`);
     }
     throw err;
   }
