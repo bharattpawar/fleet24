@@ -1,0 +1,24 @@
+.fl-splash { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center;
+  background: #f3f7ee; overflow: hidden; opacity: 1; transition: opacity 240ms ease-in-out; font-family: "DM Sans", system-ui, sans-serif; }
+.fl-splash--leaving { opacity: 0; pointer-events: none; }
+.fl-splash-content { display: flex; flex-direction: column; align-items: center; padding: 0 16px 24px;
+  animation: fl-splash-in 400ms cubic-bezier(0.33, 1, 0.68, 1) both; }
+.fl-splash--leaving .fl-splash-content { transform: translateX(48px); transition: transform 300ms cubic-bezier(0.32, 0, 0.67, 0); }
+.fl-splash-eyebrow { display: flex; align-items: center; gap: 7px; background: #e6efd9; color: #637a4e; font-weight: 800;
+  font-size: 11px; letter-spacing: 1.5px; padding: 8px 13px; border-radius: 99px; margin-bottom: 8px; }
+.fl-splash-dot { width: 5px; height: 5px; border-radius: 50%; background: #24533f; }
+.fl-splash-scene { position: relative; width: min(360px, calc(100vw - 32px), 48vh); aspect-ratio: 1; }
+.fl-splash-halo { position: absolute; inset: 11% 11% 11% 11%; border-radius: 50%; background: #e5eecf; }
+.fl-splash-sprite { position: absolute; inset: 0; background-repeat: no-repeat; background-position: center; }
+.fl-splash-brand { display: flex; flex-direction: column; align-items: center; margin-top: -8px; }
+.fl-splash--leaving .fl-splash-brand { opacity: 0; transition: opacity 210ms linear; }
+.fl-splash-wordmark { margin: 0; font-size: 40px; line-height: 48px; font-weight: 800; letter-spacing: -1.2px; color: #24533f; }
+.fl-splash-wordmark span { color: #3f7d5c; }
+.fl-splash-role { margin: 2px 0 0; font-weight: 800; font-size: 11px; letter-spacing: 2.5px; color: #71855b; }
+.fl-splash-tagline { margin: 12px 0 0; font-size: 15px; line-height: 23px; color: #698060; }
+@keyframes fl-splash-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .fl-splash-content { animation: none; }
+  .fl-splash, .fl-splash--leaving .fl-splash-content, .fl-splash--leaving .fl-splash-brand { transition-duration: 150ms; }
+  .fl-splash--leaving .fl-splash-content { transform: none; }
+}
