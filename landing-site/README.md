@@ -28,11 +28,14 @@ If the domain changes, also update the canonical and `og:` URLs in `index.html`.
 
 To swap one, replace the source file and run `pnpm images` (Python with Pillow).
 
-## Deploy (Cloudflare Pages, later)
+## Deploy (Cloudflare Pages)
 
-Use build command `pnpm install --ignore-workspace && pnpm build`, output directory `dist`, root directory `landing-site`. Or from this folder:
+Live at https://fleet24-landing.pages.dev (Pages project `fleet24-landing`).
+
+Build inside `landing-site/`, then deploy from the repo root. Running Wrangler inside
+`landing-site/` makes it add itself to package.json and rewrite node_modules, which breaks the build.
 
 ```
-pnpm build
-npx wrangler pages deploy dist --project-name fleet24-landing
+pnpm --dir landing-site build
+npx wrangler pages deploy landing-site/dist --project-name fleet24-landing --branch main
 ```
