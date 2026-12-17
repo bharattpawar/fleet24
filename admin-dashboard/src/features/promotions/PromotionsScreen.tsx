@@ -147,7 +147,7 @@ export function PromotionsScreen() {
     <div className="mx-auto max-w-5xl space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Coupons</h1>
+          <h2 className="sr-only">Coupons</h2>
           <p className="text-sm" style={{ color: 'var(--admin-muted)' }}>
             Codes customers enter in the cart. Fleet24 pays these discounts; restaurants are settled on the full food amount.
             Restaurants set their own dish discounts in the restaurant app.

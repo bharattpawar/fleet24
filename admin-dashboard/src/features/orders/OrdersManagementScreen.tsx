@@ -64,12 +64,9 @@ function OrdersList({ customerId, initialSearch = '' }: { customerId?: string; i
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-[#E0E9E2]">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-[#17211B]">
+          <h2 className="sr-only">
             Global Order Management
-          </h1>
-          <p className="text-xs text-slate-600 mt-1">
-            Super Admin Control Center · Live Kitchen Progress, Dispatch Telemetry, Administrative Cancellation
-          </p>
+          </h2>
         </div>
 
         <button

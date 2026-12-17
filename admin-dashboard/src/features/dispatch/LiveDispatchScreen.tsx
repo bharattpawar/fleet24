@@ -96,17 +96,14 @@ export const LiveDispatchScreen: React.FC = () => {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-[#E0E9E2]">
         <div>
           <div className="flex items-center gap-3">
-            <h1 className="text-xl font-bold tracking-tight text-[#17211B]">
+            <h2 className="sr-only">
               Live Dispatch & Delivery Telemetry
-            </h1>
+            </h2>
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#EAF2EC] text-[#24533F] text-[10px] tabular-nums border border-[#24533F]">
               <span className="w-1.5 h-1.5 rounded-full bg-[#24533F] animate-pulse" />
               Live Telemetry Polling Active (10s)
             </span>
           </div>
-          <p className="text-xs text-slate-600 mt-1">
-            Monitor deliveries and assign riders.
-          </p>
         </div>
 
         <button

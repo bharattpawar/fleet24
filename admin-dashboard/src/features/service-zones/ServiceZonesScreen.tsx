@@ -145,7 +145,7 @@ export function ServiceZonesScreen() {
     <div className="mx-auto max-w-5xl space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Service areas</h1>
+          <h2 className="sr-only">Service areas</h2>
           <p className="text-sm" style={{ color: 'var(--admin-muted)' }}>
             Customers can order, restaurants can operate and riders can go online only inside a live area.
           </p>

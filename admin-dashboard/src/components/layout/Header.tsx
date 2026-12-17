@@ -6,7 +6,7 @@ export function Header({ title, description, onOpenNavigation }: { title: string
 
   return (
     <header className="admin-topbar">
-      <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center gap-2 min-w-0">
         <button className="admin-nav-toggle" type="button" onClick={onOpenNavigation} aria-label="Open navigation" aria-haspopup="dialog">
           <Menu size={21} />
         </button>

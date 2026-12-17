@@ -86,12 +86,9 @@ export const RestaurantManagementScreen: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-[#E0E9E2]">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-[#17211B]">
+          <h2 className="sr-only">
             Restaurant & Outlet Management
-          </h1>
-          <p className="text-xs text-slate-600 mt-1">
-            Super Admin Partner Governance · Onboarding KYC, Multi-Outlet Controls, Emergency Overrides
-          </p>
+          </h2>
         </div>
 
         <div className="flex items-center gap-3">

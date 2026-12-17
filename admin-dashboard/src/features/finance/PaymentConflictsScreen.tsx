@@ -73,13 +73,10 @@ export const PaymentConflictsScreen: React.FC = () => {
       {/* 1. Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-[#E0E9E2]">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-[#17211B] flex items-center gap-2">
+          <h2 className="sr-only">
             <ShieldAlert className="w-5 h-5 text-amber-600" />
             <span>Payment Conflict Queue</span>
-          </h1>
-          <p className="text-xs text-slate-600 mt-1">
-            Authoritative Review of Captured Payments with Conflicting Active Fulfillment Orders · Explicit Admin Refund Authorization
-          </p>
+          </h2>
         </div>
 
         <button
