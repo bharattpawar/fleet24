@@ -1,6 +1,6 @@
 # Fleet24: adding a Grocery vertical (Blinkit-style) next to Restaurants
 
-Status: proposal. Nothing is built yet.
+Status: step 1 (schema) is built; the rest is a proposal.
 
 ## Owner decisions (19 Dec 2026)
 
@@ -154,10 +154,13 @@ Option B later: a separate lightweight picker app with barcode scanning.
 
 ## Build order (each step shippable)
 
-1. **Schema**: `vertical` columns, product tables, inventory tables, order and cart line changes, migration and seed (one dark store, about 50 sample products clearly marked as sample).
-   **Done** in migration `0034_grocery_vertical_schema` (hand-written: Drizzle snapshots stop at 0014, so `db:generate` would re-create existing objects). Seeded with 20 sample products.
+1. **Schema** (done): migration `0034_grocery_vertical_schema`, following the owner decisions above:
+   `vertical` columns, `product_categories`, `products`, `kirana_shops`, `grocery_purchases`, and product lines on orders and carts. No stock tables.
+   The migration is hand-written: Drizzle snapshots stop at 0014, so `db:generate` would re-create existing objects.
+   Seed: one "Fleet24 Grocery" outlet and 20 sample products; `kirana_shops` is left empty until real shops are added.
    Existing food cart code and customer restaurant discovery are scoped to `vertical = 'restaurant'`.
    Still customer-wide, to change in the checkout step: the active-order checks in `orders.service.ts` and `payments.service.ts`.
+   Before bill photos are uploaded: `media_assets` are served publicly by id, so private access for bills must be added.
 2. **Backend catalogue and inventory** APIs and admin CRUD.
 3. **Cart and checkout** for product lines, with stock reservation and release; tests next to the existing cart concurrency tests.
 4. **Customer app**: Food/Grocery switch and grocery browsing, cart and checkout reuse.
