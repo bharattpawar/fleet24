@@ -14,7 +14,7 @@ import {
   date,
 } from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm';
-import { restaurantVerificationStatusEnum } from './enums';
+import { restaurantVerificationStatusEnum, verticalEnum } from './enums';
 import { users } from './users';
 
 export const restaurants = pgTable(
@@ -25,6 +25,7 @@ export const restaurants = pgTable(
     slug: varchar('slug', { length: 120 }).notNull(),
     description: text('description'),
     logoUrl: text('logo_url'),
+    vertical: verticalEnum('vertical').default('restaurant').notNull(),
     ownerId: uuid('owner_id').references(() => users.id, { onDelete: 'set null' }),
     verificationStatus: restaurantVerificationStatusEnum('verification_status').default('pending').notNull(),
     rejectionReason: text('rejection_reason'),
@@ -106,6 +107,8 @@ export const restaurantOutlets = pgTable(
       .notNull()
       .references(() => restaurants.id, { onDelete: 'restrict' }),
     name: varchar('name', { length: 100 }).notNull(),
+    /** 'grocery' marks a Fleet24 dark store; carts, orders and deliveries still point at the outlet. */
+    vertical: verticalEnum('vertical').default('restaurant').notNull(),
     phone: varchar('phone', { length: 20 }).notNull(),
     address: text('address').notNull(),
     latitude: numeric('latitude', { precision: 10, scale: 7 }).notNull(),
@@ -126,6 +129,7 @@ export const restaurantOutlets = pgTable(
   },
   (table) => [
     index('restaurant_outlets_restaurant_id_idx').on(table.restaurantId),
+    index('restaurant_outlets_vertical_idx').on(table.vertical),
   ],
 );
 
