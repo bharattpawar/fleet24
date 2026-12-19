@@ -21,8 +21,8 @@ Because of the first decision, the stock-per-store parts below (`store_inventory
   the estimate.
 - Optional `kirana_shops` list (name, location) to suggest nearby shops to riders.
 
-Still to decide: how the rider pays at the shop (own money reimbursed, Fleet24 cash float, or a
-company UPI/card), and how a bill different from the estimate is settled with the customer
+Rider payment at the shop: the rider pays with **their own UPI**; reimbursement to the rider is
+handled later (store the actual bill and bill photo now so it can be settled). Still to decide: how a bill different from the estimate is settled with the customer
 (collect extra up to a limit, refund the difference, ask the customer to approve substitutes).
 
 The rest of this document is the original dark-store proposal, kept for reference where it
