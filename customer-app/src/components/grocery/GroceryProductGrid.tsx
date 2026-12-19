@@ -7,9 +7,8 @@ import { GroceryProductCard } from './GroceryProductCard';
 
 const GAP = spacing.md;
 
-export function GroceryProductGrid({ products, header, empty, onOpenProduct, onRequireAuth }: {
+export function GroceryProductGrid({ products, empty, onOpenProduct, onRequireAuth }: {
   products: GroceryProduct[];
-  header: React.ReactElement;
   empty: React.ReactElement;
   onOpenProduct: (id: string) => void;
   onRequireAuth: () => void;
@@ -23,7 +22,6 @@ export function GroceryProductGrid({ products, header, empty, onOpenProduct, onR
       numColumns={columns}
       data={products}
       keyExtractor={item => item.id}
-      ListHeaderComponent={header}
       ListEmptyComponent={empty}
       keyboardShouldPersistTaps="handled"
       columnWrapperStyle={styles.row}

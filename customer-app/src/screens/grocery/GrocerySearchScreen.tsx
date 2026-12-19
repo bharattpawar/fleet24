@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { groceryApi } from '../../api/grocery';
 import { GroceryNavBar } from '../../components/grocery/GroceryNavBar';
 import { GroceryProductGrid } from '../../components/grocery/GroceryProductGrid';
-import { EstimateNote, GroceryLoading, GroceryMessage } from '../../components/grocery/GroceryStatus';
+import { GroceryLoading, GroceryMessage } from '../../components/grocery/GroceryStatus';
 import { useGroceryData } from '../../hooks/useGroceryData';
 import { appStyles } from '../../theme/appStyles';
 import { colors, spacing } from '../../theme/tokens';
@@ -58,7 +58,6 @@ export function GrocerySearchScreen({ query, onQuery, onOpenProduct, onBack, onV
         : isLoading || settled !== text ? <GroceryLoading /> : (
           <GroceryProductGrid
             products={products ?? []}
-            header={<View style={styles.note}><EstimateNote /></View>}
             empty={hasError
               ? <GroceryMessage title="Couldn’t search groceries" text="Please try again in a moment." onRetry={retry} />
               : <GroceryMessage title="No matching products" text="Try another product name." />}
@@ -76,5 +75,4 @@ const styles = appStyles({
   searchRowFocused: { borderWidth: 2, borderColor: colors.primary, paddingHorizontal: 15 },
   // The whole row shows focus, so the browser's own outline is not needed.
   input: { flex: 1, minWidth: 0, height: '100%', fontSize: 14, fontFamily: 'HomeRegular', color: colors.charcoal, outlineStyle: 'none' } as object,
-  note: { marginBottom: spacing.md },
 });

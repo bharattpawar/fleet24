@@ -77,7 +77,7 @@ describe('grocery cart', () => {
       const add = button('Add Sample Milk to cart').props.onPress;
       add(); add(); add();
     });
-    expect(carts().grocery.cart).toMatchObject({ itemCount: 3, estimatedItemTotal: 90 });
+    expect(carts().grocery.cart).toMatchObject({ itemCount: 3, itemTotal: 90 });
     act(() => renderer.unmount());
 
     await open();
@@ -94,12 +94,26 @@ describe('grocery cart', () => {
     expect(carts().grocery.quantityOf('milk')).toBe(1);
   });
 
-  it('labels prices as estimates and places no order at checkout', async () => {
+  it('shows the delivery fee, total and ETA only as the backend returns them', async () => {
+    await open();
+    await press('Add Sample Milk to cart');
+    expect(text()).toContain('at checkout');
+    expect(text()).not.toMatch(/\bmin\b/);
+    const saved = await groceryApi.getCart();
+    jest.spyOn(groceryApi, 'setCartItem').mockResolvedValueOnce({ ...saved, deliveryFee: 37, totalPayable: 97, eta: { minMinutes: 40, maxMinutes: 55 } });
+    await press('Add one more Sample Milk');
+    expect(text()).toContain('₹37');
+    expect(text()).toContain('TOTAL PAYABLE ₹97');
+    expect(text()).toContain('40–55 min');
+  });
+
+  it('shows fixed prices and places no order at checkout', async () => {
     const network = jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no network expected'));
     await open();
     await press('Add Sample Milk to cart');
-    expect(text()).toContain('approx. ₹30');
-    expect(text()).toContain('final amount follows the shop bill');
+    expect(text()).toContain('₹30');
+    expect(text()).not.toMatch(/approx|estimate|shop bill/i);
+    expect(text()).toContain('delivery may be later');
     network.mockClear();
     await press('Checkout');
     expect(text()).toContain('Grocery checkout coming soon');

@@ -4,11 +4,11 @@ import { groceryApi } from '../../api/grocery';
 import { GroceryAddControl } from '../../components/grocery/GroceryAddControl';
 import { GroceryImage } from '../../components/grocery/GroceryImage';
 import { GroceryNavBar } from '../../components/grocery/GroceryNavBar';
-import { EstimateNote, GroceryLoading, GroceryMessage } from '../../components/grocery/GroceryStatus';
+import { GroceryLoading, GroceryMessage } from '../../components/grocery/GroceryStatus';
 import { useGroceryData } from '../../hooks/useGroceryData';
 import { appStyles } from '../../theme/appStyles';
 import { colors, spacing } from '../../theme/tokens';
-import { formatEstimate } from '../../utils/groceryPrice';
+import { formatPrice } from '../../utils/groceryPrice';
 
 export function GroceryProductScreen({ productId, onBack, onViewCart, onRequireAuth }: {
   productId: string;
@@ -31,12 +31,11 @@ export function GroceryProductScreen({ productId, onBack, onViewCart, onRequireA
               <Text style={styles.name} accessibilityRole="header">{product.name}</Text>
               <Text style={styles.unit}>{product.unitLabel}</Text>
               <View style={styles.buyRow}>
-                <Text style={styles.price}>{formatEstimate(product.estimatedPrice)}</Text>
+                <Text style={styles.price}>{formatPrice(product.price)}</Text>
                 <View style={styles.control}><GroceryAddControl product={product} onRequireAuth={onRequireAuth} /></View>
               </View>
             </View>
           </View>
-          <EstimateNote />
           {product.description ? (
             <View style={styles.about}>
               <Text style={styles.aboutTitle} accessibilityRole="header">About this product</Text>

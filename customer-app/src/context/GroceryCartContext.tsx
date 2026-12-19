@@ -11,22 +11,26 @@ interface GroceryCartContextValue {
   clearCart: () => Promise<void>;
 }
 
-export type GroceryCartProduct = Pick<GroceryCartItem, 'productId' | 'name' | 'unitLabel' | 'imageUrl' | 'estimatedUnitPrice' | 'isAvailable'>;
+export type GroceryCartProduct = Pick<GroceryCartItem, 'productId' | 'name' | 'unitLabel' | 'imageUrl' | 'unitPrice' | 'isAvailable'>;
 
 export class GrocerySignInRequiredError extends Error {}
 
-export const EMPTY_GROCERY_CART: GroceryCart = { items: [], itemCount: 0, estimatedItemTotal: 0 };
+export const EMPTY_GROCERY_CART: GroceryCart = { items: [], itemCount: 0, itemTotal: 0, deliveryFee: null, totalPayable: 0 };
 
-/** The cart as it will look once the server has saved `quantity`. */
+/** The cart to show until the server answers; its delivery fee and total then replace these. */
 export function withQuantity(cart: GroceryCart, product: GroceryCartProduct, quantity: number): GroceryCart {
-  const line: GroceryCartItem = { ...product, quantity, estimatedLineTotal: product.estimatedUnitPrice * quantity };
+  const line: GroceryCartItem = { ...product, quantity, totalPrice: product.unitPrice * quantity };
   const exists = cart.items.some(item => item.productId === product.productId);
   const items = (exists ? cart.items.map(item => (item.productId === product.productId ? line : item)) : [...cart.items, line])
     .filter(item => item.quantity > 0);
+  if (!items.length) return EMPTY_GROCERY_CART;
+  const itemTotal = items.reduce((sum, item) => sum + item.totalPrice, 0);
   return {
+    ...cart,
     items,
     itemCount: items.reduce((sum, item) => sum + item.quantity, 0),
-    estimatedItemTotal: items.reduce((sum, item) => sum + item.estimatedLineTotal, 0),
+    itemTotal,
+    totalPayable: cart.totalPayable + itemTotal - cart.itemTotal,
   };
 }
 

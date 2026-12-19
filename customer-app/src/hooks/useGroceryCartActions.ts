@@ -8,7 +8,7 @@ export const toCartProduct = (product: GroceryProduct): GroceryCartProduct => ({
   name: product.name,
   unitLabel: product.unitLabel,
   imageUrl: product.imageUrl,
-  estimatedUnitPrice: product.estimatedPrice,
+  unitPrice: product.price,
   isAvailable: product.isAvailable,
 });
 

@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { GROCERY_USE_SAMPLE_DATA, groceryApi } from '../../api/grocery';
 import { GroceryImage } from '../../components/grocery/GroceryImage';
 import { GroceryProductCard } from '../../components/grocery/GroceryProductCard';
-import { EstimateNote, GroceryLoading, GroceryMessage } from '../../components/grocery/GroceryStatus';
+import { GroceryLoading, GroceryMessage } from '../../components/grocery/GroceryStatus';
 import { useGroceryData } from '../../hooks/useGroceryData';
 import { appStyles } from '../../theme/appStyles';
 import { headerGradient, home } from '../../theme/homeTheme';
@@ -35,10 +35,7 @@ export function GroceryHomeScreen({ onOpenCategory, onOpenProduct, onOpenSearch,
         <GroceryMessage title="Couldn’t load groceries" text="Please try again in a moment." onRetry={retry} />
       ) : (
         <>
-          <View style={styles.notes}>
-            {GROCERY_USE_SAMPLE_DATA && <Text style={styles.sample}>Preview with sample products. You can’t order these yet.</Text>}
-            <EstimateNote />
-          </View>
+          {GROCERY_USE_SAMPLE_DATA && <Text style={styles.sample}>Preview with sample products. You can’t order these yet.</Text>}
 
           <Text style={styles.blockTitle} accessibilityRole="header">Shop by category</Text>
           <View style={styles.categories}>
@@ -73,8 +70,7 @@ const styles = appStyles({
   heroTitle: { color: home.onHeader, fontSize: 23, lineHeight: 30, fontWeight: '800', letterSpacing: -0.6 },
   search: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, borderRadius: home.radius, backgroundColor: home.sheet },
   searchText: { color: home.muted, fontSize: 14 },
-  notes: { gap: 8, marginHorizontal: spacing.lg, marginTop: 16 },
-  sample: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.accentLight, color: '#8C3A1C', fontSize: 12, lineHeight: 17, fontWeight: '600' },
+  sample: { marginHorizontal: spacing.lg, marginTop: 16, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.accentLight, color: '#8C3A1C', fontSize: 12, lineHeight: 17, fontWeight: '600' },
   blockTitle: { color: home.ink, fontSize: 17, fontWeight: '800', letterSpacing: -0.3, marginHorizontal: spacing.lg, marginTop: 24, marginBottom: 12 },
   categories: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 16, paddingHorizontal: spacing.lg },
   category: { alignItems: 'center' },

@@ -3,7 +3,7 @@ import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { groceryApi } from '../../api/grocery';
 import { GroceryNavBar } from '../../components/grocery/GroceryNavBar';
 import { GroceryProductGrid } from '../../components/grocery/GroceryProductGrid';
-import { EstimateNote, GroceryLoading, GroceryMessage } from '../../components/grocery/GroceryStatus';
+import { GroceryLoading, GroceryMessage } from '../../components/grocery/GroceryStatus';
 import { useGroceryData } from '../../hooks/useGroceryData';
 import { appStyles } from '../../theme/appStyles';
 import { colors, spacing } from '../../theme/tokens';
@@ -37,7 +37,6 @@ export function GroceryCategoryScreen({ categoryId, onSelectCategory, onOpenProd
       {isLoading ? <GroceryLoading /> : (
         <GroceryProductGrid
           products={products ?? []}
-          header={<View style={styles.note}><EstimateNote /></View>}
           empty={hasError
             ? <GroceryMessage title="Couldn’t load products" text="Please try again in a moment." onRetry={retry} />
             : <GroceryMessage title="No products here yet" text="Try another category." />}
@@ -56,5 +55,4 @@ const styles = appStyles({
   chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { fontSize: 13, fontWeight: '700', color: colors.charcoal },
   chipTextOn: { color: '#FFFFFF' },
-  note: { marginBottom: spacing.md },
 });

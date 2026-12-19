@@ -1,6 +1,4 @@
-/** Every grocery price is an estimate: the rider buys from a nearby shop and its bill decides. */
-export function formatEstimate(rupees: number): string {
-  return `approx. ₹${rupees.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+/** Grocery prices are fixed: the customer pays exactly what is shown. */
+export function formatPrice(rupees: number): string {
+  return `₹${rupees.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 }
-
-export const ESTIMATE_NOTE = 'Prices are estimates. The final amount follows the shop bill.';

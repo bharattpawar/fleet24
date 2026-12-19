@@ -1,3 +1,5 @@
+import type { DeliveryEta } from '../utils/deliveryEta';
+
 /** Response shapes of the planned `/grocery/*` endpoints (the `data` part of the API envelope). */
 
 export interface GroceryCategory {
@@ -13,8 +15,8 @@ export interface GroceryProduct {
   name: string;
   /** Pack size as shown to the customer, e.g. "1 kg", "500 ml", "6 pcs". */
   unitLabel: string;
-  /** Estimated price in rupees, as a JSON number. The final amount follows the shop bill. */
-  estimatedPrice: number;
+  /** Fixed selling price in rupees, as a JSON number. The customer pays exactly this. */
+  price: number;
   imageUrl: string | null;
   description: string | null;
   isAvailable: boolean;
@@ -37,8 +39,8 @@ export interface GroceryCartItem {
   unitLabel: string;
   imageUrl: string | null;
   quantity: number;
-  estimatedUnitPrice: number;
-  estimatedLineTotal: number;
+  unitPrice: number;
+  totalPrice: number;
   isAvailable: boolean;
 }
 
@@ -46,7 +48,13 @@ export interface GroceryCart {
   items: GroceryCartItem[];
   /** Sum of quantities. */
   itemCount: number;
-  estimatedItemTotal: number;
+  itemTotal: number;
+  /** Distance-based fee worked out by the backend; null until it can be (shown as "at checkout"). */
+  deliveryFee: number | null;
+  /** What the customer pays; leaves out delivery while `deliveryFee` is null. */
+  totalPayable: number;
+  /** Live ETA. Left out or null when the backend has none; the app then shows no time. */
+  eta?: DeliveryEta | null;
 }
 
 export interface GroceryProductQuery {

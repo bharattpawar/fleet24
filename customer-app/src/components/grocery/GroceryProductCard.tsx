@@ -3,7 +3,7 @@ import { Text, TouchableOpacity, View } from 'react-native';
 import { appStyles } from '../../theme/appStyles';
 import { colors } from '../../theme/tokens';
 import type { GroceryProduct } from '../../api/grocery';
-import { formatEstimate } from '../../utils/groceryPrice';
+import { formatPrice } from '../../utils/groceryPrice';
 import { GroceryAddControl } from './GroceryAddControl';
 import { GroceryImage } from './GroceryImage';
 
@@ -15,11 +15,11 @@ export function GroceryProductCard({ product, width, onOpen, onRequireAuth }: {
 }) {
   return (
     <View style={[styles.card, { width }]}>
-      <TouchableOpacity activeOpacity={0.85} onPress={onOpen} style={styles.details} accessibilityRole="button" accessibilityLabel={`View ${product.name}, ${product.unitLabel}, ${formatEstimate(product.estimatedPrice)}`}>
+      <TouchableOpacity activeOpacity={0.85} onPress={onOpen} style={styles.details} accessibilityRole="button" accessibilityLabel={`View ${product.name}, ${product.unitLabel}, ${formatPrice(product.price)}`}>
         <View style={styles.photo}><GroceryImage source={product.imageUrl} name={product.name} /></View>
         <Text style={styles.name} numberOfLines={2}>{product.name}</Text>
         <Text style={styles.unit}>{product.unitLabel}</Text>
-        <Text style={styles.price}>{formatEstimate(product.estimatedPrice)}</Text>
+        <Text style={styles.price}>{formatPrice(product.price)}</Text>
       </TouchableOpacity>
       <GroceryAddControl product={product} onRequireAuth={onRequireAuth} />
     </View>

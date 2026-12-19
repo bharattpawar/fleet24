@@ -3,7 +3,6 @@ import { ActivityIndicator, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { appStyles } from '../../theme/appStyles';
 import { colors, spacing } from '../../theme/tokens';
-import { ESTIMATE_NOTE } from '../../utils/groceryPrice';
 import { Button } from '../Button';
 
 export function GroceryLoading() {
@@ -27,19 +26,8 @@ export function GroceryMessage({ title, text, onRetry }: { title: string; text: 
   );
 }
 
-export function EstimateNote() {
-  return (
-    <View style={styles.note}>
-      <Ionicons name="information-circle-outline" size={16} color={colors.primary} />
-      <Text style={styles.noteText}>{ESTIMATE_NOTE}</Text>
-    </View>
-  );
-}
-
 const styles = appStyles({
   center: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 10, padding: spacing.xxxl },
   title: { fontSize: 16, fontWeight: '800', color: colors.textPrimary, textAlign: 'center' },
   text: { fontSize: 13, lineHeight: 19, color: colors.textSecondary, textAlign: 'center' },
-  note: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, backgroundColor: colors.surfaceGreen },
-  noteText: { flex: 1, fontSize: 12, lineHeight: 17, color: colors.primaryDark },
 });

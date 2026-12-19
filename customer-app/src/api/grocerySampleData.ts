@@ -20,8 +20,8 @@ export const SAMPLE_CATEGORIES: GroceryCategory[] = [
   category('household', 'Household'),
 ];
 
-const product = (id: string, categoryId: string, name: string, unitLabel: string, estimatedPrice: number, isAvailable = true): GroceryProduct => ({
-  id, categoryId, name: `Sample ${name}`, unitLabel, estimatedPrice, imageUrl: null, isAvailable,
+const product = (id: string, categoryId: string, name: string, unitLabel: string, price: number, isAvailable = true): GroceryProduct => ({
+  id, categoryId, name: `Sample ${name}`, unitLabel, price, imageUrl: null, isAvailable,
   description: 'Sample product for preview only. Real product details will appear here.',
 });
 
@@ -72,16 +72,14 @@ function toCart(quantities: Record<string, number>): GroceryCart {
       unitLabel: found.unitLabel,
       imageUrl: found.imageUrl,
       quantity,
-      estimatedUnitPrice: found.estimatedPrice,
-      estimatedLineTotal: found.estimatedPrice * quantity,
+      unitPrice: found.price,
+      totalPrice: found.price * quantity,
       isAvailable: found.isAvailable,
     }];
   });
-  return {
-    items,
-    itemCount: items.reduce((sum, item) => sum + item.quantity, 0),
-    estimatedItemTotal: items.reduce((sum, item) => sum + item.estimatedLineTotal, 0),
-  };
+  const itemTotal = items.reduce((sum, item) => sum + item.totalPrice, 0);
+  // No delivery fee or ETA: only the backend can work those out.
+  return { items, itemCount: items.reduce((sum, item) => sum + item.quantity, 0), itemTotal, deliveryFee: null, totalPayable: itemTotal };
 }
 
 export const grocerySampleAdapter: GroceryApi = {

@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { EstimateNote } from '../../components/grocery/GroceryStatus';
 import { QuantityStepper } from '../../components/QuantityStepper';
 import { ScreenEmptyState } from '../../components/ScreenEmptyState';
 import { ScreenHeader } from '../../components/ScreenHeader';
@@ -9,7 +8,8 @@ import { useGroceryCart } from '../../context/GroceryCartContext';
 import { useGroceryCartActions } from '../../hooks/useGroceryCartActions';
 import { appStyles } from '../../theme/appStyles';
 import { borderRadius, colors, spacing } from '../../theme/tokens';
-import { formatEstimate } from '../../utils/groceryPrice';
+import { formatEta } from '../../utils/deliveryEta';
+import { formatPrice } from '../../utils/groceryPrice';
 
 const EYEBROW = 'FLEET24 · GROCERY';
 
@@ -17,6 +17,7 @@ const EYEBROW = 'FLEET24 · GROCERY';
 export function GroceryCartScreen({ onBack, onBrowse, onRequireAuth }: { onBack: () => void; onBrowse: () => void; onRequireAuth: () => void }) {
   const { cart } = useGroceryCart();
   const { change, clear } = useGroceryCartActions(onRequireAuth);
+  const etaText = formatEta(cart.eta);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
 
   if (!cart.items.length) {
@@ -50,7 +51,7 @@ export function GroceryCartScreen({ onBack, onBrowse, onRequireAuth }: { onBack:
               <View style={styles.itemInfo}>
                 <Text style={styles.itemName} numberOfLines={2}>{item.name}</Text>
                 <Text style={styles.itemUnit}>{item.unitLabel}</Text>
-                <Text style={styles.itemPrice}>{formatEstimate(item.estimatedLineTotal)}</Text>
+                <Text style={styles.itemPrice}>{formatPrice(item.totalPrice)}</Text>
                 {!item.isAvailable && <Text style={styles.itemUnavailable}>Not available right now</Text>}
               </View>
               <QuantityStepper itemName={item.name} quantity={item.quantity} onIncrement={() => change(item, 1)} onDecrement={() => change(item, -1)} />
@@ -58,16 +59,20 @@ export function GroceryCartScreen({ onBack, onBrowse, onRequireAuth }: { onBack:
           ))}
         </View>
         <View style={styles.card}>
-          <Text style={styles.cardHeader}>ESTIMATED BILL</Text>
-          <View style={styles.billRow}><Text style={styles.billLabel}>Item total</Text><Text style={styles.billValue}>{formatEstimate(cart.estimatedItemTotal)}</Text></View>
-          <View style={styles.billRow}><Text style={styles.billLabel}>Delivery fee</Text><Text style={styles.billValue}>at checkout</Text></View>
+          <Text style={styles.cardHeader}>BILL</Text>
+          <View style={styles.billRow}><Text style={styles.billLabel}>Item total</Text><Text style={styles.billValue}>{formatPrice(cart.itemTotal)}</Text></View>
+          <View style={styles.billRow}><Text style={styles.billLabel}>Delivery fee</Text><Text style={styles.billValue}>{cart.deliveryFee === null ? 'at checkout' : formatPrice(cart.deliveryFee)}</Text></View>
+          {etaText && <View style={styles.billRow}><Text style={styles.billLabel}>Estimated delivery</Text><Text style={styles.billValue}>{etaText}</Text></View>}
         </View>
-        <EstimateNote />
+        <View style={styles.note}>
+          <Ionicons name="information-circle-outline" size={16} color={colors.primary} />
+          <Text style={styles.noteText}>If an item isn’t at the first shop, we’ll get it from another one, so delivery may be later.</Text>
+        </View>
       </ScrollView>
       <View style={styles.bottomBar}>
         <View style={styles.total}>
-          <Text style={styles.cardHeader}>BEFORE DELIVERY FEE</Text>
-          <Text style={styles.totalValue}>{formatEstimate(cart.estimatedItemTotal)}</Text>
+          <Text style={styles.cardHeader}>{cart.deliveryFee === null ? 'BEFORE DELIVERY FEE' : 'TOTAL PAYABLE'}</Text>
+          <Text style={styles.totalValue}>{formatPrice(cart.totalPayable)}</Text>
         </View>
         <TouchableOpacity style={styles.checkout} activeOpacity={0.88} onPress={() => setCheckoutOpen(true)} accessibilityRole="button" accessibilityLabel="Checkout">
           <Text style={styles.checkoutText}>Checkout</Text>
@@ -96,6 +101,8 @@ const styles = appStyles({
   billRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingTop: 10 },
   billLabel: { fontSize: 13, color: colors.textSecondary },
   billValue: { fontSize: 13, fontWeight: '600', color: colors.textPrimary },
+  note: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, backgroundColor: colors.surfaceGreen },
+  noteText: { flex: 1, fontSize: 12, lineHeight: 17, color: colors.primaryDark },
   bottomBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.borderLight },
   total: { flex: 1, minWidth: 0 },
   totalValue: { fontSize: 18, lineHeight: 24, fontWeight: '800', color: colors.textPrimary, letterSpacing: -0.3 },
