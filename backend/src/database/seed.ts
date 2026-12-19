@@ -329,6 +329,148 @@ export const SEED_DATA = {
   ],
 };
 
+/**
+ * Grocery vertical sample data (SAMPLE ONLY - not a real catalogue; prices and stock are made up).
+ * One Fleet24 Mart brand, one dark store (an outlet with vertical = 'grocery') and a small catalogue.
+ */
+const SAMPLE_NOTE = 'SAMPLE DATA for development - not a real product listing.';
+
+type SeedProduct = [name: string, brand: string, packSize: string, packUnit: string, mrp: string, price: string, gst: string, isVeg: boolean, stock: number];
+
+export const SEED_GROCERY = {
+  brand: {
+    id: 'a2000000-0000-4000-8000-000000000001',
+    name: 'Fleet24 Mart',
+    slug: 'fleet24-mart',
+    description: 'Fleet24 grocery dark stores. ' + SAMPLE_NOTE,
+  },
+  store: {
+    id: 'b2000000-0000-4000-8000-000000000001',
+    name: 'Fleet24 Mart - Knowledge Park II',
+    phone: '+919811122100',
+    address: 'Dark store (sample), Knowledge Park II, Greater Noida',
+    latitude: '28.4625000',
+    longitude: '77.4950000',
+    deliveryRadiusKm: '3.00',
+  },
+  categories: [
+    { id: 'd2000000-0000-4000-8000-000000000001', parent: null, name: 'Fruits & Vegetables', slug: 'fruits-vegetables', sortOrder: 1 },
+    { id: 'd2000000-0000-4000-8000-000000000002', parent: 'd2000000-0000-4000-8000-000000000001', name: 'Fresh Fruits', slug: 'fresh-fruits', sortOrder: 1 },
+    { id: 'd2000000-0000-4000-8000-000000000003', parent: 'd2000000-0000-4000-8000-000000000001', name: 'Fresh Vegetables', slug: 'fresh-vegetables', sortOrder: 2 },
+    { id: 'd2000000-0000-4000-8000-000000000004', parent: null, name: 'Dairy, Bread & Eggs', slug: 'dairy-bread-eggs', sortOrder: 2 },
+    { id: 'd2000000-0000-4000-8000-000000000005', parent: null, name: 'Atta, Rice & Dal', slug: 'atta-rice-dal', sortOrder: 3 },
+    { id: 'd2000000-0000-4000-8000-000000000006', parent: null, name: 'Snacks & Drinks', slug: 'snacks-drinks', sortOrder: 4 },
+  ],
+  /** Keyed by category id. Brand names are generic on purpose. */
+  products: {
+    'd2000000-0000-4000-8000-000000000002': [
+      ['Banana (Robusta)', 'Fresh', '6', 'pcs', '60.00', '48.00', '0.00', true, 80],
+      ['Apple (Shimla)', 'Fresh', '1', 'kg', '220.00', '189.00', '0.00', true, 40],
+      ['Pomegranate', 'Fresh', '500', 'g', '140.00', '119.00', '0.00', true, 30],
+    ],
+    'd2000000-0000-4000-8000-000000000003': [
+      ['Onion', 'Fresh', '1', 'kg', '50.00', '39.00', '0.00', true, 120],
+      ['Tomato (Hybrid)', 'Fresh', '500', 'g', '30.00', '24.00', '0.00', true, 90],
+      ['Potato', 'Fresh', '1', 'kg', '40.00', '32.00', '0.00', true, 150],
+      ['Coriander Leaves', 'Fresh', '100', 'g', '20.00', '15.00', '0.00', true, 4],
+    ],
+    'd2000000-0000-4000-8000-000000000004': [
+      ['Toned Milk', 'Sample Dairy', '500', 'ml', '28.00', '28.00', '0.00', true, 60],
+      ['Paneer', 'Sample Dairy', '200', 'g', '95.00', '89.00', '5.00', true, 25],
+      ['Brown Bread', 'Sample Bakery', '400', 'g', '55.00', '50.00', '0.00', true, 20],
+      ['Farm Eggs', 'Sample Farms', '6', 'pcs', '60.00', '54.00', '0.00', false, 35],
+      ['Curd', 'Sample Dairy', '400', 'g', '50.00', '47.00', '5.00', true, 0],
+    ],
+    'd2000000-0000-4000-8000-000000000005': [
+      ['Whole Wheat Atta', 'Sample Mills', '5', 'kg', '285.00', '249.00', '0.00', true, 30],
+      ['Basmati Rice', 'Sample Mills', '1', 'kg', '160.00', '135.00', '5.00', true, 40],
+      ['Toor Dal', 'Sample Mills', '1', 'kg', '180.00', '159.00', '0.00', true, 35],
+      ['Sugar', 'Sample Mills', '1', 'kg', '55.00', '48.00', '5.00', true, 50],
+    ],
+    'd2000000-0000-4000-8000-000000000006': [
+      ['Salted Potato Chips', 'Sample Snacks', '52', 'g', '20.00', '20.00', '12.00', true, 100],
+      ['Masala Namkeen', 'Sample Snacks', '200', 'g', '55.00', '49.00', '12.00', true, 45],
+      ['Cola Soft Drink', 'Sample Drinks', '750', 'ml', '45.00', '40.00', '28.00', true, 60],
+      ['Packaged Drinking Water', 'Sample Drinks', '1', 'L', '20.00', '20.00', '18.00', true, 200],
+    ],
+  } as Record<string, SeedProduct[]>,
+};
+
+async function seedGrocery(db: ReturnType<typeof drizzle<typeof schema>>) {
+  const { brand, store } = SEED_GROCERY;
+  await db
+    .insert(schema.restaurants)
+    .values({ ...brand, vertical: 'grocery', isActive: true })
+    .onConflictDoUpdate({
+      target: schema.restaurants.id,
+      set: { name: brand.name, description: brand.description, vertical: 'grocery', updatedAt: new Date() },
+    });
+
+  await db
+    .insert(schema.restaurantOutlets)
+    .values({ ...store, restaurantId: brand.id, vertical: 'grocery', isAcceptingOrders: true, isActive: true })
+    .onConflictDoUpdate({
+      target: schema.restaurantOutlets.id,
+      set: { ...store, vertical: 'grocery', updatedAt: new Date() },
+    });
+
+  for (let day = 0; day <= 6; day++) {
+    const existing = await db.query.outletOperatingHours.findFirst({
+      where: and(eq(schema.outletOperatingHours.outletId, store.id), eq(schema.outletOperatingHours.dayOfWeek, day)),
+    });
+    if (!existing) {
+      await db.insert(schema.outletOperatingHours).values({
+        outletId: store.id,
+        dayOfWeek: day,
+        openTime: '06:00:00',
+        closeTime: '23:59:00',
+        isClosed: false,
+      });
+    }
+  }
+
+  // Parents come first in the list, so the self-reference is always satisfied.
+  for (const cat of SEED_GROCERY.categories) {
+    await db
+      .insert(schema.productCategories)
+      .values({ id: cat.id, parentId: cat.parent, name: cat.name, slug: cat.slug, sortOrder: cat.sortOrder })
+      .onConflictDoUpdate({
+        target: schema.productCategories.id,
+        set: { parentId: cat.parent, name: cat.name, slug: cat.slug, sortOrder: cat.sortOrder, updatedAt: new Date() },
+      });
+  }
+
+  let productCount = 0;
+  for (const [categoryId, list] of Object.entries(SEED_GROCERY.products)) {
+    for (const [name, brandName, packSize, packUnit, mrp, sellingPrice, gstRate, isVeg, stock] of list) {
+      productCount++;
+      const id = `e2000000-0000-4000-8000-${String(productCount).padStart(12, '0')}`;
+      const product = { categoryId, name, brand: brandName, description: SAMPLE_NOTE, packSize, packUnit, mrp, sellingPrice, gstRate, isVeg };
+      await db
+        .insert(schema.products)
+        .values({ id, ...product })
+        .onConflictDoUpdate({ target: schema.products.id, set: { ...product, updatedAt: new Date() } });
+
+      // Stock is only set on first insert so re-running the seed does not wipe real test movements.
+      const inserted = await db
+        .insert(schema.storeInventory)
+        .values({ outletId: store.id, productId: id, onHand: stock, lowStockThreshold: 5 })
+        .onConflictDoNothing()
+        .returning({ id: schema.storeInventory.id });
+      if (inserted.length && stock > 0) {
+        await db.insert(schema.inventoryMovements).values({
+          outletId: store.id,
+          productId: id,
+          type: 'restock',
+          quantity: stock,
+          reason: 'Initial sample stock (seed)',
+        });
+      }
+    }
+  }
+  return productCount;
+}
+
 async function seedDatabase() {
   const connectionString = process.env.DATABASE_URL;
 
@@ -565,6 +707,8 @@ async function seedDatabase() {
       }
     }
 
+    const groceryProducts = await seedGrocery(db);
+
     console.log('[Seed Completed Successfully]');
     console.log(`- Restaurants seeded/updated: ${restaurantsCount}`);
     console.log(`- Restaurant Outlets seeded/updated: ${outletsCount}`);
@@ -572,6 +716,7 @@ async function seedDatabase() {
     console.log(`- Menu Categories seeded/updated: ${categoriesCount}`);
     console.log(`- Menu Items seeded/updated: ${menuItemsCount}`);
     console.log(`- Outlet Item Overrides seeded/updated: ${overridesCount}`);
+    console.log(`- Grocery: 1 dark store, ${SEED_GROCERY.categories.length} categories, ${groceryProducts} sample products`);
   } catch (error) {
     console.error('[Seed Error Occurred]', error);
     process.exit(1);
