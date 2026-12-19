@@ -519,9 +519,9 @@ export class MenusService {
       return [];
     }
 
-    // Only return outlets where both restaurant and outlet are active
+    // Only return food outlets (never grocery dark stores) where both restaurant and outlet are active
     const allOutlets = await this.db.query.restaurantOutlets.findMany({
-      where: eq(schema.restaurantOutlets.isActive, true),
+      where: and(eq(schema.restaurantOutlets.isActive, true), eq(schema.restaurantOutlets.vertical, 'restaurant')),
       with: {
         restaurant: true,
         operatingHours: true,

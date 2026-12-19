@@ -595,7 +595,9 @@ export class OrdersService {
         // Clear customer's cart
         await tx
           .delete(schema.customerCarts)
-          .where(eq(schema.customerCarts.customerId, customerId));
+          .where(
+            and(eq(schema.customerCarts.customerId, customerId), eq(schema.customerCarts.vertical, 'restaurant')),
+          );
 
         return {
           id: order.id,

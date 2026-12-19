@@ -24,6 +24,10 @@ import type { FinancialSettingsPayload } from '../database/schema/financial-sett
 import { applyDishDiscount, dishDiscountLabel } from '../common/utils/discounts';
 import { PromotionsService, type CouponEvaluation } from '../promotions/promotions.service';
 
+/** The food cart. Grocery carts (vertical = 'grocery') are handled separately, so never match them here. */
+const restaurantCartOf = (customerId: string) =>
+  and(eq(schema.customerCarts.customerId, customerId), eq(schema.customerCarts.vertical, 'restaurant'));
+
 export interface CalculatedCartItem {
   id: string; // cart item id
   menuItemId: string;
@@ -87,7 +91,7 @@ export class CartService {
    */
   async getDeliveryEstimate(customerId: string, addressId: string) {
     const cart = await this.db.query.customerCarts.findFirst({
-      where: eq(schema.customerCarts.customerId, customerId),
+      where: restaurantCartOf(customerId),
     });
     if (!cart?.outletId) {
       return { deliveryEta: null, reason: 'EMPTY_CART' as const };
@@ -158,7 +162,7 @@ export class CartService {
    */
   async getCart(customerId: string, client: any = this.db): Promise<CalculatedCartSummary | null> {
     const cart = await client.query.customerCarts.findFirst({
-      where: eq(schema.customerCarts.customerId, customerId),
+      where: restaurantCartOf(customerId),
       with: {
         outlet: {
           with: {
@@ -421,7 +425,7 @@ export class CartService {
         });
 
       let cart = await tx.query.customerCarts.findFirst({
-        where: eq(schema.customerCarts.customerId, customerId),
+        where: restaurantCartOf(customerId),
       });
 
       if (cart && cart.outletId !== dto.outletId) {
@@ -437,7 +441,7 @@ export class CartService {
         cart =
           created ??
           (await tx.query.customerCarts.findFirst({
-            where: eq(schema.customerCarts.customerId, customerId),
+            where: restaurantCartOf(customerId),
           }));
         if (!cart) {
           throw new ConflictException('Your cart was just updated by another request. Please try again.');
@@ -515,7 +519,7 @@ export class CartService {
   async updateItemQuantity(customerId: string, cartItemId: string, dto: UpdateCartItemDto) {
     await this.withCartLock(customerId, async (tx) => {
       const cart = await tx.query.customerCarts.findFirst({
-        where: eq(schema.customerCarts.customerId, customerId),
+        where: restaurantCartOf(customerId),
       });
 
       if (!cart) {
@@ -551,7 +555,7 @@ export class CartService {
   async removeItem(customerId: string, cartItemId: string) {
     const cartDeleted = await this.withCartLock(customerId, async (tx) => {
       const cart = await tx.query.customerCarts.findFirst({
-        where: eq(schema.customerCarts.customerId, customerId),
+        where: restaurantCartOf(customerId),
       });
 
       if (!cart) {
@@ -581,7 +585,7 @@ export class CartService {
   async applyPromoCode(customerId: string, code: string) {
     if (!this.promotionsService) throw new BadRequestException('Coupons are not available.');
     const cart = await this.db.query.customerCarts.findFirst({
-      where: eq(schema.customerCarts.customerId, customerId),
+      where: restaurantCartOf(customerId),
     });
     if (!cart) throw new BadRequestException('Add items to your cart first.');
     const promo = await this.promotionsService.findByCode(code);
@@ -598,7 +602,7 @@ export class CartService {
     // Evaluation above is read-only; only the write is serialized with other cart mutations.
     await this.withCartLock(customerId, async (tx) => {
       const current = await tx.query.customerCarts.findFirst({
-        where: eq(schema.customerCarts.customerId, customerId),
+        where: restaurantCartOf(customerId),
       });
       if (!current) throw new BadRequestException('Add items to your cart first.');
       await tx
@@ -615,7 +619,7 @@ export class CartService {
       await tx
         .update(schema.customerCarts)
         .set({ promotionId: null, updatedAt: new Date() })
-        .where(eq(schema.customerCarts.customerId, customerId));
+        .where(restaurantCartOf(customerId));
     });
     return this.getCart(customerId);
   }
@@ -627,7 +631,7 @@ export class CartService {
     await this.withCartLock(customerId, async (tx) => {
       await tx
         .delete(schema.customerCarts)
-        .where(eq(schema.customerCarts.customerId, customerId));
+        .where(restaurantCartOf(customerId));
     });
 
     return { message: 'Cart cleared successfully' };
