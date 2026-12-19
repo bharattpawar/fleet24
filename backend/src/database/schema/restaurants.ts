@@ -107,7 +107,7 @@ export const restaurantOutlets = pgTable(
       .notNull()
       .references(() => restaurants.id, { onDelete: 'restrict' }),
     name: varchar('name', { length: 100 }).notNull(),
-    /** 'grocery' marks a Fleet24 dark store; carts, orders and deliveries still point at the outlet. */
+    /** 'grocery' marks Fleet24's own grocery outlet for a service zone: a pickup reference, not a real shop. */
     vertical: verticalEnum('vertical').default('restaurant').notNull(),
     phone: varchar('phone', { length: 20 }).notNull(),
     address: text('address').notNull(),

@@ -7,19 +7,13 @@ export const userRoleEnum = pgEnum('user_role', [
   'admin',
 ]);
 
-/** Business line: food from restaurants, or groceries from Fleet24 dark stores. */
+/** Business line: food from restaurants, or groceries a Fleet24 rider buys from nearby kiranas. */
 export const verticalEnum = pgEnum('vertical', ['restaurant', 'grocery']);
 
 export type Vertical = (typeof verticalEnum.enumValues)[number];
 
-export const inventoryMovementTypeEnum = pgEnum('inventory_movement_type', [
-  'restock',
-  'sale',
-  'reserve',
-  'release',
-  'damage',
-  'adjustment',
-]);
+/** Whether Fleet24 has paid the rider back for a shop bill they paid themselves. */
+export const reimbursementStatusEnum = pgEnum('reimbursement_status', ['pending', 'paid']);
 
 export const orderStatusEnum = pgEnum('order_status', [
   'pending_payment',

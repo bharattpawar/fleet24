@@ -14,15 +14,18 @@ import {
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import { relations, sql } from 'drizzle-orm';
-import { inventoryMovementTypeEnum } from './enums';
-import { users } from './users';
-import { restaurantOutlets } from './restaurants';
+import { reimbursementStatusEnum } from './enums';
+import { riders } from './deliveries';
 import { orders } from './orders';
+import { mediaAssets } from './media';
 
 /**
- * Grocery vertical (see docs/GROCERY_VERTICAL_ARCHITECTURE.md). A dark store is a
- * `restaurant_outlets` row with vertical = 'grocery'; the tables below hang off it.
+ * Grocery vertical (see "Owner decisions" in docs/GROCERY_VERTICAL_ARCHITECTURE.md). Riders buy the
+ * items from nearby kirana shops, so there is no stock. Orders and carts point at Fleet24's own
+ * `restaurant_outlets` row with vertical = 'grocery', which stands in for the pickup.
  */
+
+export type GroceryPurchaseItem = { orderItemId: string; quantity: number };
 
 /** Category tree, e.g. Fruits & Vegetables -> Fresh Fruits. */
 export const productCategories = pgTable(
@@ -47,7 +50,10 @@ export const productCategories = pgTable(
   ],
 ).enableRLS();
 
-/** Central catalogue shared by all dark stores. Prices here are the defaults. */
+/**
+ * Fleet24's own catalogue, not backed by stock. selling_price is the fixed price the customer pays;
+ * Fleet24 absorbs any difference from the kirana bill.
+ */
 export const products = pgTable(
   'products',
   {
@@ -81,81 +87,79 @@ export const products = pgTable(
   ],
 ).enableRLS();
 
-/** Stock per dark store per product. Available to sell = on_hand - reserved. */
-export const storeInventory = pgTable(
-  'store_inventory',
+/**
+ * Known kirana shops, used for live ETA and to suggest shops to riders. They are not app partners
+ * and have no login, catalogue or stock here.
+ */
+export const kiranaShops = pgTable(
+  'kirana_shops',
   {
     id: uuid('id').defaultRandom().primaryKey(),
-    outletId: uuid('outlet_id')
-      .notNull()
-      .references(() => restaurantOutlets.id, { onDelete: 'cascade' }),
-    productId: uuid('product_id')
-      .notNull()
-      .references(() => products.id, { onDelete: 'cascade' }),
-    onHand: integer('on_hand').default(0).notNull(),
-    reserved: integer('reserved').default(0).notNull(),
-    lowStockThreshold: integer('low_stock_threshold').default(5).notNull(),
-    /** Per-store selling price; NULL means use products.selling_price. */
-    priceOverride: numeric('price_override', { precision: 10, scale: 2 }),
-    isListed: boolean('is_listed').default(true).notNull(),
+    name: varchar('name', { length: 150 }).notNull(),
+    address: text('address').notNull(),
+    latitude: numeric('latitude', { precision: 10, scale: 7 }).notNull(),
+    longitude: numeric('longitude', { precision: 10, scale: 7 }).notNull(),
+    isActive: boolean('is_active').default(true).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
-    uniqueIndex('store_inventory_outlet_product_idx').on(table.outletId, table.productId),
-    index('store_inventory_product_id_idx').on(table.productId),
+    index('kirana_shops_is_active_idx').on(table.isActive),
     check(
-      'store_inventory_stock_valid',
-      sql`${table.onHand} >= 0 AND ${table.reserved} >= 0 AND ${table.reserved} <= ${table.onHand}`,
+      'kirana_shops_location_range',
+      sql`${table.latitude} BETWEEN -90 AND 90 AND ${table.longitude} BETWEEN -180 AND 180`,
     ),
-    check('store_inventory_price_override_valid', sql`${table.priceOverride} IS NULL OR ${table.priceOverride} >= 0`),
   ],
 ).enableRLS();
 
-/** Append-only stock ledger: insert only, never update or delete. Corrections are new rows. */
-export const inventoryMovements = pgTable(
-  'inventory_movements',
+/**
+ * One row per shop bill. An order has several when the rider buys a missing item at another shop.
+ * The rider pays with their own UPI and Fleet24 reimburses them later.
+ */
+export const groceryPurchases = pgTable(
+  'grocery_purchases',
   {
     id: uuid('id').defaultRandom().primaryKey(),
-    outletId: uuid('outlet_id')
-      .notNull()
-      .references(() => restaurantOutlets.id, { onDelete: 'restrict' }),
-    productId: uuid('product_id')
-      .notNull()
-      .references(() => products.id, { onDelete: 'restrict' }),
-    type: inventoryMovementTypeEnum('type').notNull(),
-    quantity: integer('quantity').notNull(),
-    actorUserId: uuid('actor_user_id').references(() => users.id, { onDelete: 'set null' }),
-    reason: text('reason'),
-    orderId: uuid('order_id').references(() => orders.id, { onDelete: 'set null' }),
-    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-  },
-  (table) => [
-    index('inventory_movements_outlet_product_idx').on(table.outletId, table.productId, table.createdAt),
-    index('inventory_movements_order_id_idx').on(table.orderId),
-    check('inventory_movements_quantity_nonzero', sql`${table.quantity} <> 0`),
-  ],
-).enableRLS();
-
-/** One picklist per grocery order: who picked it and what was missing. */
-export const picklists = pgTable(
-  'picklists',
-  {
-    id: uuid('id').defaultRandom().primaryKey(),
+    /** Restrict, like deliveries: a bill the rider paid must not vanish with the order. */
     orderId: uuid('order_id')
       .notNull()
-      .references(() => orders.id, { onDelete: 'cascade' }),
-    pickerUserId: uuid('picker_user_id').references(() => users.id, { onDelete: 'set null' }),
-    startedAt: timestamp('started_at', { withTimezone: true }),
-    finishedAt: timestamp('finished_at', { withTimezone: true }),
-    /** [{ productId, orderedQty, pickedQty }] for lines that could not be fully picked. */
-    missingItems: jsonb('missing_items').default(sql`'[]'::jsonb`).notNull(),
+      .references(() => orders.id, { onDelete: 'restrict' }),
+    riderId: uuid('rider_id').references(() => riders.id, { onDelete: 'set null' }),
+    /** NULL when the shop is not in kirana_shops; the name and address below are always the record. */
+    kiranaShopId: uuid('kirana_shop_id').references(() => kiranaShops.id, { onDelete: 'set null' }),
+    shopName: varchar('shop_name', { length: 150 }).notNull(),
+    shopAddress: text('shop_address'),
+    shopLatitude: numeric('shop_latitude', { precision: 10, scale: 7 }),
+    shopLongitude: numeric('shop_longitude', { precision: 10, scale: 7 }),
+    /** NULL until the rider enters the bill. */
+    billTotal: numeric('bill_total', { precision: 10, scale: 2 }),
+    billPhotoMediaId: uuid('bill_photo_media_id').references(() => mediaAssets.id, { onDelete: 'set null' }),
+    /** [{ orderItemId, quantity }] bought on this bill. */
+    itemsFound: jsonb('items_found')
+      .$type<GroceryPurchaseItem[]>()
+      .default(sql`'[]'::jsonb`)
+      .notNull(),
+    /** [{ orderItemId, quantity }] this shop did not have. */
+    itemsMissing: jsonb('items_missing')
+      .$type<GroceryPurchaseItem[]>()
+      .default(sql`'[]'::jsonb`)
+      .notNull(),
+    paymentMethod: varchar('payment_method', { length: 30 }).default('rider_upi').notNull(),
+    upiReference: varchar('upi_reference', { length: 100 }),
+    reimbursementStatus: reimbursementStatusEnum('reimbursement_status').default('pending').notNull(),
+    reimbursedAt: timestamp('reimbursed_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
-    uniqueIndex('picklists_order_id_idx').on(table.orderId),
-    index('picklists_picker_user_id_idx').on(table.pickerUserId),
+    index('grocery_purchases_order_id_idx').on(table.orderId),
+    index('grocery_purchases_rider_id_idx').on(table.riderId),
+    index('grocery_purchases_reimbursement_status_idx').on(table.reimbursementStatus),
+    check('grocery_purchases_bill_total_valid', sql`${table.billTotal} IS NULL OR ${table.billTotal} >= 0`),
+    check(
+      'grocery_purchases_shop_location_valid',
+      sql`(${table.shopLatitude} IS NULL AND ${table.shopLongitude} IS NULL) OR (${table.shopLatitude} IS NOT NULL AND ${table.shopLongitude} IS NOT NULL AND ${table.shopLatitude} BETWEEN -90 AND 90 AND ${table.shopLongitude} BETWEEN -180 AND 180)`,
+    ),
   ],
 ).enableRLS();
 
@@ -170,51 +174,32 @@ export const productCategoriesRelations = relations(productCategories, ({ one, m
   products: many(products),
 }));
 
-export const productsRelations = relations(products, ({ one, many }) => ({
+export const productsRelations = relations(products, ({ one }) => ({
   category: one(productCategories, {
     fields: [products.categoryId],
     references: [productCategories.id],
   }),
-  inventory: many(storeInventory),
 }));
 
-export const storeInventoryRelations = relations(storeInventory, ({ one }) => ({
-  outlet: one(restaurantOutlets, {
-    fields: [storeInventory.outletId],
-    references: [restaurantOutlets.id],
-  }),
-  product: one(products, {
-    fields: [storeInventory.productId],
-    references: [products.id],
-  }),
+export const kiranaShopsRelations = relations(kiranaShops, ({ many }) => ({
+  purchases: many(groceryPurchases),
 }));
 
-export const inventoryMovementsRelations = relations(inventoryMovements, ({ one }) => ({
-  outlet: one(restaurantOutlets, {
-    fields: [inventoryMovements.outletId],
-    references: [restaurantOutlets.id],
-  }),
-  product: one(products, {
-    fields: [inventoryMovements.productId],
-    references: [products.id],
-  }),
-  actor: one(users, {
-    fields: [inventoryMovements.actorUserId],
-    references: [users.id],
-  }),
+export const groceryPurchasesRelations = relations(groceryPurchases, ({ one }) => ({
   order: one(orders, {
-    fields: [inventoryMovements.orderId],
+    fields: [groceryPurchases.orderId],
     references: [orders.id],
   }),
-}));
-
-export const picklistsRelations = relations(picklists, ({ one }) => ({
-  order: one(orders, {
-    fields: [picklists.orderId],
-    references: [orders.id],
+  rider: one(riders, {
+    fields: [groceryPurchases.riderId],
+    references: [riders.id],
   }),
-  picker: one(users, {
-    fields: [picklists.pickerUserId],
-    references: [users.id],
+  kiranaShop: one(kiranaShops, {
+    fields: [groceryPurchases.kiranaShopId],
+    references: [kiranaShops.id],
+  }),
+  billPhoto: one(mediaAssets, {
+    fields: [groceryPurchases.billPhotoMediaId],
+    references: [mediaAssets.id],
   }),
 }));

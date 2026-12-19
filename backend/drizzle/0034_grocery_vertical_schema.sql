@@ -6,7 +6,7 @@ DO $$ BEGIN
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 --> statement-breakpoint
 DO $$ BEGIN
-  CREATE TYPE "inventory_movement_type" AS ENUM ('restock', 'sale', 'reserve', 'release', 'damage', 'adjustment');
+  CREATE TYPE "reimbursement_status" AS ENUM ('pending', 'paid');
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 --> statement-breakpoint
 ALTER TABLE "restaurants" ADD COLUMN IF NOT EXISTS "vertical" "vertical" DEFAULT 'restaurant' NOT NULL;
@@ -74,56 +74,50 @@ CREATE UNIQUE INDEX IF NOT EXISTS "products_barcode_idx" ON "products" USING btr
 --> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "products_category_id_idx" ON "products" USING btree ("category_id");
 --> statement-breakpoint
-CREATE TABLE IF NOT EXISTS "store_inventory" (
+-- Known kirana shops (for live ETA and rider suggestions). Not app partners.
+CREATE TABLE IF NOT EXISTS "kirana_shops" (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-  "outlet_id" uuid NOT NULL REFERENCES "restaurant_outlets"("id") ON DELETE cascade,
-  "product_id" uuid NOT NULL REFERENCES "products"("id") ON DELETE cascade,
-  "on_hand" integer DEFAULT 0 NOT NULL,
-  "reserved" integer DEFAULT 0 NOT NULL,
-  "low_stock_threshold" integer DEFAULT 5 NOT NULL,
-  "price_override" numeric(10, 2),
-  "is_listed" boolean DEFAULT true NOT NULL,
+  "name" varchar(150) NOT NULL,
+  "address" text NOT NULL,
+  "latitude" numeric(10, 7) NOT NULL,
+  "longitude" numeric(10, 7) NOT NULL,
+  "is_active" boolean DEFAULT true NOT NULL,
   "created_at" timestamptz DEFAULT now() NOT NULL,
   "updated_at" timestamptz DEFAULT now() NOT NULL,
-  CONSTRAINT "store_inventory_stock_valid" CHECK ("on_hand" >= 0 AND "reserved" >= 0 AND "reserved" <= "on_hand"),
-  CONSTRAINT "store_inventory_price_override_valid" CHECK ("price_override" IS NULL OR "price_override" >= 0)
+  CONSTRAINT "kirana_shops_location_range" CHECK ("latitude" BETWEEN -90 AND 90 AND "longitude" BETWEEN -180 AND 180)
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX IF NOT EXISTS "store_inventory_outlet_product_idx" ON "store_inventory" USING btree ("outlet_id", "product_id");
+CREATE INDEX IF NOT EXISTS "kirana_shops_is_active_idx" ON "kirana_shops" USING btree ("is_active");
 --> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "store_inventory_product_id_idx" ON "store_inventory" USING btree ("product_id");
---> statement-breakpoint
-CREATE TABLE IF NOT EXISTS "inventory_movements" (
+-- One row per shop bill, so an order can have several (order_id is deliberately not unique).
+CREATE TABLE IF NOT EXISTS "grocery_purchases" (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-  "outlet_id" uuid NOT NULL REFERENCES "restaurant_outlets"("id") ON DELETE restrict,
-  "product_id" uuid NOT NULL REFERENCES "products"("id") ON DELETE restrict,
-  "type" "inventory_movement_type" NOT NULL,
-  "quantity" integer NOT NULL,
-  "actor_user_id" uuid REFERENCES "users"("id") ON DELETE set null,
-  "reason" text,
-  "order_id" uuid REFERENCES "orders"("id") ON DELETE set null,
+  "order_id" uuid NOT NULL REFERENCES "orders"("id") ON DELETE restrict,
+  "rider_id" uuid REFERENCES "riders"("id") ON DELETE set null,
+  "kirana_shop_id" uuid REFERENCES "kirana_shops"("id") ON DELETE set null,
+  "shop_name" varchar(150) NOT NULL,
+  "shop_address" text,
+  "shop_latitude" numeric(10, 7),
+  "shop_longitude" numeric(10, 7),
+  "bill_total" numeric(10, 2),
+  "bill_photo_media_id" uuid REFERENCES "media_assets"("id") ON DELETE set null,
+  "items_found" jsonb DEFAULT '[]'::jsonb NOT NULL,
+  "items_missing" jsonb DEFAULT '[]'::jsonb NOT NULL,
+  "payment_method" varchar(30) DEFAULT 'rider_upi' NOT NULL,
+  "upi_reference" varchar(100),
+  "reimbursement_status" "reimbursement_status" DEFAULT 'pending' NOT NULL,
+  "reimbursed_at" timestamptz,
   "created_at" timestamptz DEFAULT now() NOT NULL,
-  CONSTRAINT "inventory_movements_quantity_nonzero" CHECK ("quantity" <> 0)
+  "updated_at" timestamptz DEFAULT now() NOT NULL,
+  CONSTRAINT "grocery_purchases_bill_total_valid" CHECK ("bill_total" IS NULL OR "bill_total" >= 0),
+  CONSTRAINT "grocery_purchases_shop_location_valid" CHECK (("shop_latitude" IS NULL AND "shop_longitude" IS NULL) OR ("shop_latitude" IS NOT NULL AND "shop_longitude" IS NOT NULL AND "shop_latitude" BETWEEN -90 AND 90 AND "shop_longitude" BETWEEN -180 AND 180))
 );
 --> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "inventory_movements_outlet_product_idx" ON "inventory_movements" USING btree ("outlet_id", "product_id", "created_at");
+CREATE INDEX IF NOT EXISTS "grocery_purchases_order_id_idx" ON "grocery_purchases" USING btree ("order_id");
 --> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "inventory_movements_order_id_idx" ON "inventory_movements" USING btree ("order_id");
+CREATE INDEX IF NOT EXISTS "grocery_purchases_rider_id_idx" ON "grocery_purchases" USING btree ("rider_id");
 --> statement-breakpoint
-CREATE TABLE IF NOT EXISTS "picklists" (
-  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-  "order_id" uuid NOT NULL REFERENCES "orders"("id") ON DELETE cascade,
-  "picker_user_id" uuid REFERENCES "users"("id") ON DELETE set null,
-  "started_at" timestamptz,
-  "finished_at" timestamptz,
-  "missing_items" jsonb DEFAULT '[]'::jsonb NOT NULL,
-  "created_at" timestamptz DEFAULT now() NOT NULL,
-  "updated_at" timestamptz DEFAULT now() NOT NULL
-);
---> statement-breakpoint
-CREATE UNIQUE INDEX IF NOT EXISTS "picklists_order_id_idx" ON "picklists" USING btree ("order_id");
---> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "picklists_picker_user_id_idx" ON "picklists" USING btree ("picker_user_id");
+CREATE INDEX IF NOT EXISTS "grocery_purchases_reimbursement_status_idx" ON "grocery_purchases" USING btree ("reimbursement_status");
 --> statement-breakpoint
 -- Order lines: menu_item_id was already nullable (SET NULL when a dish is deleted), so the rule
 -- here is AT MOST one ref; the item_name/unit_price snapshot stays the source of truth.
@@ -151,8 +145,6 @@ ALTER TABLE "product_categories" ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 ALTER TABLE "products" ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
-ALTER TABLE "store_inventory" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "kirana_shops" ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
-ALTER TABLE "inventory_movements" ENABLE ROW LEVEL SECURITY;
---> statement-breakpoint
-ALTER TABLE "picklists" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "grocery_purchases" ENABLE ROW LEVEL SECURITY;
