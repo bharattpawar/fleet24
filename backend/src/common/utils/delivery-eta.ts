@@ -4,6 +4,8 @@
  */
 export const DEFAULT_MIN_DELIVERY_MINUTES = 15;
 export const DEFAULT_HANDLING_MINUTES = 10;
+/** Owner decision: how long a rider takes to buy a grocery order in the shop. */
+export const DEFAULT_GROCERY_SHOPPING_MINUTES = 10;
 /** Used only when no road route is available: average two-wheeler speed and road/straight-line ratio. */
 const FALLBACK_SPEED_KMPH = 20;
 const ROAD_FACTOR = 1.3;
@@ -22,31 +24,60 @@ export interface DeliveryEta {
   source: 'route' | 'estimate';
 }
 
-export function estimateDeliveryEta(input: {
+/** One trip: the road route's time, else the straight-line distance to estimate it from. */
+export interface TravelLeg {
   travelSeconds?: number | null;
   straightLineMeters?: number | null;
-  settings?: DeliveryEtaSettings | null;
-}): DeliveryEta | null {
+}
+
+export function estimateDeliveryEta(
+  input: TravelLeg & { settings?: DeliveryEtaSettings | null },
+): DeliveryEta | null {
   const minimum = positiveOr(input.settings?.minDeliveryMinutes, DEFAULT_MIN_DELIVERY_MINUTES);
   const handling = positiveOr(input.settings?.handlingMinutes, DEFAULT_HANDLING_MINUTES, true);
 
-  let travelMinutes: number | null = null;
-  let source: DeliveryEta['source'] = 'route';
-  if (typeof input.travelSeconds === 'number' && Number.isFinite(input.travelSeconds) && input.travelSeconds >= 0) {
-    travelMinutes = Math.ceil(input.travelSeconds / 60);
-  } else if (
-    typeof input.straightLineMeters === 'number' &&
-    Number.isFinite(input.straightLineMeters) &&
-    input.straightLineMeters >= 0
-  ) {
-    const roadKm = (input.straightLineMeters / 1000) * ROAD_FACTOR;
-    travelMinutes = Math.ceil((roadKm / FALLBACK_SPEED_KMPH) * 60);
-    source = 'estimate';
-  }
-  if (travelMinutes === null) return null;
+  const travel = travelTime(input);
+  if (!travel) return null;
 
-  const minMinutes = Math.max(minimum, handling + travelMinutes);
-  return { minMinutes, maxMinutes: minMinutes + RANGE_SPREAD_MINUTES, source };
+  const minMinutes = Math.max(minimum, handling + Math.ceil(travel.minutes));
+  return { minMinutes, maxMinutes: minMinutes + RANGE_SPREAD_MINUTES, source: travel.source };
+}
+
+/**
+ * Grocery: rider to shop, shopping, then shop to customer. null unless both trips are known.
+ * The food minimum and handling time do not apply; shopping time takes their place.
+ */
+export function estimateGroceryEta(input: {
+  riderToShop: TravelLeg | null;
+  shopToCustomer: TravelLeg | null;
+  shoppingMinutes?: number | null;
+}): DeliveryEta | null {
+  const toShop = input.riderToShop && travelTime(input.riderToShop);
+  const toCustomer = input.shopToCustomer && travelTime(input.shopToCustomer);
+  if (!toShop || !toCustomer) return null;
+
+  const shopping = positiveOr(
+    input.shoppingMinutes ?? undefined,
+    DEFAULT_GROCERY_SHOPPING_MINUTES,
+    true,
+  );
+  const minMinutes = Math.ceil(toShop.minutes + shopping + toCustomer.minutes);
+  return {
+    minMinutes,
+    maxMinutes: minMinutes + RANGE_SPREAD_MINUTES,
+    source: toShop.source === 'route' && toCustomer.source === 'route' ? 'route' : 'estimate',
+  };
+}
+
+function travelTime(leg: TravelLeg): { minutes: number; source: DeliveryEta['source'] } | null {
+  const isKnown = (value: unknown): value is number =>
+    typeof value === 'number' && Number.isFinite(value) && value >= 0;
+  if (isKnown(leg.travelSeconds)) return { minutes: leg.travelSeconds / 60, source: 'route' };
+  if (isKnown(leg.straightLineMeters)) {
+    const roadKm = (leg.straightLineMeters / 1000) * ROAD_FACTOR;
+    return { minutes: (roadKm / FALLBACK_SPEED_KMPH) * 60, source: 'estimate' };
+  }
+  return null;
 }
 
 function positiveOr(value: unknown, fallback: number, allowZero = false): number {

@@ -61,6 +61,7 @@ export class FinancialSettingsService {
       minDeliveryMinutes: 15,
       handlingMinutes: 10,
       riderPickupRadiusMeters: 3000,
+      groceryShoppingMinutes: 10,
     },
     taxes: {
       foodGstPercent: 5,
