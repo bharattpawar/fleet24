@@ -2,6 +2,32 @@
 
 Status: proposal. Nothing is built yet.
 
+## Owner decisions (19 Dec 2026)
+
+- **No dark stores.** Riders buy items from nearby kirana shops for the customer
+  (rider-shopper model). Kiranas are not app partners.
+- **One active order per section:** a customer can have one active restaurant order and one
+  active grocery order at the same time.
+- **Food and grocery stay separate:** separate carts, separate orders, separate riders.
+
+Because of the first decision, the stock-per-store parts below (`store_inventory`,
+`inventory_movements`, reservations, dark-store serviceability, picker app) are **replaced** by:
+
+- Fleet24's own product catalogue with **estimated** prices (not backed by real stock).
+- One Fleet24 "Grocery" outlet per service zone (`vertical = 'grocery'`), so orders, dispatch and
+  tracking keep working without modelling each kirana.
+- `grocery_purchases` (one per order): rider, shop name/address, estimated total, actual bill
+  total, bill photo, items found/missing. The rider pays at the shop; the bill can differ from
+  the estimate.
+- Optional `kirana_shops` list (name, location) to suggest nearby shops to riders.
+
+Still to decide: how the rider pays at the shop (own money reimbursed, Fleet24 cash float, or a
+company UPI/card), and how a bill different from the estimate is settled with the customer
+(collect extra up to a limit, refund the difference, ask the customer to approve substitutes).
+
+The rest of this document is the original dark-store proposal, kept for reference where it
+still applies (vertical field, catalogue, shared cart/checkout, customer app switch, admin filter).
+
 ## Goal
 
 One platform, two sections the customer can switch between: **Food** (restaurants, as today) and
