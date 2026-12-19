@@ -38,9 +38,9 @@ Later rename (optional, non-breaking): expose "outlet" as "store" in the APIs an
 |---|---|
 | `restaurants`, `restaurant_outlets` | add `vertical` enum, default `restaurant` |
 | `orders` | add `vertical` (copied from the outlet at checkout, for fast filtering) |
-| `order_items` | make `menu_item_id` nullable, add nullable `product_id`; CHECK exactly one is set; keep the name/price snapshot columns for both |
+| `order_items` | `menu_item_id` was already nullable (`ON DELETE SET NULL`); add nullable `product_id` the same way. CHECK **at most one** is set: "exactly one" would fail on old orders and block deleting a dish that was ever ordered. The name/price snapshot columns are the record for both |
 | `customer_carts` | one cart **per customer per vertical**: unique `(customer_id, vertical)` instead of `(customer_id)` |
-| `cart_items` | same as `order_items`: `menu_item_id` or `product_id` |
+| `cart_items` | `menu_item_id` becomes nullable, add nullable `product_id`; CHECK **exactly one** is set (both cascade on delete) |
 | `orders_single_active_per_customer_idx` | decide: keep one active order per customer, or allow one per vertical (recommended: one per vertical) |
 | order status enum | reuse as is. For grocery, `preparing` = picking, `ready_for_pickup` = packed |
 
@@ -119,6 +119,9 @@ Option B later: a separate lightweight picker app with barcode scanning.
 ## Build order (each step shippable)
 
 1. **Schema**: `vertical` columns, product tables, inventory tables, order and cart line changes, migration and seed (one dark store, about 50 sample products clearly marked as sample).
+   **Done** in migration `0034_grocery_vertical_schema` (hand-written: Drizzle snapshots stop at 0014, so `db:generate` would re-create existing objects). Seeded with 20 sample products.
+   Existing food cart code and customer restaurant discovery are scoped to `vertical = 'restaurant'`.
+   Still customer-wide, to change in the checkout step: the active-order checks in `orders.service.ts` and `payments.service.ts`.
 2. **Backend catalogue and inventory** APIs and admin CRUD.
 3. **Cart and checkout** for product lines, with stock reservation and release; tests next to the existing cart concurrency tests.
 4. **Customer app**: Food/Grocery switch and grocery browsing, cart and checkout reuse.
