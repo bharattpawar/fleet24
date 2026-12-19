@@ -30,7 +30,7 @@ const styles = appStyles({
   card: { backgroundColor: colors.surface, padding: 12, gap: 10, borderRadius: 20, borderWidth: 1, borderColor: colors.border, boxShadow: '0px 4px 16px rgba(25,59,44,0.04)' },
   details: { flexGrow: 1 },
   photo: { width: '100%', height: 104, borderRadius: 14, overflow: 'hidden', backgroundColor: colors.surfaceGreen, marginBottom: 10 },
-  name: { fontSize: 14, lineHeight: 19, minHeight: 38, fontWeight: '700', color: colors.textPrimary },
+  name: { fontSize: 14, lineHeight: 19, fontWeight: '700', color: colors.textPrimary },
   unit: { fontSize: 12, lineHeight: 17, color: colors.textSecondary, marginTop: 2 },
   price: { fontSize: 14, lineHeight: 20, fontWeight: '700', color: colors.textPrimary, marginTop: 4 },
 });

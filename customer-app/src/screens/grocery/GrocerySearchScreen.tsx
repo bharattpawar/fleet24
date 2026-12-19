@@ -21,6 +21,7 @@ export function GrocerySearchScreen({ query, onQuery, onOpenProduct, onBack, onV
   onRequireAuth: () => void;
 }) {
   const text = query.trim();
+  const [focused, setFocused] = useState(false);
   const [settled, setSettled] = useState(text);
   useEffect(() => {
     const timer = setTimeout(() => setSettled(text), DEBOUNCE_MS);
@@ -32,13 +33,15 @@ export function GrocerySearchScreen({ query, onQuery, onOpenProduct, onBack, onV
   return (
     <View style={styles.container}>
       <GroceryNavBar title="Search groceries" onBack={onBack} onViewCart={onViewCart} />
-      <View style={styles.searchRow}>
+      <View style={[styles.searchRow, focused && styles.searchRowFocused]}>
         <Ionicons name="search" size={20} color={colors.textSecondary} />
         <TextInput
           autoFocus
           style={styles.input}
           value={query}
           onChangeText={onQuery}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           placeholder="Search for groceries"
           placeholderTextColor={colors.textSecondary}
           accessibilityLabel="Search groceries"
@@ -70,6 +73,8 @@ export function GrocerySearchScreen({ query, onQuery, onOpenProduct, onBack, onV
 const styles = appStyles({
   container: { flex: 1, backgroundColor: colors.background },
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 48, marginHorizontal: spacing.lg, marginTop: spacing.md, paddingHorizontal: 16, borderRadius: 22, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  input: { flex: 1, minWidth: 0, height: '100%', fontSize: 14, color: colors.charcoal },
+  searchRowFocused: { borderWidth: 2, borderColor: colors.primary, paddingHorizontal: 15 },
+  // The whole row shows focus, so the browser's own outline is not needed.
+  input: { flex: 1, minWidth: 0, height: '100%', fontSize: 14, fontFamily: 'HomeRegular', color: colors.charcoal, outlineStyle: 'none' } as object,
   note: { marginBottom: spacing.md },
 });
