@@ -22,6 +22,7 @@ import { ServiceZonesModule } from './service-zones/service-zones.module';
 import { PromotionsModule } from './promotions/promotions.module';
 import { EatListModule } from './eat-list/eat-list.module';
 import { FeedbackModule } from './feedback/feedback.module';
+import { GroceryModule } from './grocery/grocery.module';
 
 @Module({
   imports: [
@@ -55,6 +56,7 @@ import { FeedbackModule } from './feedback/feedback.module';
     PromotionsModule,
     EatListModule,
     FeedbackModule,
+    GroceryModule,
   ],
   providers: [
     {
