@@ -1,6 +1,7 @@
 # Fleet24: adding a Grocery vertical (Blinkit-style) next to Restaurants
 
-Status: step 1 (schema) is built; the rest is a proposal.
+Status: the schema and the customer APIs (catalogue, cart, checkout) are built. Checkout is switched
+off until the rider shopping flow exists. The rest is a proposal.
 
 ## Owner decisions (19 Dec 2026)
 
@@ -30,10 +31,11 @@ reservations, dark-store serviceability, picker app) are **replaced** by:
   order is the customer's item total minus the sum of its bills.
 - `kirana_shops` (name, location, active): the ETA needs real shop locations.
 
-To settle when the APIs are built (technical, not yet decided): the shop is not known at checkout,
-so the delivery charge and first ETA need a reference point. Proposed: the nearest active
-`kirana_shops` entry, falling back to the zone's grocery outlet. The charge is then locked at
-checkout, while the ETA keeps updating.
+Built as a proposal, still to be confirmed by the owner: the shop is not known at checkout, so the
+delivery charge is measured from the nearest active `kirana_shops` entry, falling back to the
+grocery outlet. The rule lives in one function, `GroceryCartService.feeReference`. The charge is
+locked on the order at checkout. The live cart ETA is `null` without an active kirana shop
+or an available rider near it.
 
 The rest of this document is the original dark-store proposal, kept for reference where it
 still applies (vertical field, catalogue, shared cart/checkout, customer app switch, admin filter).
@@ -159,10 +161,11 @@ Option B later: a separate lightweight picker app with barcode scanning.
    The migration is hand-written: Drizzle snapshots stop at 0014, so `db:generate` would re-create existing objects.
    Seed: one "Fleet24 Grocery" outlet and 20 sample products; `kirana_shops` is left empty until real shops are added.
    Existing food cart code and customer restaurant discovery are scoped to `vertical = 'restaurant'`.
-   Still customer-wide, to change in the checkout step: the active-order checks in `orders.service.ts` and `payments.service.ts`.
    Before bill photos are uploaded: `media_assets` are served publicly by id, so private access for bills must be added.
-2. **Backend catalogue and inventory** APIs and admin CRUD.
-3. **Cart and checkout** for product lines, with stock reservation and release; tests next to the existing cart concurrency tests.
+2. **Customer catalogue APIs** (done): `GET /grocery/home`, `/categories`, `/products`, `/products/:id`. Admin CRUD is still to do.
+3. **Cart and checkout** (done, checkout off): `GET`/`DELETE /grocery/cart`, `PUT /grocery/cart/items/:productId`, `POST /grocery/orders`.
+   Active-order checks are per vertical, and the acceptance timeout never auto-cancels a grocery order.
+   `GROCERY_CHECKOUT_ENABLED` (default `false`) must stay off until something moves a paid grocery order past `placed`: no restaurant accepts it, and riders are only dispatched from `confirmed`.
 4. **Customer app**: Food/Grocery switch and grocery browsing, cart and checkout reuse.
 5. **Picking** flow (store mode) → hands off to existing dispatch.
 6. **Admin**: vertical filter, products, inventory, stores.
