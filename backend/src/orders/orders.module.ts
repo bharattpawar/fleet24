@@ -6,6 +6,8 @@ import { OrderAcceptanceTimeoutWorker } from './order-acceptance-timeout.worker'
 import { OrdersController } from './orders.controller';
 import { RestaurantOrdersService } from './restaurant-orders.service';
 import { RestaurantOrdersController } from './restaurant-orders.controller';
+import { GroceryCartService } from './grocery-cart.service';
+import { GroceryOrdersController } from './grocery-orders.controller';
 import { AuthModule } from '../auth/auth.module';
 import { PaymentsModule } from '../payments/payments.module';
 import { RidersModule } from '../riders/riders.module';
@@ -26,8 +28,8 @@ import { PromotionsModule } from '../promotions/promotions.module';
     forwardRef(() => TrackingModule),
     forwardRef(() => AdminDashboardModule),
   ],
-  controllers: [CartController, OrdersController, RestaurantOrdersController],
-  providers: [CartService, OrdersService, RestaurantOrdersService, OrderAcceptanceTimeoutWorker],
+  controllers: [CartController, OrdersController, GroceryOrdersController, RestaurantOrdersController],
+  providers: [CartService, GroceryCartService, OrdersService, RestaurantOrdersService, OrderAcceptanceTimeoutWorker],
   exports: [CartService, OrdersService, RestaurantOrdersService],
 })
 export class OrdersModule {}

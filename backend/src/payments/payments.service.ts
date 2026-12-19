@@ -74,6 +74,7 @@ export interface FinalizeCapturedPaymentResult {
     items?: Array<{ name: string; quantity: number }>;
   } | null;
 }
+import { assertGroceryCheckoutEnabled } from '../grocery/grocery-checkout-flag';
 import { assertOnlinePaymentsEnabled } from './online-payments';
 
 @Injectable()
@@ -234,7 +235,12 @@ export class PaymentsService {
       );
     }
 
-    // Advisory Guard: A customer cannot open or retry payment for a different order while another order is actively being fulfilled.
+    // Also stops paying for an order placed before grocery checkout was switched off.
+    if (order.vertical === 'grocery') {
+      assertGroceryCheckoutEnabled(process.env.GROCERY_CHECKOUT_ENABLED);
+    }
+
+    // Advisory Guard (per vertical): A customer cannot open or retry payment for a different order while another order is actively being fulfilled.
     // Legitimate retries for the SAME pending order are preserved.
     const [activeFulfillmentOrder] = await this.db
       .select({
@@ -246,6 +252,7 @@ export class PaymentsService {
       .where(
         and(
           eq(schema.orders.customerId, customerId),
+          eq(schema.orders.vertical, order.vertical),
           ne(schema.orders.id, order.id),
           inArray(schema.orders.status, [...schema.ACTIVE_FULFILLMENT_ORDER_STATUSES]),
         ),
@@ -393,6 +400,7 @@ export class PaymentsService {
     const { orderId, paymentId, providerPaymentId, rawGatewayMetadata, source } = params;
 
     let orderToNotify: FinalizeCapturedPaymentResult['orderToNotify'] = null;
+    let isGrocery = false;
 
     const result = await this.db.transaction(async (tx) => {
       // 1. In-transaction re-read of the order to identify owning customer
@@ -508,6 +516,7 @@ export class PaymentsService {
         .where(
           and(
             eq(schema.orders.customerId, currentOrder.customerId),
+            eq(schema.orders.vertical, currentOrder.vertical),
             ne(schema.orders.id, currentOrder.id),
             inArray(schema.orders.status, [...schema.ACTIVE_FULFILLMENT_ORDER_STATUSES]),
           ),
@@ -622,6 +631,7 @@ export class PaymentsService {
               }))
             : [];
 
+          isGrocery = currentOrder.vertical === 'grocery';
           orderToNotify = {
             orderId: currentOrder.id,
             orderNumber: currentOrder.orderNumber,
@@ -711,7 +721,7 @@ export class PaymentsService {
             orderId,
             type: 'order_placed',
             title: 'Order Placed',
-            body: `Payment confirmed for order ${orderNumber}. Waiting for the restaurant to confirm.`,
+            body: `Payment confirmed for order ${orderNumber}.${isGrocery ? '' : ' Waiting for the restaurant to confirm.'}`,
             data: { orderNumber },
           })
           .catch(() => {});

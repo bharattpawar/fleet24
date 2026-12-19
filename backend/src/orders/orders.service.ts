@@ -27,12 +27,28 @@ import { RoutingService } from '../routing/routing.service';
 import { computeTaxes } from '../common/utils/taxes';
 import { PromotionsService } from '../promotions/promotions.service';
 
-/**
- * Typical ratio of road distance to straight-line distance in Indian cities. Used only when the
- * routing provider is down, to estimate the delivery distance instead of refusing every checkout.
- */
-const ROAD_DETOUR_FACTOR = 1.4;
 import { assertOnlinePaymentsEnabled } from '../payments/online-payments';
+import { assertGroceryCheckoutEnabled } from '../grocery/grocery-checkout-flag';
+import { DeliveryDistance, resolveDeliveryDistance } from './delivery-distance';
+import { countPriorEligibleOrders } from './delivery-quota';
+import { GroceryCartService } from './grocery-cart.service';
+
+/** What the customer reads when a checkout is refused, in the words of the section they are in. */
+const CHECKOUT_MESSAGES: Record<
+  schema.Vertical,
+  { notOperational: string; outletOutsideZone: string; tooFar: string }
+> = {
+  restaurant: {
+    notOperational: 'This restaurant outlet is currently not accepting orders or is inactive.',
+    outletOutsideZone: 'This restaurant is outside our current service areas and cannot take orders.',
+    tooFar: 'This restaurant does not deliver to your selected address. Please choose another delivery address.',
+  },
+  grocery: {
+    notOperational: 'Grocery is not taking orders right now.',
+    outletOutsideZone: 'Grocery is outside our current service areas and cannot take orders.',
+    tooFar: 'We do not deliver groceries to your selected address. Please choose another delivery address.',
+  },
+};
 
 @Injectable()
 export class OrdersService {
@@ -53,6 +69,8 @@ export class OrdersService {
     private readonly promotionsService?: PromotionsService,
     @Optional()
     private readonly notificationService?: NotificationService,
+    @Optional()
+    private readonly groceryCartService?: GroceryCartService,
   ) {}
 
   /**
@@ -68,8 +86,14 @@ export class OrdersService {
    * Transactional Checkout Flow
    * Validates cart, outlet status, live prices, address ownership, creates immutable snapshots,
    * records pending payment, and empties cart.
+   *
+   * Food and grocery share every step. They differ only in which cart is read and cleared, where
+   * the distance is measured from, and GST (included in grocery prices, added to food).
    */
-  async checkout(customerId: string, dto: CheckoutDto) {
+  async checkout(customerId: string, dto: CheckoutDto, vertical: schema.Vertical = 'restaurant') {
+    const messages = CHECKOUT_MESSAGES[vertical];
+    const grocery = vertical === 'grocery' ? this.requireGroceryCheckout() : null;
+
     // 1. Check idempotency if key provided
     if (dto.idempotencyKey) {
       const existingOrder = await this.db.query.orders.findFirst({
@@ -81,7 +105,7 @@ export class OrdersService {
       });
 
       if (existingOrder) {
-        if (existingOrder.customerId !== customerId) {
+        if (existingOrder.customerId !== customerId || existingOrder.vertical !== vertical) {
           throw new ConflictException('Idempotency key collision.');
         }
         return {
@@ -105,16 +129,16 @@ export class OrdersService {
     assertOnlinePaymentsEnabled(process.env.ONLINE_PAYMENTS_ENABLED, process.env.NODE_ENV);
 
     // 2. Load and validate current cart with authoritative prices
-    const cart = await this.cartService.getCart(customerId);
+    const cart = grocery
+      ? await grocery.getCheckoutCart(customerId)
+      : await this.cartService.getCart(customerId);
 
     if (!cart || cart.items.length === 0) {
       throw new BadRequestException('Your cart is empty.');
     }
 
     if (!cart.isOutletOperational) {
-      throw new BadRequestException(
-        'This restaurant outlet is currently not accepting orders or is inactive.',
-      );
+      throw new BadRequestException(messages.notOperational);
     }
 
     // Check for any unavailable items
@@ -140,12 +164,14 @@ export class OrdersService {
     }
 
     // 4. Authoritative Delivery Radius Enforcement
-    const outlet = await this.db.query.restaurantOutlets.findFirst({
-      where: eq(schema.restaurantOutlets.id, cart.outletId),
-    });
+    const outlet = grocery
+      ? await grocery.findOutlet({ latitude: Number(address.latitude), longitude: Number(address.longitude) })
+      : await this.db.query.restaurantOutlets.findFirst({
+          where: eq(schema.restaurantOutlets.id, cart.outletId as string),
+        });
 
     if (!outlet) {
-      throw new NotFoundException('Restaurant outlet not found.');
+      throw new NotFoundException(grocery ? messages.notOperational : 'Restaurant outlet not found.');
     }
 
     if (
@@ -185,7 +211,7 @@ export class OrdersService {
       await this.serviceZones.assertServiceable(
         outlet.latitude,
         outlet.longitude,
-        'This restaurant is outside our current service areas and cannot take orders.',
+        messages.outletOutsideZone,
       );
     }
 
@@ -219,94 +245,29 @@ export class OrdersService {
     // Individual outlet deliveryRadiusKm cannot override the platform serviceability threshold.
     const maxRoadDistanceMeters = adminMaxRoadDistanceMeters ?? 3000;
 
-    const maxDistanceKm = maxRoadDistanceMeters / 1000;
+    const destination = { latitude: destLat, longitude: destLon };
+    const feeReference = grocery ? await grocery.feeReference(destination, outlet) : null;
+    const origin = feeReference ?? { latitude: outletLat, longitude: outletLon };
 
-    // Stage 1: Fast Haversine straight-line pruning (mathematical lower bound: D_straight <= D_road)
-    let straightLineKm = 0;
+    let distance: DeliveryDistance;
     try {
-      straightLineKm = this.routingService.getStraightLineDistanceKm(
-        { latitude: outletLat, longitude: outletLon },
-        { latitude: destLat, longitude: destLon },
-      );
+      distance = await resolveDeliveryDistance({
+        routing: this.routingService,
+        origin: { latitude: origin.latitude, longitude: origin.longitude },
+        destination,
+        maxRoadDistanceMeters,
+        logger: this.logger,
+        label: `checkout outlet ${outlet.id} -> address ${address.id}`,
+      });
     } catch (geoErr: unknown) {
       const msg = geoErr instanceof Error ? geoErr.message : 'Invalid location coordinates';
       throw new BadRequestException(`Delivery radius verification failed: ${msg}`);
     }
-
-    if (straightLineKm > maxDistanceKm + 1e-6) {
-      this.logger.warn(
-        `Checkout rejected (Stage 1 straight-line): Address ${address.id} is ${straightLineKm.toFixed(2)} km from outlet ${outlet.id} (max allowed: ${maxDistanceKm.toFixed(1)} km)`,
-      );
-      throw new BadRequestException(
-        'This restaurant does not deliver to your selected address. Please choose another delivery address.',
-      );
+    if (!distance.deliverable) {
+      throw new BadRequestException(messages.tooFar);
     }
 
-    // Stage 2: Authoritative Google Routes Road-Distance Verification
-    let routeResult: {
-      distanceMeters: number | null;
-      durationSeconds: number | null;
-      provider: string;
-      status: string;
-      errorMessage?: string;
-    };
-    try {
-      routeResult = await this.routingService.getRoute({
-        origin: { latitude: outletLat, longitude: outletLon },
-        destination: { latitude: destLat, longitude: destLon },
-      });
-    } catch (routeErr: unknown) {
-      routeResult = {
-        distanceMeters: null,
-        durationSeconds: null,
-        provider: 'google',
-        status: 'ERROR',
-        errorMessage: routeErr instanceof Error ? routeErr.message : String(routeErr),
-      };
-    }
-
-    // No road route exists to this point (e.g. across water): genuinely undeliverable.
-    if (routeResult.status === 'ZERO_RESULTS' || routeResult.status === 'OUT_OF_BOUNDS') {
-      this.logger.warn(
-        `Checkout rejected: no road route (status=${routeResult.status}) from outlet ${outlet.id} to address ${address.id}`,
-      );
-      throw new BadRequestException(
-        'This restaurant does not deliver to your selected address. Please choose another delivery address.',
-      );
-    }
-
-    // Routing provider outage (bad key, quota, timeout, network). Do not block every checkout:
-    // the address already passed the straight-line check above, so estimate the road distance
-    // from it (city road-detour factor), capped at the platform limit, and record the fallback.
-    if (routeResult.status !== 'OK' || routeResult.distanceMeters === null) {
-      const estimatedMeters = Math.min(
-        Math.round(straightLineKm * 1000 * ROAD_DETOUR_FACTOR),
-        maxRoadDistanceMeters,
-      );
-      this.logger.error(
-        `Checkout routing unavailable (status=${routeResult.status}, error=${routeResult.errorMessage}); ` +
-          `using straight-line estimate ${estimatedMeters}m for outlet ${outlet.id} -> address ${address.id}`,
-      );
-      routeResult = {
-        distanceMeters: estimatedMeters,
-        durationSeconds: null,
-        provider: 'straight_line_estimate',
-        status: 'OK',
-      };
-    }
-
-    const roadDistanceMeters = routeResult.distanceMeters as number;
-
-    if (roadDistanceMeters > maxRoadDistanceMeters) {
-      this.logger.warn(
-        `Checkout rejected (Stage 2 road distance): Address ${address.id} road distance is ${(roadDistanceMeters / 1000).toFixed(2)} km from outlet ${outlet.id} (max allowed: ${maxDistanceKm.toFixed(1)} km)`,
-      );
-      throw new BadRequestException(
-        'This restaurant does not deliver to your selected address. Please choose another delivery address.',
-      );
-    }
-
-    const validatedDistanceMeters = roadDistanceMeters;
+    const validatedDistanceMeters = distance.distanceMeters;
     const validatedDistanceKm = validatedDistanceMeters / 1000;
 
     // Frozen immutable address & routing snapshot
@@ -320,17 +281,21 @@ export class OrdersService {
       latitude: address.latitude,
       longitude: address.longitude,
       roadDistanceMeters: validatedDistanceMeters,
-      durationSeconds: routeResult.durationSeconds,
+      durationSeconds: distance.durationSeconds,
       // Delivery time promised at checkout, kept with the order so it does not change later.
-      deliveryEta: estimateDeliveryEta({
-        travelSeconds: routeResult.durationSeconds,
-        straightLineMeters:
-          calculateDistanceKm(outletLat, outletLon, Number(address.latitude), Number(address.longitude)) * 1000,
-        settings: activeSettings.settings?.deliveryServiceability,
-      }),
+      // Grocery promises no fixed time (owner decision); its ETA is computed live in the cart.
+      deliveryEta: grocery
+        ? null
+        : estimateDeliveryEta({
+            travelSeconds: distance.durationSeconds,
+            straightLineMeters: calculateDistanceKm(outletLat, outletLon, destLat, destLon) * 1000,
+            settings: activeSettings.settings?.deliveryServiceability,
+          }),
+      // Grocery: the point the locked delivery fee was measured from.
+      ...(feeReference ? { feeReference } : {}),
       policyVersionId: activeSettings.versionId,
       policyVersionNumber: activeSettings.versionNumber,
-      routingProvider: routeResult.provider,
+      routingProvider: distance.provider,
     };
 
     const orderNumber = this.generateOrderNumber();
@@ -363,7 +328,7 @@ export class OrdersService {
           });
 
           if (existingOrder) {
-            if (existingOrder.customerId !== customerId) {
+            if (existingOrder.customerId !== customerId || existingOrder.vertical !== vertical) {
               throw new ConflictException('Idempotency key collision.');
             }
             return {
@@ -385,8 +350,8 @@ export class OrdersService {
           }
         }
 
-        // 5C. Authoritative Customer Concurrency Invariant: One Active Order Per Customer
-        // A customer may only have one order occupying active fulfillment ('placed', 'confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery').
+        // 5C. Authoritative Customer Concurrency Invariant: One Active Order Per Customer Per Vertical
+        // A customer may only have one food order and one grocery order occupying active fulfillment ('placed', 'confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery').
         const [activeOrder] = await tx
           .select({
             id: schema.orders.id,
@@ -399,6 +364,7 @@ export class OrdersService {
           .where(
             and(
               eq(schema.orders.customerId, customerId),
+              eq(schema.orders.vertical, vertical),
               inArray(schema.orders.status, [...schema.ACTIVE_FULFILLMENT_ORDER_STATUSES]),
             ),
           )
@@ -422,15 +388,15 @@ export class OrdersService {
 
         // 5D. Priority 1: Re-read authoritative cart state using transactional connection
         // Detects when the cart has already been consumed by another concurrent checkout
-        const txCart = await this.cartService.getCart(customerId, tx);
+        const txCart = grocery
+          ? await grocery.getCheckoutCart(customerId, tx)
+          : await this.cartService.getCart(customerId, tx);
         if (!txCart || txCart.items.length === 0) {
           throw new BadRequestException('Your cart is empty or has already been checked out.');
         }
 
         if (!txCart.isOutletOperational) {
-          throw new BadRequestException(
-            'This restaurant outlet is currently not accepting orders or is inactive.',
-          );
+          throw new BadRequestException(messages.notOperational);
         }
 
         const unavailableItem = txCart.items.find((i) => !i.isAvailable);
@@ -472,24 +438,12 @@ export class OrdersService {
         }
 
         // 5E. Recalculate authoritative delivery fee using effective settings under customer row lock
-        const cfg = effectiveSettings.settings.customerDeliveryFee;
-
-        // Count prior eligible orders under lock (including active placed/confirmed orders)
-        const eligibleStatuses = cfg.cancelledOrdersConsumeFreeQuota
-          ? ['delivered', 'confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery', 'cancelled']
-          : ['delivered', 'confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery'];
-
-        const [orderCountResult] = await tx
-          .select({ count: sql<number>`count(*)::int` })
-          .from(schema.orders)
-          .where(
-            and(
-              eq(schema.orders.customerId, customerId),
-              inArray(schema.orders.status, eligibleStatuses as any),
-            ),
-          );
-
-        const priorCount = orderCountResult?.count ?? 0;
+        // Count prior eligible orders under lock (including active confirmed orders)
+        const priorCount = await countPriorEligibleOrders(
+          tx,
+          customerId,
+          effectiveSettings.settings.customerDeliveryFee,
+        );
         const feeResult = this.financialSettingsService.calculateCustomerDeliveryFee({
           settings: effectiveSettings.settings,
           priorEligibleOrdersCount: priorCount,
@@ -520,12 +474,14 @@ export class OrdersService {
           }
         }
 
-        const taxAmount = computeTaxes({
-          itemTotal: txCart.itemTotal,
-          deliveryFee,
-          discountAmount,
-          settings: effectiveSettings.settings,
-        }).taxAmount;
+        const taxAmount = grocery
+          ? grocery.taxFor(deliveryFee, effectiveSettings.settings)
+          : computeTaxes({
+              itemTotal: txCart.itemTotal,
+              deliveryFee,
+              discountAmount,
+              settings: effectiveSettings.settings,
+            }).taxAmount;
         const totalPayable = this.cartService.toMoney(
           txCart.itemTotal + deliveryFee + taxAmount - discountAmount,
         );
@@ -536,7 +492,8 @@ export class OrdersService {
           .values({
             orderNumber,
             customerId,
-            outletId: txCart.outletId,
+            outletId: txCart.outletId ?? outlet.id,
+            vertical,
             status: 'pending_payment',
             itemTotal: txCart.itemTotal.toFixed(2),
             deliveryFee: deliveryFee.toFixed(2),
@@ -565,7 +522,7 @@ export class OrdersService {
         for (const item of txCart.items) {
           await tx.insert(schema.orderItems).values({
             orderId: order.id,
-            menuItemId: item.menuItemId,
+            ...('productId' in item ? { productId: item.productId } : { menuItemId: item.menuItemId }),
             itemName: item.name,
             unitPrice: item.unitPrice.toFixed(2),
             quantity: item.quantity,
@@ -596,7 +553,7 @@ export class OrdersService {
         await tx
           .delete(schema.customerCarts)
           .where(
-            and(eq(schema.customerCarts.customerId, customerId), eq(schema.customerCarts.vertical, 'restaurant')),
+            and(eq(schema.customerCarts.customerId, customerId), eq(schema.customerCarts.vertical, vertical)),
           );
 
         return {
@@ -640,7 +597,7 @@ export class OrdersService {
         });
 
         if (existingOrder) {
-          if (existingOrder.customerId !== customerId) {
+          if (existingOrder.customerId !== customerId || existingOrder.vertical !== vertical) {
             throw new ConflictException('Idempotency key collision.');
           }
           return {
@@ -664,6 +621,12 @@ export class OrdersService {
 
       throw err;
     }
+  }
+
+  private requireGroceryCheckout(): GroceryCartService {
+    assertGroceryCheckoutEnabled(process.env.GROCERY_CHECKOUT_ENABLED);
+    if (!this.groceryCartService) throw new Error('GroceryCartService is not configured.');
+    return this.groceryCartService;
   }
 
   /**
@@ -714,6 +677,7 @@ export class OrdersService {
         return {
           id: o.id,
           orderNumber: o.orderNumber,
+          vertical: o.vertical,
           restaurantName: o.outlet?.restaurant?.name || 'Restaurant',
           outletName: o.outlet?.name || 'Outlet',
           status: o.status,
@@ -832,6 +796,8 @@ export class OrdersService {
       .where(
         and(
           eq(schema.orders.status, 'placed'),
+          // No restaurant accepts a grocery order, so waiting in 'placed' is not a timeout.
+          eq(schema.orders.vertical, 'restaurant'),
           scope?.outletId ? eq(schema.orders.outletId, scope.outletId) : undefined,
           sql`coalesce((
             select max(h.created_at) from ${schema.orderStatusHistory} h
@@ -1046,6 +1012,7 @@ export class OrdersService {
       activeOrder: {
         id: activeOrder.id,
         orderNumber: activeOrder.orderNumber,
+        vertical: activeOrder.vertical,
         status: activeOrder.status,
         placedAt: activeOrder.placedAt,
         totalPayable: activeOrder.totalPayable,
