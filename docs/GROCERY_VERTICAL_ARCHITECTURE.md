@@ -2,6 +2,42 @@
 
 Status: proposal. Nothing is built yet.
 
+## Owner decisions (19 Dec 2026)
+
+- **No dark stores.** Riders buy items from nearby kirana shops for the customer
+  (rider-shopper model). Kiranas are not app partners.
+- **One active order per section:** a customer can have one active restaurant order and one
+  active grocery order at the same time.
+- **Food and grocery stay separate:** separate carts, separate orders, separate riders.
+
+- **Fixed price:** the customer pays exactly what the app showed. Fleet24 absorbs any difference
+  from the kirana bill.
+- **Item not found:** the rider gets it from another nearby shop; the delivery may be later.
+- **No fixed time promise:** the ETA is computed live from rider-to-shop distance, shopping time
+  and shop-to-customer distance.
+- **Delivery charge:** distance-based, the same rule as food.
+- **Rider pays the shop with their own UPI.** Paying the rider back is handled later.
+
+Because of these, the stock-per-store parts below (`store_inventory`, `inventory_movements`,
+reservations, dark-store serviceability, picker app) are **replaced** by:
+
+- Fleet24's own product catalogue with **fixed selling prices** (not backed by real stock).
+- One Fleet24 "Grocery" outlet per service zone (`vertical = 'grocery'`), so orders, dispatch and
+  tracking keep working without modelling each kirana as a partner.
+- `grocery_purchases`, **one row per shop bill, so an order can have several** (an item may come
+  from a second shop): rider, shop name, address and location, bill total, bill photo, items
+  found/missing, payment method, UPI reference, reimbursement status. Fleet24's gain or loss on an
+  order is the customer's item total minus the sum of its bills.
+- `kirana_shops` (name, location, active): the ETA needs real shop locations.
+
+To settle when the APIs are built (technical, not yet decided): the shop is not known at checkout,
+so the delivery charge and first ETA need a reference point. Proposed: the nearest active
+`kirana_shops` entry, falling back to the zone's grocery outlet. The charge is then locked at
+checkout, while the ETA keeps updating.
+
+The rest of this document is the original dark-store proposal, kept for reference where it
+still applies (vertical field, catalogue, shared cart/checkout, customer app switch, admin filter).
+
 ## Goal
 
 One platform, two sections the customer can switch between: **Food** (restaurants, as today) and
@@ -130,6 +166,8 @@ Option B later: a separate lightweight picker app with barcode scanning.
 7. **Rider app** wording tweaks, then a pilot with one dark store in Knowledge Park.
 
 ## Open decisions for the owner
+
+All answered; see "Owner decisions" at the top. Original questions, for reference:
 
 1. Own dark stores (Blinkit model) or partner kirana shops? This plan assumes own dark stores; kirana partners would reuse the restaurant onboarding flow instead.
 2. One active order per customer overall, or one per section?
