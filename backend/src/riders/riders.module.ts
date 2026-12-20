@@ -7,6 +7,8 @@ import { RiderOffersService } from './rider-offers.service';
 import { OfferExpirationWorker } from './offer-expiration.worker';
 import { NotificationService } from './notification.service';
 import { RidersController } from './riders.controller';
+import { GroceryShoppingController } from './grocery-shopping.controller';
+import { GroceryShoppingService } from './grocery-shopping.service';
 import { AdminRidersController } from './admin-riders.controller';
 import { DatabaseModule } from '../database/database.module';
 import { TrackingModule } from '../tracking/tracking.module';
@@ -22,11 +24,12 @@ import { ServiceZonesModule } from '../service-zones/service-zones.module';
     forwardRef(() => TrackingModule),
     forwardRef(() => AdminDashboardModule),
   ],
-  controllers: [RidersController, AdminRidersController],
+  controllers: [RidersController, GroceryShoppingController, AdminRidersController],
   providers: [
     RidersService,
     RiderAssignmentService,
     RiderOffersService,
+    GroceryShoppingService,
     OfferExpirationWorker,
     NotificationService,
   ],

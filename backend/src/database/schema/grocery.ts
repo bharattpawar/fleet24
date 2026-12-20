@@ -17,7 +17,7 @@ import { relations, sql } from 'drizzle-orm';
 import { reimbursementStatusEnum } from './enums';
 import { riders } from './deliveries';
 import { orders } from './orders';
-import { mediaAssets } from './media';
+import { bytea } from './media';
 
 /**
  * Grocery vertical (see "Owner decisions" in docs/GROCERY_VERTICAL_ARCHITECTURE.md). Riders buy the
@@ -113,6 +113,31 @@ export const kiranaShops = pgTable(
 ).enableRLS();
 
 /**
+ * Bill photos are private: only the rider who uploaded one and admins may read it. They are kept
+ * apart from media_assets because everything there is public to anyone who has the id.
+ */
+export const groceryBillPhotos = pgTable(
+  'grocery_bill_photos',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => orders.id, { onDelete: 'restrict' }),
+    riderId: uuid('rider_id').references(() => riders.id, { onDelete: 'set null' }),
+    sha256: varchar('sha256', { length: 64 }).notNull(),
+    mimeType: varchar('mime_type', { length: 20 }).notNull(),
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    data: bytea('data').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('grocery_bill_photos_order_rider_sha_idx').on(table.orderId, table.riderId, table.sha256),
+  ],
+).enableRLS();
+
+/**
  * One row per shop bill. An order has several when the rider buys a missing item at another shop.
  * The rider pays with their own UPI and Fleet24 reimburses them later.
  */
@@ -133,7 +158,7 @@ export const groceryPurchases = pgTable(
     shopLongitude: numeric('shop_longitude', { precision: 10, scale: 7 }),
     /** NULL until the rider enters the bill. */
     billTotal: numeric('bill_total', { precision: 10, scale: 2 }),
-    billPhotoMediaId: uuid('bill_photo_media_id').references(() => mediaAssets.id, { onDelete: 'set null' }),
+    billPhotoId: uuid('bill_photo_id').references(() => groceryBillPhotos.id, { onDelete: 'restrict' }),
     /** [{ orderItemId, quantity }] bought on this bill. */
     itemsFound: jsonb('items_found')
       .$type<GroceryPurchaseItem[]>()
@@ -154,6 +179,7 @@ export const groceryPurchases = pgTable(
   (table) => [
     index('grocery_purchases_order_id_idx').on(table.orderId),
     index('grocery_purchases_rider_id_idx').on(table.riderId),
+    uniqueIndex('grocery_purchases_bill_photo_id_idx').on(table.billPhotoId),
     index('grocery_purchases_reimbursement_status_idx').on(table.reimbursementStatus),
     check('grocery_purchases_bill_total_valid', sql`${table.billTotal} IS NULL OR ${table.billTotal} >= 0`),
     check(
@@ -198,8 +224,8 @@ export const groceryPurchasesRelations = relations(groceryPurchases, ({ one }) =
     fields: [groceryPurchases.kiranaShopId],
     references: [kiranaShops.id],
   }),
-  billPhoto: one(mediaAssets, {
-    fields: [groceryPurchases.billPhotoMediaId],
-    references: [mediaAssets.id],
+  billPhoto: one(groceryBillPhotos, {
+    fields: [groceryPurchases.billPhotoId],
+    references: [groceryBillPhotos.id],
   }),
 }));

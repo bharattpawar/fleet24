@@ -2,7 +2,7 @@ import { customType, index, integer, pgTable, primaryKey, timestamp, uuid, varch
 import { users } from './users';
 import { restaurantOutlets } from './restaurants';
 
-const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
+export const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
 
 /**
  * Images uploaded by admins for the customer Home (banners, tiles, shortcuts, cuisine photos, outlet covers).
