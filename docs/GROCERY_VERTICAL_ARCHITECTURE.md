@@ -1,7 +1,8 @@
 # Fleet24: adding a Grocery vertical (Blinkit-style) next to Restaurants
 
 Status: the schema and the customer APIs (catalogue, cart, checkout) are built. Checkout is switched
-off until the rider shopping flow exists. The rest is a proposal.
+off until the rider app and finance are ready. Rider shopping APIs are built; see step 5.
+The rest is a proposal.
 
 ## Owner decisions (19 Dec 2026)
 
@@ -161,13 +162,16 @@ Option B later: a separate lightweight picker app with barcode scanning.
    The migration is hand-written: Drizzle snapshots stop at 0014, so `db:generate` would re-create existing objects.
    Seed: one "Fleet24 Grocery" outlet and 20 sample products; `kirana_shops` is left empty until real shops are added.
    Existing food cart code and customer restaurant discovery are scoped to `vertical = 'restaurant'`.
-   Before bill photos are uploaded: `media_assets` are served publicly by id, so private access for bills must be added.
+   Bill photos are private (migration `0035_grocery_bill_photos`), not in the public `media_assets`.
 2. **Customer catalogue APIs** (done): `GET /grocery/home`, `/categories`, `/products`, `/products/:id`. Admin CRUD is still to do.
 3. **Cart and checkout** (done, checkout off): `GET`/`DELETE /grocery/cart`, `PUT /grocery/cart/items/:productId`, `POST /grocery/orders`.
    Active-order checks are per vertical, and the acceptance timeout never auto-cancels a grocery order.
-   `GROCERY_CHECKOUT_ENABLED` (default `false`) must stay off until something moves a paid grocery order past `placed`: no restaurant accepts it, and riders are only dispatched from `confirmed`.
+   `GROCERY_CHECKOUT_ENABLED` (default `false`) must stay off until the rider app can shop and finance handles grocery (see step 5).
 4. **Customer app**: Food/Grocery switch and grocery browsing, cart and checkout reuse.
-5. **Picking** flow (store mode) → hands off to existing dispatch.
+5. **Rider shopping APIs** (done; replaces the picking flow): payment confirms the order and dispatch assigns a rider near the shop.
+   The rider starts (`/arrived`), saves one purchase per shop (`PUT /riders/orders/:orderId/grocery/purchases/:purchaseId`) and finishes (`/pickup`), which is refused while items are missing.
+   Still open before checkout is switched on: keep Fleet24 Grocery out of restaurant settlements and delivery credits,
+   repay riders for bills, record item total minus bills, and decide what happens when an item cannot be found anywhere.
 6. **Admin**: vertical filter, products, inventory, stores.
 7. **Rider app** wording tweaks, then a pilot with one dark store in Knowledge Park.
 
