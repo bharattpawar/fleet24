@@ -69,6 +69,7 @@ type Fault =
 
 const mockServer = {
   outletId: 'outlet-1' as string,
+  activeOrder: null as object | null,
   items: [] as Array<{ id: string; menuItemId: string; quantity: number }>,
   unavailable: new Set<string>(),
   calls: [] as string[],
@@ -84,6 +85,7 @@ const mockServer = {
     this.voided = new Set();
     this.sentIds = [];
     this.outletId = 'outlet-1';
+    this.activeOrder = null;
     this.items = [];
     this.unavailable = new Set();
     this.calls = [];
@@ -132,7 +134,7 @@ const mockServer = {
       this.voided.add(settle[1]);
       return { outcome: 'cancelled' };
     }
-    if (method === 'GET' && path === '/orders/active') return { hasActiveOrder: false, activeOrder: null };
+    if (method === 'GET' && path === '/orders/active') return { hasActiveOrder: !!this.activeOrder, activeOrder: this.activeOrder };
     if (method === 'GET' && path.startsWith('/cart/delivery-estimate')) return { deliveryEta: null };
     if (method === 'POST' && path === '/orders') {
       return { id: 'order-1', orderNumber: 'F24-1', status: 'pending_payment', totalPayable: '130.00', deliveryAddressSnapshot: mockAddress };
@@ -682,6 +684,19 @@ describe('CartScreen checkout (real screen, mocked surroundings)', () => {
     });
     await settle();
   };
+
+  it('mentions an active food order, but not an active grocery order', async () => {
+    const order = { id: 'o1', orderNumber: 'F24-9', status: 'accepted', restaurantName: 'Kulcha Hub', outletName: 'Alpha', totalPayable: '100.00', itemCount: 1, createdAt: '2026-12-01T10:00:00Z' };
+    seed();
+    mockServer.activeOrder = { ...order, vertical: 'grocery' };
+    await mountScreen();
+    expect(texts()).not.toContain('F24-9');
+    act(() => renderer.unmount());
+
+    mockServer.activeOrder = order;
+    await mountScreen();
+    expect(texts()).toContain('F24-9');
+  });
 
   it('is disabled and reads "Updating cart…" while a change is pending, then works once confirmed', async () => {
     seed();

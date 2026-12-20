@@ -10,10 +10,13 @@ import {
 import { colors, spacing, borderRadius } from '../theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
 import { Button } from './Button';
+import { orderWording, type OrderVertical } from '../utils/orderWording';
 
 export interface ActiveOrderSummary {
   id: string;
   orderNumber: string;
+  /** Missing on older servers, which only have restaurant orders. */
+  vertical?: OrderVertical;
   status: string;
   placedAt?: string;
   totalPayable?: string;
@@ -36,15 +39,16 @@ export const ActiveOrderWarningModal: React.FC<ActiveOrderWarningModalProps> = (
   onClose,
 }) => {
   if (!activeOrder) return null;
+  const words = orderWording(activeOrder.vertical);
 
   const formatStatus = (st: string) => {
     switch (st) {
       case 'placed':
         return 'Order Confirmed';
       case 'confirmed':
-        return 'Accepted by Restaurant';
+        return words.accepted;
       case 'preparing':
-        return 'Food Being Prepared';
+        return words.preparing;
       case 'ready_for_pickup':
         return 'Ready for Pickup';
       case 'out_for_delivery':
@@ -76,7 +80,7 @@ export const ActiveOrderWarningModal: React.FC<ActiveOrderWarningModalProps> = (
             {/* Status Card */}
             <View style={styles.statusCard}>
               <View style={styles.statusRow}>
-                <Ionicons name="restaurant-outline" size={16} color={colors.primary} />
+                <Ionicons name={words.icon} size={16} color={colors.primary} />
                 <Text style={styles.restaurantText} numberOfLines={1}>
                   {activeOrder.restaurantName || 'Active Restaurant'}
                   {activeOrder.outletName ? ` (${activeOrder.outletName})` : ''}

@@ -107,7 +107,8 @@ export const CartScreen: React.FC<CartScreenProps> = ({
         hasActiveOrder: boolean;
         activeOrder: ActiveOrderSummary | null;
       }>('/orders/active');
-      if (res && res.hasActiveOrder && res.activeOrder) {
+      // An active grocery order does not hold up a food order.
+      if (res && res.hasActiveOrder && res.activeOrder && res.activeOrder.vertical !== 'grocery') {
         setActiveOrder(res.activeOrder);
       } else {
         setActiveOrder(null);
