@@ -624,6 +624,9 @@ export class PaymentsService {
             reason: `Payment capture verified via ${source}`,
           });
 
+          isGrocery = currentOrder.vertical === 'grocery';
+          if (isGrocery) await this.sendGroceryToDispatch(tx, currentOrder.id);
+
           const safeItems = currentOrder.items
             ? currentOrder.items.map((i: any) => ({
                 name: i.nameSnapshot || i.name || 'Item',
@@ -631,7 +634,6 @@ export class PaymentsService {
               }))
             : [];
 
-          isGrocery = currentOrder.vertical === 'grocery';
           orderToNotify = {
             orderId: currentOrder.id,
             orderNumber: currentOrder.orderNumber,
@@ -655,7 +657,7 @@ export class PaymentsService {
         return {
           orderId: currentOrder.id,
           orderNumber: currentOrder.orderNumber,
-          orderStatus: placedOrder ? 'placed' : finalOrder?.status ?? currentOrder.status,
+          orderStatus: placedOrder && !isGrocery ? 'placed' : finalOrder?.status ?? currentOrder.status,
           paymentId: currentPayment.id,
           paymentStatus: 'captured',
           amount: currentPayment.amount,
@@ -686,7 +688,8 @@ export class PaymentsService {
     });
 
     // 8. Post-commit notification dispatch (Guaranteed only after DB transaction commits successfully and only if placed)
-    if (result.orderToNotify && this.trackingPublisher) {
+    // No outlet accepts a grocery order, so only food is announced to one.
+    if (result.orderToNotify && !isGrocery && this.trackingPublisher) {
       try {
         this.trackingPublisher.publishOrderCreated(result.orderToNotify.outletId, {
           ...result.orderToNotify,
@@ -701,7 +704,7 @@ export class PaymentsService {
 
     if (result.orderToNotify && this.notificationService) {
       const { orderId, orderNumber, outletId, customerId, itemCount } = result.orderToNotify;
-      if (outletId && this.notificationService.notifyOutletStaff) {
+      if (outletId && !isGrocery && this.notificationService.notifyOutletStaff) {
         this.notificationService
           .notifyOutletStaff({
             outletId,
@@ -721,7 +724,7 @@ export class PaymentsService {
             orderId,
             type: 'order_placed',
             title: 'Order Placed',
-            body: `Payment confirmed for order ${orderNumber}.${isGrocery ? '' : ' Waiting for the restaurant to confirm.'}`,
+            body: `Payment confirmed for order ${orderNumber}.${isGrocery ? ' Finding a delivery partner.' : ' Waiting for the restaurant to confirm.'}`,
             data: { orderNumber },
           })
           .catch(() => {});
@@ -729,6 +732,31 @@ export class PaymentsService {
     }
 
     return result;
+  }
+
+  /**
+   * No shop accepts a grocery order, so payment itself confirms it. The unassigned delivery is
+   * what the dispatch worker looks for, and it commits together with the payment: a crash after
+   * this point cannot leave a paid order without a rider search.
+   */
+  private async sendGroceryToDispatch(tx: any, orderId: string): Promise<void> {
+    const now = new Date();
+    await tx
+      .update(schema.orders)
+      .set({ status: 'confirmed', confirmedAt: now, updatedAt: now })
+      .where(eq(schema.orders.id, orderId));
+    await tx.insert(schema.orderStatusHistory).values({
+      orderId,
+      previousStatus: 'placed',
+      newStatus: 'confirmed',
+      reason: 'Grocery order sent to riders after payment',
+      // now() is fixed for the transaction; this keeps the row after 'placed' in the history.
+      createdAt: sql`clock_timestamp()`,
+    });
+    await tx
+      .insert(schema.deliveries)
+      .values({ orderId, status: 'unassigned' })
+      .onConflictDoNothing({ target: schema.deliveries.orderId });
   }
 
   /**

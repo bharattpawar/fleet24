@@ -60,6 +60,8 @@ export interface ReleaseDeliveryResult {
   message: string;
 }
 
+import { hasBoughtGroceries, pickupPoint } from './grocery-progress';
+
 const SUPERSEDED_OFFER_REASON = 'Superseded by direct assignment';
 
 @Injectable()
@@ -364,7 +366,7 @@ export class RiderAssignmentService {
       };
       statusUpdated?: Parameters<TrackingPublisherService['publishStatusUpdated']>[0];
       riderAssignedPayload?: Parameters<TrackingPublisherService['publishRiderAssigned']>[0];
-      notifyParties?: { orderId: string; deliveryId: string };
+      notifyParties?: { orderId: string; deliveryId: string; isGrocery: boolean };
     } = {};
 
     const assignmentResult = await this.db.transaction(async (tx) => {
@@ -469,8 +471,10 @@ export class RiderAssignmentService {
       const outletLat = Number(outlet.latitude);
       const outletLon = Number(outlet.longitude);
 
-      // 4. Rank eligible riders (unlocked read), nearest first
-      const { rankedCandidates } = await this.findBestCandidateRider(outletLat, outletLon, orderId, tx);
+      // 4. Rank eligible riders (unlocked read), nearest to where they have to go first
+      const isGrocery = order.vertical === 'grocery';
+      const pickup = pickupPoint(order, outlet);
+      const { rankedCandidates } = await this.findBestCandidateRider(pickup.latitude, pickup.longitude, orderId, tx);
       const shortlist = rankedCandidates.slice(0, RiderAssignmentService.MAX_CANDIDATES_TO_TRY);
 
       const now = new Date();
@@ -635,7 +639,9 @@ export class RiderAssignmentService {
         deliveryId: deliveryRecord.id,
         type: 'delivery_assigned',
         title: 'New delivery assigned',
-        body: `Order ${order.orderNumber} is assigned to you. Head to ${outlet.name} for pickup.`,
+        body: isGrocery
+          ? `Grocery order ${order.orderNumber} is assigned to you. Open it to see the items to buy.`
+          : `Order ${order.orderNumber} is assigned to you. Head to ${outlet.name} for pickup.`,
         data: {
           orderNumber: order.orderNumber,
           distanceMeters: chosen.distanceMeters,
@@ -665,7 +671,7 @@ export class RiderAssignmentService {
         message: 'A delivery partner has been assigned',
       };
 
-      postCommit.notifyParties = { orderId: order.id, deliveryId: deliveryRecord.id };
+      postCommit.notifyParties = { orderId: order.id, deliveryId: deliveryRecord.id, isGrocery };
 
       postCommit.riderAssignedPayload = {
         orderId: order.id,
@@ -727,13 +733,15 @@ export class RiderAssignmentService {
 
     // The customer and the restaurant are told only about a NEW assignment, after the commit.
     if (postCommit.notifyParties) {
-      const { orderId: notifiedOrderId, deliveryId } = postCommit.notifyParties;
+      const { orderId: notifiedOrderId, deliveryId, isGrocery } = postCommit.notifyParties;
       this.notificationService
         .notifyCustomerForOrder?.({
           orderId: notifiedOrderId,
           type: 'rider_assigned',
           title: 'Delivery Partner Assigned',
-          body: 'A delivery partner is assigned to your order and is heading to the restaurant.',
+          body: isGrocery
+            ? 'A delivery partner is assigned and will buy your items.'
+            : 'A delivery partner is assigned to your order and is heading to the restaurant.',
           data: { deliveryId },
         })
         ?.catch(() => undefined);
@@ -810,6 +818,13 @@ export class RiderAssignmentService {
 
       if (!RiderAssignmentService.DISPATCHABLE_ORDER_STATUSES.includes(order.status)) {
         throw new BadRequestException(`Order is in status '${order.status}' and cannot be reassigned.`);
+      }
+
+      // The rider paid for these items and has them, so another rider cannot take over.
+      if (order.vertical === 'grocery' && (await hasBoughtGroceries(tx, orderId))) {
+        throw new BadRequestException(
+          'Items for this order have already been bought, so it cannot be reassigned automatically. Contact support so the delivery can be resolved.',
+        );
       }
 
       const now = new Date();

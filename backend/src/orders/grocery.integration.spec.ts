@@ -239,6 +239,7 @@ describe('Grocery catalogue, cart and checkout (database)', () => {
       .where(eq(schema.orders.customerId, customerId));
     const ids = mine.map((order) => order.id);
     if (ids.length) {
+      await db.delete(schema.deliveries).where(inArray(schema.deliveries.orderId, ids));
       await db.delete(schema.payments).where(inArray(schema.payments.orderId, ids));
       await db.delete(schema.auditLogs).where(inArray(schema.auditLogs.entityId, ids));
       await db.delete(schema.orders).where(inArray(schema.orders.id, ids));
@@ -661,7 +662,10 @@ describe('Grocery catalogue, cart and checkout (database)', () => {
           vertical === 'grocery' ? groceryCart.setItem(customerId, productIds.onion, 1) : addFood();
         await fill();
         const order = await checkout(vertical);
-        expect(await capture(order.id)).toMatchObject({ orderStatus: 'placed', isConflict: false });
+        expect(await capture(order.id)).toMatchObject({
+          orderStatus: vertical === 'grocery' ? 'confirmed' : 'placed',
+          isConflict: false,
+        });
         await fill();
         await expect(checkout(vertical)).rejects.toMatchObject({
           response: { code: 'ACTIVE_ORDER_IN_PROGRESS' },
@@ -670,7 +674,12 @@ describe('Grocery catalogue, cart and checkout (database)', () => {
       const active = await db
         .select()
         .from(schema.orders)
-        .where(and(eq(schema.orders.customerId, customerId), eq(schema.orders.status, 'placed')));
+        .where(
+          and(
+            eq(schema.orders.customerId, customerId),
+            inArray(schema.orders.status, ['placed', 'confirmed']),
+          ),
+        );
       expect(active.map((order) => order.vertical).sort()).toEqual(['grocery', 'restaurant']);
     });
 
@@ -680,7 +689,7 @@ describe('Grocery catalogue, cart and checkout (database)', () => {
         await groceryCart.setItem(customerId, productIds.onion, 1);
         ids.push((await checkout('grocery')).id);
       }
-      expect(await capture(ids[0])).toMatchObject({ orderStatus: 'placed' });
+      expect(await capture(ids[0])).toMatchObject({ orderStatus: 'confirmed' });
       await expect(payments.createPaymentSession(customerId, ids[1])).rejects.toMatchObject({
         response: { code: 'ACTIVE_ORDER_IN_PROGRESS' },
       });
@@ -707,7 +716,7 @@ describe('Grocery catalogue, cart and checkout (database)', () => {
         0,
       );
       expect(await orders.autoCancelUnacceptedOrders(10, 20, { outletId: foodOutletId })).toBe(1);
-      expect((await orderRow(grocery.id)).status).toBe('placed');
+      expect((await orderRow(grocery.id)).status).toBe('confirmed');
       expect((await orderRow(food.id)).status).toBe('cancelled');
     });
   });
