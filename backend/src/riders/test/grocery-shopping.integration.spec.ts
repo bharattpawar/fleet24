@@ -44,7 +44,7 @@ describe('Grocery shopping (database)', () => {
   const notifications = {
     notifyRider: jest.fn(async () => undefined),
     notifyCustomer: jest.fn(async () => undefined),
-    notifyCustomerForOrder: jest.fn(async (_message: any) => undefined),
+    notifyCustomerForOrder: jest.fn<Promise<void>, [any]>(async () => undefined),
     notifyOutletForOrder: jest.fn(async () => undefined),
     notifyOutletStaff: jest.fn(async () => undefined),
   };
