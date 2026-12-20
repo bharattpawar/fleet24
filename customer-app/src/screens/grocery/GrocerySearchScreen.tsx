@@ -40,6 +40,7 @@ export function GrocerySearchScreen({ query, onQuery, onOpenProduct, onBack, onV
           style={styles.input}
           value={query}
           onChangeText={onQuery}
+          maxLength={60}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           placeholder="Search for groceries"

@@ -10,7 +10,7 @@ export * from './groceryTypes';
  */
 export const GROCERY_USE_SAMPLE_DATA = true;
 
-function queryString(query: GroceryProductQuery): string {
+function queryString(query: GroceryProductQuery | { addressId?: string }): string {
   const parts = Object.entries(query)
     .filter(([, value]) => value?.trim())
     .map(([key, value]) => `${key}=${encodeURIComponent(value!.trim())}`);
@@ -23,9 +23,9 @@ export const groceryHttpApi: GroceryApi = {
   getCategories: () => apiRequest<GroceryCategory[]>('/grocery/categories'),
   getProducts: query => apiRequest<GroceryProduct[]>('/grocery/products' + queryString(query)),
   getProduct: id => apiRequest<GroceryProduct>(`/grocery/products/${encodeURIComponent(id)}`),
-  getCart: () => apiRequest<GroceryCart>('/grocery/cart'),
-  setCartItem: (productId, quantity) =>
-    apiRequest<GroceryCart>(`/grocery/cart/items/${encodeURIComponent(productId)}`, {
+  getCart: addressId => apiRequest<GroceryCart>('/grocery/cart' + queryString({ addressId })),
+  setCartItem: (productId, quantity, addressId) =>
+    apiRequest<GroceryCart>(`/grocery/cart/items/${encodeURIComponent(productId)}${queryString({ addressId })}`, {
       method: 'PUT',
       body: JSON.stringify({ quantity }),
     }),

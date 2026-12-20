@@ -20,4 +20,11 @@ describe('grocery HTTP API', () => {
     await groceryHttpApi.setCartItem('p1', 2);
     expect(request).toHaveBeenCalledWith('/grocery/cart/items/p1', { method: 'PUT', body: '{"quantity":2}' });
   });
+
+  it('sends the delivery address with the cart, and nothing without one', async () => {
+    await groceryHttpApi.getCart('a1');
+    await groceryHttpApi.getCart();
+    await groceryHttpApi.setCartItem('p1', 2, 'a1');
+    expect(request.mock.calls.map(call => call[0])).toEqual(['/grocery/cart?addressId=a1', '/grocery/cart', '/grocery/cart/items/p1?addressId=a1']);
+  });
 });

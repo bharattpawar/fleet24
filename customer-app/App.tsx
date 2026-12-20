@@ -312,11 +312,11 @@ export default function App() {
     <SafeAreaProvider style={{ backgroundColor: '#FFFFFF' }}>
       <AuthProvider>
         <CartProvider>
-          <GroceryCartProvider>
-            <DeliveryLocationProvider>
+          <DeliveryLocationProvider>
+            <GroceryCartProvider>
               <MainApp fontsReady={fontsLoaded || Boolean(fontError)} />
-            </DeliveryLocationProvider>
-          </GroceryCartProvider>
+            </GroceryCartProvider>
+          </DeliveryLocationProvider>
         </CartProvider>
       </AuthProvider>
     </SafeAreaProvider>

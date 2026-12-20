@@ -1,5 +1,6 @@
 import React from 'react';
 import { ScrollView, Text, View } from 'react-native';
+import { ApiError } from '../../api/client';
 import { groceryApi } from '../../api/grocery';
 import { GroceryAddControl } from '../../components/grocery/GroceryAddControl';
 import { GroceryImage } from '../../components/grocery/GroceryImage';
@@ -16,12 +17,17 @@ export function GroceryProductScreen({ productId, onBack, onViewCart, onRequireA
   onViewCart: () => void;
   onRequireAuth: () => void;
 }) {
-  const { data: product, isLoading, retry } = useGroceryData(`product-${productId}`, () => groceryApi.getProduct(productId));
+  const { data: product, error, isLoading, retry } = useGroceryData(`product-${productId}`, () => groceryApi.getProduct(productId));
+
+  // The server answers 404 for an unknown product and 400 for an id it cannot read.
+  const isMissing = error instanceof ApiError && (error.statusCode === 404 || error.statusCode === 400);
 
   return (
     <View style={styles.container}>
       <GroceryNavBar title="Product details" onBack={onBack} onViewCart={onViewCart} />
-      {isLoading ? <GroceryLoading /> : !product ? (
+      {isLoading ? <GroceryLoading /> : isMissing ? (
+        <GroceryMessage title="Product not found" text="It may no longer be sold here." />
+      ) : !product ? (
         <GroceryMessage title="Couldn’t load this product" text="Please try again in a moment." onRetry={retry} />
       ) : (
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
