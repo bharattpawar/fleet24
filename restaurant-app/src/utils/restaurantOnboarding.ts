@@ -1,5 +1,7 @@
 /** Restaurant self-registration: form rules (mirroring the backend), cuisine options and screen gate. */
 
+import type { PartnerVertical } from './partnerWording';
+
 export type ApplicationStatus = 'none' | 'pending' | 'approved' | 'rejected' | 'suspended';
 export type RestaurantGate = 'login' | 'register' | 'pending' | 'rejected' | 'suspended' | 'app';
 
@@ -37,6 +39,7 @@ export function restaurantGate(input: RestaurantGateInput): RestaurantGate {
 }
 
 export interface RestaurantRegistrationForm {
+  vertical: PartnerVertical;
   restaurantName: string;
   cuisines: string[];
   ownerName: string;
@@ -58,6 +61,7 @@ export interface RestaurantRegistrationForm {
 export type RestaurantFormErrors = Partial<Record<keyof RestaurantRegistrationForm, string>>;
 
 export const emptyRestaurantForm = (): RestaurantRegistrationForm => ({
+  vertical: 'restaurant',
   restaurantName: '',
   cuisines: [],
   ownerName: '',
@@ -82,12 +86,15 @@ const upper = (v: string) => noSpaces(v).toUpperCase();
 /** Same checks the server runs, so people see mistakes before submitting. */
 export function validateRestaurantForm(form: RestaurantRegistrationForm, today = new Date()): RestaurantFormErrors {
   const e: RestaurantFormErrors = {};
+  const placeName = form.vertical === 'grocery' ? 'shop' : 'restaurant';
   const name = form.restaurantName.trim();
-  if (name.length < 2) e.restaurantName = 'Enter your restaurant name.';
-  else if (name.length > 100) e.restaurantName = 'Restaurant name is too long.';
+  if (name.length < 2) e.restaurantName = `Enter your ${placeName} name.`;
+  else if (name.length > 100) e.restaurantName = `${placeName === 'shop' ? 'Shop' : 'Restaurant'} name is too long.`;
 
-  if (form.cuisines.length === 0) e.cuisines = 'Pick at least one cuisine.';
-  else if (form.cuisines.length > MAX_CUISINES) e.cuisines = `Pick up to ${MAX_CUISINES} cuisines.`;
+  if (form.vertical === 'restaurant') {
+    if (form.cuisines.length === 0) e.cuisines = 'Pick at least one cuisine.';
+    else if (form.cuisines.length > MAX_CUISINES) e.cuisines = `Pick up to ${MAX_CUISINES} cuisines.`;
+  }
 
   if (form.ownerName.trim().length < 2) e.ownerName = "Enter the owner's full name.";
   if (form.ownerEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.ownerEmail.trim())) {
@@ -126,14 +133,19 @@ export function validateRestaurantForm(form: RestaurantRegistrationForm, today =
   return e;
 }
 
-/** Body for POST /restaurant-onboarding. Only call after validateRestaurantForm passes. */
-export function toApplicationPayload(form: RestaurantRegistrationForm) {
+/**
+ * Body for POST /restaurant-onboarding. Only call after validateRestaurantForm passes.
+ * The server keeps the earlier type when none is sent, so changing back to restaurant must say so.
+ */
+export function toApplicationPayload(form: RestaurantRegistrationForm, previousVertical?: PartnerVertical) {
+  const isGrocery = form.vertical === 'grocery';
   const gstin = upper(form.gstin);
   const email = form.ownerEmail.trim();
   const expiry = form.fssaiExpiry.trim();
   return {
     restaurantName: form.restaurantName.trim(),
-    cuisines: form.cuisines,
+    ...(isGrocery || previousVertical === 'grocery' ? { vertical: form.vertical } : {}),
+    ...(isGrocery ? {} : { cuisines: form.cuisines }),
     ownerName: form.ownerName.trim(),
     ...(email ? { ownerEmail: email } : {}),
     contactPhone: noSpaces(form.contactPhone),
