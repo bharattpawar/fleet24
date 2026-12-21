@@ -1,4 +1,5 @@
 import { apiRequest } from './client';
+import { withPickupOutlet } from '../utils/activeDelivery';
 
 export interface RiderProfile {
   id: string;
@@ -231,7 +232,8 @@ export const riderApi = {
    * Get active/in-flight deliveries
    */
   async getActiveOrders(): Promise<ActiveDeliveryDetails[]> {
-    return apiRequest<ActiveDeliveryDetails[]>('/riders/orders/active');
+    const deliveries = await apiRequest<ActiveDeliveryDetails[]>('/riders/orders/active');
+    return (deliveries ?? []).map(withPickupOutlet);
   },
 
   /**
