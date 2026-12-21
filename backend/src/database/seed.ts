@@ -10,7 +10,42 @@ dotenv.config();
  * Deterministic UUIDs for idempotent seeding of mock data into PostgreSQL.
  * Format: Standard RFC 4122 v4-shaped strings.
  */
-export const SEED_DATA = {
+interface SeedRestaurant {
+  id: string;
+  /** Left out for food. */
+  vertical?: schema.Vertical;
+  name: string;
+  slug: string;
+  description: string;
+  logoUrl: string | null;
+  isActive: boolean;
+  outlet: {
+    id: string;
+    name: string;
+    phone: string;
+    address: string;
+    latitude: string;
+    longitude: string;
+    deliveryRadiusKm: string;
+    isAcceptingOrders: boolean;
+    isActive: boolean;
+  };
+  categories: Array<{ id: string; name: string; displayOrder: number }>;
+  items: Array<{
+    id: string;
+    categoryId: string;
+    name: string;
+    description: string | null;
+    packSize?: string;
+    basePrice: string;
+    isVeg: boolean;
+    imageUrl: string | null;
+    isAvailable: boolean;
+    override?: { customPrice: string; isAvailable: boolean };
+  }>;
+}
+
+export const SEED_DATA: { restaurants: SeedRestaurant[] } = {
   restaurants: [
     {
       id: 'a1000000-0000-4000-8000-000000000001',
@@ -326,6 +361,133 @@ export const SEED_DATA = {
         },
       ],
     },
+    // Sample partner grocery shop, so the grocery section can be tried in development.
+    {
+      id: 'a2000000-0000-4000-8000-000000000001',
+      vertical: 'grocery',
+      name: 'SAMPLE Grocery Shop (test data)',
+      slug: 'sample-grocery-shop',
+      description: 'Sample grocery shop for testing. Not a real partner.',
+      logoUrl: null,
+      isActive: true,
+      outlet: {
+        id: 'b2000000-0000-4000-8000-000000000001',
+        name: 'SAMPLE Knowledge Park III',
+        phone: '+919811122099',
+        address: 'Sample address, Knowledge Park III',
+        latitude: '28.4735000',
+        longitude: '77.5050000',
+        deliveryRadiusKm: '3.00',
+        isAcceptingOrders: true,
+        isActive: true,
+      },
+      categories: [
+        { id: 'c2000000-0000-4000-8000-000000000001', name: 'Vegetables', displayOrder: 1 },
+        { id: 'c2000000-0000-4000-8000-000000000002', name: 'Atta, Rice & Dal', displayOrder: 2 },
+        { id: 'c2000000-0000-4000-8000-000000000003', name: 'Dairy & Bread', displayOrder: 3 },
+      ],
+      items: [
+        {
+          id: 'd2000000-0000-4000-8000-000000000101',
+          categoryId: 'c2000000-0000-4000-8000-000000000001',
+          name: 'Onion',
+          description: null,
+          packSize: '1 kg',
+          basePrice: '38.00',
+          isVeg: true,
+          imageUrl: null,
+          isAvailable: true,
+        },
+        {
+          id: 'd2000000-0000-4000-8000-000000000102',
+          categoryId: 'c2000000-0000-4000-8000-000000000001',
+          name: 'Potato',
+          description: null,
+          packSize: '1 kg',
+          basePrice: '30.00',
+          isVeg: true,
+          imageUrl: null,
+          isAvailable: true,
+        },
+        {
+          id: 'd2000000-0000-4000-8000-000000000103',
+          categoryId: 'c2000000-0000-4000-8000-000000000001',
+          name: 'Tomato',
+          description: null,
+          packSize: '500 g',
+          basePrice: '28.00',
+          isVeg: true,
+          imageUrl: null,
+          isAvailable: true,
+        },
+        {
+          id: 'd2000000-0000-4000-8000-000000000104',
+          categoryId: 'c2000000-0000-4000-8000-000000000002',
+          name: 'Wheat Atta',
+          description: null,
+          packSize: '5 kg',
+          basePrice: '235.00',
+          isVeg: true,
+          imageUrl: null,
+          isAvailable: true,
+        },
+        {
+          id: 'd2000000-0000-4000-8000-000000000105',
+          categoryId: 'c2000000-0000-4000-8000-000000000002',
+          name: 'Basmati Rice',
+          description: null,
+          packSize: '1 kg',
+          basePrice: '110.00',
+          isVeg: true,
+          imageUrl: null,
+          isAvailable: true,
+        },
+        {
+          id: 'd2000000-0000-4000-8000-000000000106',
+          categoryId: 'c2000000-0000-4000-8000-000000000002',
+          name: 'Toor Dal',
+          description: null,
+          packSize: '500 g',
+          basePrice: '85.00',
+          isVeg: true,
+          imageUrl: null,
+          isAvailable: true,
+        },
+        {
+          id: 'd2000000-0000-4000-8000-000000000107',
+          categoryId: 'c2000000-0000-4000-8000-000000000003',
+          name: 'Toned Milk',
+          description: null,
+          packSize: '500 ml',
+          basePrice: '28.00',
+          isVeg: true,
+          imageUrl: null,
+          isAvailable: true,
+        },
+        {
+          id: 'd2000000-0000-4000-8000-000000000108',
+          categoryId: 'c2000000-0000-4000-8000-000000000003',
+          name: 'Paneer',
+          description: null,
+          packSize: '200 g',
+          basePrice: '90.00',
+          isVeg: true,
+          imageUrl: null,
+          isAvailable: true,
+        },
+        {
+          id: 'd2000000-0000-4000-8000-000000000109',
+          categoryId: 'c2000000-0000-4000-8000-000000000003',
+          name: 'Brown Bread',
+          description: null,
+          packSize: '400 g',
+          basePrice: '50.00',
+          isVeg: true,
+          imageUrl: null,
+          isAvailable: true,
+        },
+      ],
+    },
   ],
 };
 
@@ -388,6 +550,7 @@ async function seedDatabase() {
         await db
           .update(schema.restaurants)
           .set({
+            vertical: rData.vertical ?? 'restaurant',
             name: rData.name,
             description: rData.description,
             logoUrl: rData.logoUrl,
@@ -398,6 +561,7 @@ async function seedDatabase() {
       } else {
         await db.insert(schema.restaurants).values({
           id: restaurantId,
+          vertical: rData.vertical ?? 'restaurant',
           name: rData.name,
           slug: rData.slug,
           description: rData.description,
@@ -416,6 +580,7 @@ async function seedDatabase() {
         await db
           .update(schema.restaurantOutlets)
           .set({
+            vertical: rData.vertical ?? 'restaurant',
             name: rData.outlet.name,
             phone: rData.outlet.phone,
             address: rData.outlet.address,
@@ -431,6 +596,7 @@ async function seedDatabase() {
         await db.insert(schema.restaurantOutlets).values({
           id: rData.outlet.id,
           restaurantId,
+          vertical: rData.vertical ?? 'restaurant',
           name: rData.outlet.name,
           phone: rData.outlet.phone,
           address: rData.outlet.address,
@@ -511,6 +677,7 @@ async function seedDatabase() {
             .set({
               name: item.name,
               description: item.description,
+              packSize: item.packSize ?? null,
               basePrice: item.basePrice,
               isVeg: item.isVeg,
               imageUrl: item.imageUrl,
@@ -526,6 +693,7 @@ async function seedDatabase() {
             categoryId: mappedCatId,
             name: item.name,
             description: item.description,
+            packSize: item.packSize ?? null,
             basePrice: item.basePrice,
             isVeg: item.isVeg,
             imageUrl: item.imageUrl,
