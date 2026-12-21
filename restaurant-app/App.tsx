@@ -88,7 +88,7 @@ const MainNavigator: React.FC = () => {
           <View style={styles.desktopNavInner}>
             <View style={styles.desktopBrandCol}>
               <View style={styles.desktopLogoBox}>
-                <Ionicons name="restaurant" size={18} color={colors.limeAccent} />
+                <Ionicons name={words.ordersIconActive as IconName} size={18} color={colors.limeAccent} />
               </View>
               <View>
                 <Text style={styles.desktopBrandTitle}>Fleet24</Text>
