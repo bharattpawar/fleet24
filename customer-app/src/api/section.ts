@@ -26,3 +26,9 @@ export function onlySection<T extends { vertical?: ServerVertical | null }>(reco
 export function cartForSection<T extends { vertical?: ServerVertical | null }>(cart: T | null, section: Section): T | null {
   return cart && section === 'grocery' && sectionOf(cart) !== 'grocery' ? null : cart;
 }
+
+/** Food and grocery orders in one list, newest first. */
+export function mergeSections<T extends { createdAt: string }>(food: T[], grocery: T[]): T[] {
+  if (!grocery.length) return food;
+  return [...food, ...grocery].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+}

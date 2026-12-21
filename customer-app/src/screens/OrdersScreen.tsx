@@ -20,6 +20,7 @@ import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
 import { apiRequest, API_BASE_URL } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { mergeSections, onlySection, withSection } from '../api/section';
 import { orderWording, type OrderVertical } from '../utils/orderWording';
 import { USE_MOCK_DATA, MOCK_ORDERS } from '../api/mockData';
 import { PAYMENTS_UNAVAILABLE_LABEL, usePaymentsAvailable } from '../api/usePaymentsAvailable';
@@ -89,8 +90,14 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
       return;
     }
     try {
-      const res = await apiRequest<{ orders: OrderItemSummary[] }>('/orders');
-      if (version === requestVersion.current) setOrders(res.orders || []);
+      // The server lists one section per call. A grocery failure must not hide food orders.
+      const [food, grocery] = await Promise.all([
+        apiRequest<{ orders: OrderItemSummary[] }>('/orders'),
+        apiRequest<{ orders: OrderItemSummary[] }>(withSection('/orders', 'grocery')).catch(() => null),
+      ]);
+      if (version === requestVersion.current) {
+        setOrders(previous => mergeSections(food.orders || [], onlySection(grocery ? grocery.orders || [] : previous, 'grocery')));
+      }
     } catch {
       // Keep the last snapshot if a background refresh fails.
     } finally {

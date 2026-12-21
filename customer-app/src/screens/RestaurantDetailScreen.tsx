@@ -19,7 +19,6 @@ import { HomeImage } from '../components/home/HomeImage';
 import { fallbackArt } from '../utils/imageRef';
 import { OutletSummary } from '../components/RestaurantCard';
 import { ItemGridCard } from '../components/ItemGridCard';
-import { withSection } from '../api/section';
 import { useSection } from '../context/SectionContext';
 import { sectionWording } from '../utils/sectionWording';
 import { CartSummaryBar } from '../components/CartSummaryBar';
@@ -87,7 +86,7 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
       }
 
       try {
-        const data = await apiRequest<MenuItemData[]>(withSection(`/public/outlets/${outlet.id}/menu`, section));
+        const data = await apiRequest<MenuItemData[]>(`/public/outlets/${outlet.id}/menu`);
         if (!active) return;
         setItems(data);
 
