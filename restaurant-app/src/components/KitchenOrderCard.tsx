@@ -3,6 +3,7 @@ import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'rea
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/tokens';
 import { KitchenOrderStatus, RestaurantOrder } from '../types';
+import { partnerWording, type PartnerVertical } from '../utils/partnerWording';
 import { appStyles } from '../theme/appStyles';
 
 interface KitchenOrderCardProps {
@@ -17,6 +18,8 @@ interface KitchenOrderCardProps {
   actionLoading?: boolean;
   actionsDisabled?: boolean;
   now?: number;
+  /** The shop's type; grocery orders are packed, not prepared. */
+  vertical?: PartnerVertical;
 }
 
 const statuses: Record<KitchenOrderStatus, [string, string, string]> = {
@@ -43,18 +46,22 @@ function orderAge(createdAt: string, now = Date.now()) {
 
 export function KitchenOrderCard({
   order, mode, selected, onPressDetails, onAccept, onReject, onStartPreparing, onMarkReady,
-  actionLoading, actionsDisabled, now,
+  actionLoading, actionsDisabled, now, vertical,
 }: KitchenOrderCardProps) {
-  const [label, badgeBackground, badgeColor] = statuses[order.status] ??
+  const words = partnerWording(vertical);
+  const [statusLabel, badgeBackground, badgeColor] = statuses[order.status] ??
     [order.status, colors.deliveredLight, colors.deliveredDark];
+  const label = order.status === 'preparing' ? words.preparing : order.status === 'ready_for_pickup' ? words.ready : statusLabel;
+  // A grocery rider is called only once the order is packed, so the shop is told that while it packs.
+  const isBeforeRider = vertical === 'grocery' && order.dispatch?.state === 'not_started' && ['confirmed', 'preparing'].includes(order.status);
   const age = orderAge(order.createdAt, now);
   const itemCount = order.itemCount ?? order.items.length;
   const firstItem = order.items[0];
   const customer = order.customerName || order.customer?.fullName;
   const action = {
     placed: { label: 'Accept order', run: onAccept },
-    confirmed: { label: 'Start preparing', run: onStartPreparing },
-    preparing: { label: 'Mark ready', run: onMarkReady },
+    confirmed: { label: words.startPreparing, run: onStartPreparing },
+    preparing: { label: words.markReady, run: onMarkReady },
   }[order.status as 'placed' | 'confirmed' | 'preparing'];
   const decline = order.status === 'placed' ? onReject : undefined;
   const breakdown: Array<[string, number | string | undefined]> = [
@@ -118,12 +125,12 @@ export function KitchenOrderCard({
           {action && <View style={[styles.actionHint, order.status === 'placed' && styles.newOrderHint]}>
             <Ionicons name={order.status === 'placed' ? 'notifications-outline' : 'time-outline'} size={20} color={colors.primary} />
             <View style={styles.grow}>
-              <Text style={styles.actionHintTitle}>{order.status === 'placed' ? 'New order needs your response' : order.status === 'preparing' ? 'Keep this order moving' : 'Accepted and ready for the kitchen'}</Text>
-              <Text style={styles.meta}>{order.status === 'placed' ? `Received ${age}. Check the items, then accept or decline.` : `Last updated ${orderAge(order.updatedAt, now)}. ${order.status === 'preparing' ? 'Mark ready once everything is packed.' : 'Start preparing when the kitchen begins.'}`}</Text>
+              <Text style={styles.actionHintTitle}>{order.status === 'placed' ? 'New order needs your response' : order.status === 'preparing' ? 'Keep this order moving' : words.acceptedHint}</Text>
+              <Text style={styles.meta}>{order.status === 'placed' ? `Received ${age}. Check the items, then accept or decline.` : `Last updated ${orderAge(order.updatedAt, now)}. ${order.status === 'preparing' ? words.readyHint : words.startHint}`}</Text>
             </View>
           </View>}
           {customer && <Text style={styles.meta}>{customer}</Text>}
-          {order.dispatch && order.dispatch.state !== 'not_started' && order.dispatch.state !== 'cancelled' && (
+          {order.dispatch && (order.dispatch.state !== 'not_started' || isBeforeRider) && order.dispatch.state !== 'cancelled' && (
             <View style={styles.actionHint} accessibilityRole="text">
               <Ionicons name={order.dispatch.state === 'searching' ? 'search-outline' : 'bicycle-outline'} size={20} color={colors.primary} />
               <View style={styles.grow}>

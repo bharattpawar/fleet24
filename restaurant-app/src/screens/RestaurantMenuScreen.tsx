@@ -25,6 +25,7 @@ import { MenuCategory, MenuItem } from '../types';
 import { KitchenHeader } from '../components/KitchenHeader';
 import { discountedPrice, dishDiscountBadge, readDishDiscount, type DishDiscountType } from '../utils/dishDiscount';
 import { appStyles } from '../theme/appStyles';
+import { MAX_PACK_SIZE, partnerWording } from '../utils/partnerWording';
 
 export const RestaurantMenuScreen: React.FC<{ onNavigateToOutlets?: () => void }> = ({
   onNavigateToOutlets,
@@ -32,7 +33,9 @@ export const RestaurantMenuScreen: React.FC<{ onNavigateToOutlets?: () => void }
   const { width } = useWindowDimensions();
   const isWide = width >= 768;
 
-  const { activeOutlet, permissions } = useRestaurantAuth();
+  const { activeOutlet, permissions, vertical } = useRestaurantAuth();
+  const isGrocery = vertical === 'grocery';
+  const words = partnerWording(vertical);
 
   // Data states
   const [categories, setCategories] = useState<MenuCategory[]>([]);
@@ -50,6 +53,7 @@ export const RestaurantMenuScreen: React.FC<{ onNavigateToOutlets?: () => void }
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
   const [formName, setFormName] = useState('');
   const [formPrice, setFormPrice] = useState('');
+  const [formPackSize, setFormPackSize] = useState('');
   const [formDesc, setFormDesc] = useState('');
   const [formCategoryId, setFormCategoryId] = useState('');
   const [formIsVeg, setFormIsVeg] = useState(true);
@@ -148,6 +152,7 @@ export const RestaurantMenuScreen: React.FC<{ onNavigateToOutlets?: () => void }
     setEditingItem(null);
     setFormName('');
     setFormPrice('');
+    setFormPackSize('');
     setFormDesc('');
     setFormCategoryId(categories[0]?.id || '');
     setFormIsVeg(true);
@@ -168,6 +173,7 @@ export const RestaurantMenuScreen: React.FC<{ onNavigateToOutlets?: () => void }
     setEditingItem(item);
     setFormName(item.name);
     setFormPrice(item.effectivePrice?.toString() || item.basePrice?.toString() || item.price?.toString() || '');
+    setFormPackSize(item.packSize || '');
     setFormDesc(item.description || '');
     setFormCategoryId(item.categoryId);
     setFormIsVeg(Boolean(item.isVeg));
@@ -214,6 +220,7 @@ export const RestaurantMenuScreen: React.FC<{ onNavigateToOutlets?: () => void }
         await restaurantApi.updateMenuItem(editingItem.id, {
           name: formName.trim(),
           basePrice: parsedPrice,
+          ...(isGrocery ? { packSize: formPackSize.trim() } : {}),
           description: formDesc.trim() || undefined,
           categoryId: formCategoryId,
           isVeg: formIsVeg,
@@ -225,6 +232,7 @@ export const RestaurantMenuScreen: React.FC<{ onNavigateToOutlets?: () => void }
         const created = await restaurantApi.createMenuItem(activeOutlet.id, {
           name: formName.trim(),
           basePrice: parsedPrice,
+          ...(isGrocery ? { packSize: formPackSize.trim() } : {}),
           description: formDesc.trim() || undefined,
           categoryId: formCategoryId,
           isVeg: formIsVeg,
@@ -284,8 +292,8 @@ export const RestaurantMenuScreen: React.FC<{ onNavigateToOutlets?: () => void }
       <View style={styles.controlHeaderWrapper}>
         <View style={styles.controlHeader}>
           <View style={styles.titleCol}>
-            <Text style={styles.screenTitle}>Menu</Text>
-            <Text style={styles.statsSubtitle}>{items.length} {items.length === 1 ? 'dish' : 'dishes'}</Text>
+            <Text style={styles.screenTitle}>{words.itemsTitle}</Text>
+            <Text style={styles.statsSubtitle}>{items.length} {items.length === 1 ? words.item : words.items}</Text>
           </View>
 
           {permissions.canManageMenu && (
@@ -294,10 +302,10 @@ export const RestaurantMenuScreen: React.FC<{ onNavigateToOutlets?: () => void }
               onPress={openAddItemModal}
               activeOpacity={0.8}
               accessibilityRole="button"
-              accessibilityLabel="Add new dish"
+              accessibilityLabel={words.addItemLabel}
             >
               <Ionicons name="add" size={18} color={colors.textWhite} />
-              <Text style={styles.addButtonText}>Add Dish</Text>
+              <Text style={styles.addButtonText}>{words.addItem}</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -309,7 +317,7 @@ export const RestaurantMenuScreen: React.FC<{ onNavigateToOutlets?: () => void }
           <Ionicons name="search" size={17} color={colors.textSecondary} style={styles.searchIcon} />
           <TextInput
             style={styles.searchInput}
-            placeholder="Search dishes or ingredients..."
+            placeholder={words.searchItems}
             placeholderTextColor={colors.textMuted}
             value={searchQuery}
             onChangeText={setSearchQuery}
@@ -328,7 +336,7 @@ export const RestaurantMenuScreen: React.FC<{ onNavigateToOutlets?: () => void }
         <FlatList
           horizontal
           showsHorizontalScrollIndicator={false}
-          data={[{ id: 'all', name: 'All Dishes', displayOrder: -1, isActive: true, outletId: '' }, ...categories]}
+          data={[{ id: 'all', name: words.allItems, displayOrder: -1, isActive: true, outletId: '' }, ...categories]}
           keyExtractor={(c) => c.id}
           contentContainerStyle={styles.categoriesList}
           renderItem={({ item }) => {
@@ -366,23 +374,23 @@ export const RestaurantMenuScreen: React.FC<{ onNavigateToOutlets?: () => void }
       {loading ? (
         <View style={styles.centerContainer}>
           <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={styles.loadingText}>Fetching menu catalog...</Text>
+          <Text style={styles.loadingText}>{words.loadingItems}</Text>
         </View>
       ) : filteredItems.length === 0 ? (
         <View style={styles.centerContainer}>
           <View style={styles.emptyIconCircle}>
-            <Ionicons name="fast-food-outline" size={38} color={colors.textSecondary} />
+            <Ionicons name={isGrocery ? 'basket-outline' : 'fast-food-outline'} size={38} color={colors.textSecondary} />
           </View>
-          <Text style={styles.emptyTitle}>No Dishes Found</Text>
+          <Text style={styles.emptyTitle}>{words.noItems}</Text>
           <Text style={styles.emptySubtitle}>
             {searchQuery
-              ? `No dishes matching "${searchQuery}".`
-              : 'Add your first food item or select another category.'}
+              ? `No ${words.items} matching "${searchQuery}".`
+              : words.noItemsHint}
           </Text>
           {permissions.canManageMenu && (
             <TouchableOpacity style={styles.emptyAddBtn} onPress={openAddItemModal} activeOpacity={0.8}>
               <Ionicons name="add-circle" size={18} color={colors.textWhite} />
-              <Text style={styles.emptyAddText}>Add First Dish</Text>
+              <Text style={styles.emptyAddText}>{words.addFirstItem}</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -417,8 +425,8 @@ export const RestaurantMenuScreen: React.FC<{ onNavigateToOutlets?: () => void }
                           }}
                         />
                       ) : (
-                        <View style={styles.placeholderThumbnail} accessibilityLabel="No dish photo">
-                          <Ionicons name="restaurant-outline" size={24} color={colors.textSecondary} />
+                        <View style={styles.placeholderThumbnail} accessibilityLabel={words.noPhoto}>
+                          <Ionicons name={isGrocery ? 'basket-outline' : 'restaurant-outline'} size={24} color={colors.textSecondary} />
                         </View>
                       )}
                     </View>
@@ -429,6 +437,7 @@ export const RestaurantMenuScreen: React.FC<{ onNavigateToOutlets?: () => void }
                         </View>
                         <Text style={styles.itemName} numberOfLines={2}>{item.name}</Text>
                       </View>
+                      {isGrocery && item.packSize ? <Text style={styles.itemDesc}>{item.packSize}</Text> : null}
                       {item.description && <Text style={styles.itemDesc} numberOfLines={2}>{item.description}</Text>}
                       <View style={styles.priceContainer}>
                         <Text style={styles.itemPrice}>₹{price}</Text>
@@ -490,10 +499,10 @@ export const RestaurantMenuScreen: React.FC<{ onNavigateToOutlets?: () => void }
             <View style={styles.modalTopRow}>
               <View>
                 <Text style={styles.modalSheetTitle}>
-                  {editingItem ? 'Edit Dish' : 'Add New Dish'}
+                  {editingItem ? words.editItem : words.newItem}
                 </Text>
                 <Text style={styles.modalSheetSub}>
-                  {editingItem ? 'Update catalog details & pricing' : 'Create a new dish for your menu'}
+                  {editingItem ? 'Update catalog details & pricing' : words.newItemHint}
                 </Text>
               </View>
               <TouchableOpacity
@@ -508,10 +517,10 @@ export const RestaurantMenuScreen: React.FC<{ onNavigateToOutlets?: () => void }
 
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.formScroll}>
               {/* Dish Name */}
-              <Text style={styles.fieldLabel}>Dish Name *</Text>
+              <Text style={styles.fieldLabel}>{words.itemName}</Text>
               <TextInput
                 style={[styles.input, fieldErrors.name && styles.inputError]}
-                placeholder="e.g. Paneer Butter Masala"
+                placeholder={words.itemNameExample}
                 placeholderTextColor={colors.textMuted}
                 value={formName}
                 onChangeText={(t) => {
@@ -520,6 +529,21 @@ export const RestaurantMenuScreen: React.FC<{ onNavigateToOutlets?: () => void }
                 }}
               />
               {fieldErrors.name && <Text style={styles.errorText}>{fieldErrors.name}</Text>}
+
+              {isGrocery && (
+                <>
+                  <Text style={styles.fieldLabel}>Pack Size (Optional)</Text>
+                  <TextInput
+                    style={styles.input}
+                    accessibilityLabel="Pack size"
+                    placeholder="e.g. 500 g, 1 L, 6 pcs"
+                    placeholderTextColor={colors.textMuted}
+                    value={formPackSize}
+                    onChangeText={setFormPackSize}
+                    maxLength={MAX_PACK_SIZE}
+                  />
+                </>
+              )}
 
               {/* Price in INR */}
               <Text style={styles.fieldLabel}>Base Price (₹) *</Text>
@@ -539,11 +563,11 @@ export const RestaurantMenuScreen: React.FC<{ onNavigateToOutlets?: () => void }
               {/* Restaurant's own discount on this dish */}
               <View style={styles.modalSwitchRow}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.modalSwitchTitle}>Discount on this dish</Text>
-                  <Text style={styles.modalSwitchSub}>Customers see the old price struck out. Your restaurant gives this discount.</Text>
+                  <Text style={styles.modalSwitchTitle}>{words.discountTitle}</Text>
+                  <Text style={styles.modalSwitchSub}>{words.discountHint}</Text>
                 </View>
                 <Switch
-                  accessibilityLabel="Discount on this dish"
+                  accessibilityLabel={words.discountTitle}
                   value={formDiscountOn}
                   onValueChange={(on) => {
                     setFormDiscountOn(on);
@@ -618,7 +642,7 @@ export const RestaurantMenuScreen: React.FC<{ onNavigateToOutlets?: () => void }
               {fieldErrors.category && <Text style={styles.errorText}>{fieldErrors.category}</Text>}
 
               {/* Food Type (Veg / Non-Veg) */}
-              <Text style={styles.fieldLabel}>Dietary Specification</Text>
+              <Text style={styles.fieldLabel}>{words.foodType}</Text>
               <View style={styles.vegToggleRow}>
                 <TouchableOpacity
                   style={[styles.vegOptionBtn, formIsVeg && styles.vegOptionActive]}
@@ -667,7 +691,7 @@ export const RestaurantMenuScreen: React.FC<{ onNavigateToOutlets?: () => void }
               <Text style={styles.fieldLabel}>Description / Notes (Optional)</Text>
               <TextInput
                 style={[styles.input, styles.textArea]}
-                placeholder="Portion size, spice level, or key ingredients"
+                placeholder={words.descriptionExample}
                 placeholderTextColor={colors.textMuted}
                 multiline
                 numberOfLines={3}
@@ -700,7 +724,7 @@ export const RestaurantMenuScreen: React.FC<{ onNavigateToOutlets?: () => void }
                   <ActivityIndicator size="small" color={colors.textWhite} />
                 ) : (
                   <Text style={styles.submitBtnText}>
-                    {editingItem ? 'Save Changes' : 'Create Dish'}
+                    {editingItem ? 'Save Changes' : words.createItem}
                   </Text>
                 )}
               </TouchableOpacity>
@@ -713,8 +737,8 @@ export const RestaurantMenuScreen: React.FC<{ onNavigateToOutlets?: () => void }
       <Modal visible={categoryModalVisible} transparent animationType="fade">
         <View style={styles.modalOverlay}>
           <View style={styles.smallModalCard}>
-            <Text style={styles.smallModalTitle}>Add Menu Category</Text>
-            <Text style={styles.smallModalSub}>e.g. Starters, Tandoor, Rice Bowls, Beverages</Text>
+            <Text style={styles.smallModalTitle}>{words.addCategory}</Text>
+            <Text style={styles.smallModalSub}>{words.categoryExample}</Text>
 
             <TextInput
               style={styles.input}

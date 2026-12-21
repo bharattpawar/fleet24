@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, Switch, TouchableOpacity, useWindowDimensions }
 import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius } from '../theme/tokens';
 import { useRestaurantAuth } from '../context/RestaurantAuthContext';
+import { partnerWording } from '../utils/partnerWording';
 import { appStyles } from '../theme/appStyles';
 
 interface KitchenHeaderProps {
@@ -13,7 +14,7 @@ interface KitchenHeaderProps {
 }
 
 export const KitchenHeader: React.FC<KitchenHeaderProps> = ({ kitchen, onOutletPress, children }) => {
-  const { activeOutlet, toggleOrderAcceptance, permissions } = useRestaurantAuth();
+  const { activeOutlet, toggleOrderAcceptance, permissions, vertical } = useRestaurantAuth();
 
   const { width } = useWindowDimensions();
   const stacked = width < 650;
@@ -24,7 +25,7 @@ export const KitchenHeader: React.FC<KitchenHeaderProps> = ({ kitchen, onOutletP
   const canToggle = permissions.canToggleOrderAcceptance && hasOutlet && isOutletActive;
 
   const intakeLabel = !hasOutlet ? 'Select an outlet' : !isOutletActive ? 'Outlet inactive' : isAccepting ? 'Accepting orders' : 'Paused';
-  const intakeHint = !hasOutlet ? 'Choose a kitchen to start' : !isOutletActive ? 'Ask an admin to activate it' : isAccepting ? 'Customers can order now' : 'Customers cannot order';
+  const intakeHint = !hasOutlet ? partnerWording(vertical).chooseOutletHint : !isOutletActive ? 'Ask an admin to activate it' : isAccepting ? 'Customers can order now' : 'Customers cannot order';
   const intakeTone = !hasOutlet || !isOutletActive ? styles.intakeMuted : isAccepting ? styles.intakeOn : styles.intakePaused;
 
   if (kitchen) {

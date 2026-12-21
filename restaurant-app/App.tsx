@@ -23,16 +23,19 @@ import { RestaurantProfileScreen } from './src/screens/RestaurantProfileScreen';
 import { RestaurantRegistrationScreen } from './src/screens/RestaurantRegistrationScreen';
 import { RestaurantApplicationStatusScreen } from './src/screens/RestaurantApplicationStatusScreen';
 import { restaurantGate } from './src/utils/restaurantOnboarding';
+import { partnerWording } from './src/utils/partnerWording';
 import { StartupSplash } from './src/components/motion/StartupSplash';
 import { appStyles } from './src/theme/appStyles';
 
+type IconName = keyof typeof Ionicons.glyphMap;
 type MainTab = 'orders' | 'menu' | 'outlets' | 'profile';
 
 const MainNavigator: React.FC = () => {
   const { width } = useWindowDimensions();
   const isWide = width >= 1000;
 
-  const { isAuthenticated, isLoading, applicationStatus } = useRestaurantAuth();
+  const { isAuthenticated, isLoading, applicationStatus, vertical } = useRestaurantAuth();
+  const words = partnerWording(vertical);
   const [currentTab, setCurrentTab] = useState<MainTab>('orders');
   const [isEditingApplication, setIsEditingApplication] = useState(false);
 
@@ -70,8 +73,8 @@ const MainNavigator: React.FC = () => {
   }
 
   const navItems: Array<{ key: MainTab; label: string; icon: keyof typeof Ionicons.glyphMap; iconActive: keyof typeof Ionicons.glyphMap }> = [
-    { key: 'orders', label: 'Kitchen', icon: 'restaurant-outline', iconActive: 'restaurant' },
-    { key: 'menu', label: 'Menu & Stock', icon: 'fast-food-outline', iconActive: 'fast-food' },
+    { key: 'orders', label: words.ordersTab, icon: words.ordersIcon as IconName, iconActive: words.ordersIconActive as IconName },
+    { key: 'menu', label: words.itemsTab, icon: words.itemsIcon as IconName, iconActive: words.itemsIconActive as IconName },
     { key: 'outlets', label: 'Outlets', icon: 'storefront-outline', iconActive: 'storefront' },
     { key: 'profile', label: 'Profile', icon: 'person-outline', iconActive: 'person' },
   ];
@@ -89,7 +92,7 @@ const MainNavigator: React.FC = () => {
               </View>
               <View>
                 <Text style={styles.desktopBrandTitle}>Fleet24</Text>
-                <Text style={styles.desktopBrandSub}>Restaurant Operations</Text>
+                <Text style={styles.desktopBrandSub}>{words.operations}</Text>
               </View>
             </View>
 
@@ -177,7 +180,7 @@ const MainNavigator: React.FC = () => {
                     isActive ? styles.navLabelActive : null,
                   ]}
                 >
-                  {tab.label === 'Menu & Stock' ? 'Menu' : tab.label}
+                  {tab.key === 'menu' ? words.itemsTabShort : tab.label}
                 </Text>
                 {isActive && <View style={styles.navIndicator} />}
               </TouchableOpacity>

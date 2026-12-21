@@ -175,6 +175,7 @@ export const restaurantApi = {
       name: string;
       description?: string;
       basePrice: number;
+      packSize?: string;
       isVeg?: boolean;
       imageUrl?: string;
       isAvailable?: boolean;
@@ -193,6 +194,8 @@ export const restaurantApi = {
       name?: string;
       description?: string;
       basePrice?: number;
+      /** "" clears it. */
+      packSize?: string;
       isVeg?: boolean;
       imageUrl?: string;
       isAvailable?: boolean;

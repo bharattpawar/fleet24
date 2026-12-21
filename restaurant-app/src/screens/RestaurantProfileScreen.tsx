@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius, minTouchTarget, shadows } from '../theme/tokens';
 import { useRestaurantAuth } from '../context/RestaurantAuthContext';
 import { appStyles } from '../theme/appStyles';
+import { partnerWording } from '../utils/partnerWording';
 
 interface RestaurantProfileScreenProps {
   onNavigateToOutlets?: () => void;
@@ -24,19 +25,20 @@ export const RestaurantProfileScreen: React.FC<RestaurantProfileScreenProps> = (
   const { width } = useWindowDimensions();
   const isWide = width >= 768;
 
-  const { staffUser, activeOutlet, logout, outlets, permissions } = useRestaurantAuth();
+  const { staffUser, activeOutlet, logout, outlets, permissions, vertical } = useRestaurantAuth();
+  const words = partnerWording(vertical);
 
   const handleLogout = () => {
     if (Platform.OS === 'web') {
-      const confirmed = window.confirm('Are you sure you want to log out of this kitchen terminal session?');
+      const confirmed = window.confirm(words.logoutQuestion);
       if (confirmed) {
         logout();
       }
       return;
     }
     Alert.alert(
-      'Log Out Kitchen Partner',
-      'Are you sure you want to log out of this kitchen terminal session?',
+      words.logoutTitle,
+      words.logoutQuestion,
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Log Out', style: 'destructive', onPress: () => logout() },
@@ -56,7 +58,7 @@ export const RestaurantProfileScreen: React.FC<RestaurantProfileScreenProps> = (
   const designationBadge = (() => {
     if (staffUser?.isOwner || staffUser?.resolvedRole === 'owner') {
       return {
-        label: 'RESTAURANT OWNER',
+        label: words.owner,
         color: colors.limeAccent,
         bgColor: 'rgba(217, 240, 120, 0.15)',
         borderColor: 'rgba(217, 240, 120, 0.35)',
@@ -82,7 +84,7 @@ export const RestaurantProfileScreen: React.FC<RestaurantProfileScreenProps> = (
       };
     }
     return {
-      label: (staffUser?.designation || 'KITCHEN CREW').toUpperCase(),
+      label: (staffUser?.designation || words.crew).toUpperCase(),
       color: '#E0E9E2',
       bgColor: 'rgba(255, 255, 255, 0.12)',
       borderColor: 'rgba(255, 255, 255, 0.25)',
@@ -102,7 +104,7 @@ export const RestaurantProfileScreen: React.FC<RestaurantProfileScreenProps> = (
             <View style={styles.activeDot} />
           </View>
 
-          <Text style={styles.userName}>{staffUser?.fullName || 'Restaurant Partner'}</Text>
+          <Text style={styles.userName}>{staffUser?.fullName || words.partner}</Text>
           <Text style={styles.restaurantBrandName}>{staffUser?.restaurantName || 'Fleet24 Partner'}</Text>
           <Text style={styles.userPhone}>{staffUser?.phone || 'No Phone Registered'}</Text>
 
@@ -149,7 +151,7 @@ export const RestaurantProfileScreen: React.FC<RestaurantProfileScreenProps> = (
                   activeOutlet?.isAcceptingOrders ? styles.pillTextOpen : styles.pillTextPaused,
                 ]}
               >
-                {activeOutlet?.isAcceptingOrders ? 'Accepting Orders' : 'Kitchen Paused'}
+                {activeOutlet?.isAcceptingOrders ? 'Accepting Orders' : words.paused}
               </Text>
             </View>
           </View>
@@ -208,14 +210,14 @@ export const RestaurantProfileScreen: React.FC<RestaurantProfileScreenProps> = (
             onPress={onNavigateToOutlets}
             activeOpacity={0.8}
             accessibilityRole="button"
-            accessibilityLabel="Switch operating kitchen"
+            accessibilityLabel={words.switchOutletLabel}
           >
             <View style={styles.actionLeft}>
               <View style={styles.iconSquare}>
                 <Ionicons name="git-network-outline" size={20} color={colors.primary} />
               </View>
               <View>
-                <Text style={styles.actionTitle}>Switch Operating Kitchen</Text>
+                <Text style={styles.actionTitle}>{words.switchOutlet}</Text>
                 <Text style={styles.actionSubtitle}>
                   You have access to {outlets.length} {outlets.length === 1 ? 'outlet terminal' : 'outlet terminals'}
                 </Text>
@@ -231,8 +233,8 @@ export const RestaurantProfileScreen: React.FC<RestaurantProfileScreenProps> = (
           <View style={styles.surfaceCard}>
             <View style={styles.permRow}>
               <View style={styles.permLabelCol}>
-                <Text style={styles.permLabel}>Live Orders & Cooking Flow</Text>
-                <Text style={styles.permSub}>Accept, advance to cooking, and mark ready for pickup</Text>
+                <Text style={styles.permLabel}>{words.ordersPermission}</Text>
+                <Text style={styles.permSub}>{words.ordersPermissionHint}</Text>
               </View>
               <Ionicons
                 name={permissions.canUpdateKitchenStatus ? 'checkmark-circle' : 'close-circle'}
@@ -244,7 +246,7 @@ export const RestaurantProfileScreen: React.FC<RestaurantProfileScreenProps> = (
             <View style={styles.permRow}>
               <View style={styles.permLabelCol}>
                 <Text style={styles.permLabel}>Stock Availability Toggling</Text>
-                <Text style={styles.permSub}>Toggle dishes in-stock or out-of-stock</Text>
+                <Text style={styles.permSub}>{words.stockPermissionHint}</Text>
               </View>
               <Ionicons
                 name={permissions.canToggleItemAvailability ? 'checkmark-circle' : 'close-circle'}
@@ -255,8 +257,8 @@ export const RestaurantProfileScreen: React.FC<RestaurantProfileScreenProps> = (
 
             <View style={styles.permRow}>
               <View style={styles.permLabelCol}>
-                <Text style={styles.permLabel}>Menu Catalog Management</Text>
-                <Text style={styles.permSub}>Add dishes, categories and update base prices</Text>
+                <Text style={styles.permLabel}>{words.itemsPermission}</Text>
+                <Text style={styles.permSub}>{words.itemsPermissionHint}</Text>
               </View>
               <Ionicons
                 name={permissions.canManageMenu ? 'checkmark-circle' : 'close-circle'}
@@ -305,7 +307,7 @@ export const RestaurantProfileScreen: React.FC<RestaurantProfileScreenProps> = (
             </View>
             <View style={[styles.diagRow, { borderBottomWidth: 0 }]}>
               <Text style={styles.diagLabel}>Terminal Application</Text>
-              <Text style={styles.diagVal}>Fleet24 Kitchen OS (v1.0.0)</Text>
+              <Text style={styles.diagVal}>{words.version}</Text>
             </View>
           </View>
         </View>
@@ -316,10 +318,10 @@ export const RestaurantProfileScreen: React.FC<RestaurantProfileScreenProps> = (
           onPress={handleLogout}
           activeOpacity={0.85}
           accessibilityRole="button"
-          accessibilityLabel="Log out of kitchen terminal"
+          accessibilityLabel={words.logoutLabel}
         >
           <Ionicons name="log-out-outline" size={20} color={colors.rejected} />
-          <Text style={styles.logoutText}>Log Out of Kitchen Terminal</Text>
+          <Text style={styles.logoutText}>{words.logout}</Text>
         </TouchableOpacity>
       </View>
     </ScrollView>
