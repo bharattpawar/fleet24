@@ -7,6 +7,11 @@ export const userRoleEnum = pgEnum('user_role', [
   'admin',
 ]);
 
+/** Which section a shop, cart or order belongs to. Grocery shops are partners, like restaurants. */
+export const verticalEnum = pgEnum('vertical', ['restaurant', 'grocery']);
+
+export type Vertical = (typeof verticalEnum.enumValues)[number];
+
 export const orderStatusEnum = pgEnum('order_status', [
   'pending_payment',
   'placed',
@@ -22,7 +27,7 @@ export const orderStatusEnum = pgEnum('order_status', [
 
 /**
  * Authoritative statuses representing orders in active fulfillment.
- * A customer is strictly restricted to at most ONE order across these statuses simultaneously.
+ * A customer is strictly restricted to at most ONE order per vertical across these statuses simultaneously.
  */
 export const ACTIVE_FULFILLMENT_ORDER_STATUSES = [
   'placed',

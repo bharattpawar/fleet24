@@ -1,3 +1,5 @@
+import type { Vertical } from '../../database/schema/enums';
+
 /**
  * Customer-facing delivery time: prep + pickup handling plus the outlet-to-customer travel time,
  * never less than the platform minimum. Values come from admin delivery settings.
@@ -9,6 +11,8 @@ const FALLBACK_SPEED_KMPH = 20;
 const ROAD_FACTOR = 1.3;
 /** Shown as a range: e.g. 15–20 min. */
 const RANGE_SPREAD_MINUTES = 5;
+/** A grocery rider is searched for only after the order is packed, not while it is being prepared. */
+export const GROCERY_RIDER_SEARCH_MINUTES = 5;
 
 export interface DeliveryEtaSettings {
   minDeliveryMinutes?: number;
@@ -26,6 +30,8 @@ export function estimateDeliveryEta(input: {
   travelSeconds?: number | null;
   straightLineMeters?: number | null;
   settings?: DeliveryEtaSettings | null;
+  /** Section of the outlet; grocery adds the rider search after packing. */
+  vertical?: Vertical;
 }): DeliveryEta | null {
   const minimum = positiveOr(input.settings?.minDeliveryMinutes, DEFAULT_MIN_DELIVERY_MINUTES);
   const handling = positiveOr(input.settings?.handlingMinutes, DEFAULT_HANDLING_MINUTES, true);
@@ -45,7 +51,8 @@ export function estimateDeliveryEta(input: {
   }
   if (travelMinutes === null) return null;
 
-  const minMinutes = Math.max(minimum, handling + travelMinutes);
+  const riderSearch = input.vertical === 'grocery' ? GROCERY_RIDER_SEARCH_MINUTES : 0;
+  const minMinutes = Math.max(minimum, handling + travelMinutes) + riderSearch;
   return { minMinutes, maxMinutes: minMinutes + RANGE_SPREAD_MINUTES, source };
 }
 

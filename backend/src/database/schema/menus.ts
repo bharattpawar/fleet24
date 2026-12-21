@@ -43,6 +43,8 @@ export const menuItems = pgTable(
       .references(() => menuCategories.id, { onDelete: 'restrict' }),
     name: varchar('name', { length: 100 }).notNull(),
     description: text('description'),
+    /** Optional text shown next to the name, such as "500 g". */
+    packSize: varchar('pack_size', { length: 30 }),
     basePrice: numeric('base_price', { precision: 10, scale: 2 }).notNull(),
     isVeg: boolean('is_veg').default(true).notNull(),
     imageUrl: text('image_url'),
