@@ -26,6 +26,7 @@ import { riderApi, RiderEarningsSummary, RiderLocationUpdate } from '../api/ride
 import { riderLocationService, GpsStatus } from '../services/locationService';
 import { mockRiderData } from '../api/mockData';
 import { appStyles } from '../theme/appStyles';
+import { pickupWording } from '../utils/deliveryStage';
 
 interface RiderHomeScreenProps {
   onNavigateToTab?: (tab: 'earnings' | 'account') => void;
@@ -219,7 +220,7 @@ export const RiderHomeScreen: React.FC<RiderHomeScreenProps> = ({ onNavigateToTa
             <View style={{ flex: 1 }}>
               <Text style={styles.assignmentNoticeTitle}>New delivery assigned</Text>
               <Text style={styles.assignmentNoticeText}>
-                {newAssignment.orderNumber ? `Order #${newAssignment.orderNumber} is yours. ` : ''}Head to the restaurant for pickup. There is nothing to accept.
+                {newAssignment.orderNumber ? `Order #${newAssignment.orderNumber} is yours. ` : ''}{pickupWording(activeDelivery.vertical).newOrder} There is nothing to accept.
               </Text>
             </View>
             <TouchableOpacity onPress={dismissNewAssignment} accessibilityRole="button" accessibilityLabel="Dismiss">

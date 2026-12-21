@@ -26,6 +26,8 @@ export interface RiderProfile {
 
 export interface ActiveDeliveryDetails {
   orderId: string;
+  /** Missing on older servers, which only have restaurants. */
+  vertical?: 'restaurant' | 'grocery';
   deliveryId: string;
   orderNumber: string;
   status: string; // 'assigned' | 'accepted' | 'at_restaurant' | 'picked_up' | 'arrived_customer' | 'completed'

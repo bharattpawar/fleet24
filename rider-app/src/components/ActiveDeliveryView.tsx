@@ -15,7 +15,7 @@ import { colors, spacing, borderRadius } from '../theme/tokens';
 import { ActiveDeliveryDetails, RiderLocationUpdate } from '../api/riderApi';
 import type { GpsStatus } from '../services/locationService';
 import { RiderMap } from './RiderMap';
-import { nextDeliveryStep } from '../utils/deliveryStage';
+import { nextDeliveryStep, pickupWording } from '../utils/deliveryStage';
 import { riderApi } from '../api/riderApi';
 import { useRiderAuth } from '../context/RiderAuthContext';
 import { addressDetail, addressTitle, directionsUrl, toCoordinate } from '../utils/address';
@@ -41,10 +41,12 @@ export const ActiveDeliveryView: React.FC<ActiveDeliveryViewProps> = ({
 
   const status = (delivery?.status || (delivery as any)?.deliveryStatus || 'accepted').toLowerCase();
 
+  const pickup = pickupWording(delivery?.vertical);
+
   // Map progress stages
   const STAGES = [
     { key: 'accepted', label: 'Accepted', icon: 'checkmark-circle' },
-    { key: 'at_restaurant', label: 'At Restaurant', icon: 'restaurant' },
+    { key: 'at_restaurant', label: pickup.arrived, icon: pickup.icon },
     { key: 'picked_up', label: 'Picked Up', icon: 'bag-check' },
     { key: 'arrived_customer', label: 'At Customer', icon: 'location' },
     { key: 'completed', label: 'Delivered', icon: 'shield-checkmark' },
@@ -78,7 +80,7 @@ export const ActiveDeliveryView: React.FC<ActiveDeliveryViewProps> = ({
         'Location not available',
         isDropoffStage
           ? 'This order has no map location. Call the customer for directions.'
-          : 'This restaurant has no map location. Call the restaurant for directions.',
+          : pickup.noMap,
       );
       return;
     }
@@ -87,7 +89,7 @@ export const ActiveDeliveryView: React.FC<ActiveDeliveryViewProps> = ({
     });
   };
 
-  const nextStep = nextDeliveryStep(status);
+  const nextStep = nextDeliveryStep(status, delivery?.vertical);
 
   const markDelivered = async () => {
     await riderApi.completeDelivery(delivery.orderId);
@@ -165,13 +167,13 @@ export const ActiveDeliveryView: React.FC<ActiveDeliveryViewProps> = ({
     );
   };
 
-  const actionTitle = nextStep?.label ?? 'CONFIRM ARRIVAL AT RESTAURANT';
+  const actionTitle = nextStep?.label ?? pickup.confirmArrival;
 
   const isDropoffStage = status === 'picked_up' || status === 'arrived_customer';
   const navTarget = isDropoffStage
     ? toCoordinate(delivery.deliveryAddress?.latitude, delivery.deliveryAddress?.longitude)
     : toCoordinate(delivery.outlet?.latitude, delivery.outlet?.longitude);
-  const navTargetName = isDropoffStage ? 'Customer drop-off' : delivery.outlet?.name || 'Restaurant';
+  const navTargetName = isDropoffStage ? 'Customer drop-off' : delivery.outlet?.name || pickup.place;
   const navSearchText = isDropoffStage
     ? [addressTitle(delivery.deliveryAddress, ''), addressDetail(delivery.deliveryAddress)].filter(Boolean).join(', ')
     : [delivery.outlet?.name, delivery.outlet?.address].filter(Boolean).join(', ');
@@ -196,7 +198,7 @@ export const ActiveDeliveryView: React.FC<ActiveDeliveryViewProps> = ({
     <View style={styles.container}>
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 16 }} bounces={false}>
       <View style={styles.routeFocus}>
-        <Text style={styles.routeEyebrow}>{isDropoffStage ? 'DELIVER TO CUSTOMER' : 'PICK UP FROM KITCHEN'}</Text>
+        <Text style={styles.routeEyebrow}>{isDropoffStage ? 'DELIVER TO CUSTOMER' : pickup.eyebrow}</Text>
         <Text style={styles.routeTitle}>{navTargetName}</Text>
         <Text style={styles.routeSubtitle}>{isDropoffStage ? addressTitle(delivery.deliveryAddress) : delivery.outlet?.address || 'Check pickup details below'}</Text>        <Text style={styles.routeConnection}>{isMockMode ? 'Preview delivery' : isSocketConnected ? 'Live updates connected' : 'Reconnecting to live updates'}</Text>
       </View>
@@ -220,6 +222,12 @@ export const ActiveDeliveryView: React.FC<ActiveDeliveryViewProps> = ({
               <Text style={styles.orderStatusLabel}>
                 {(status || 'accepted').toUpperCase().replace('_', ' ')}
               </Text>
+              {delivery.vertical === 'grocery' && (
+                <View style={styles.distanceBadge}>
+                  <Ionicons name="basket" size={12} color={colors.primary} />
+                  <Text style={styles.distanceBadgeText}>Grocery</Text>
+                </View>
+              )}
               <View style={styles.distanceBadge}>
                 <Ionicons name="bicycle" size={12} color={colors.primary} />
                 <Text style={styles.distanceBadgeText}>
@@ -229,7 +237,7 @@ export const ActiveDeliveryView: React.FC<ActiveDeliveryViewProps> = ({
               {toTargetDistanceText && (
                 <View style={styles.proximityBadge}>
                   <Ionicons
-                    name={isDropoffStage ? 'home' : 'restaurant'}
+                    name={isDropoffStage ? 'home' : (pickup.icon as 'restaurant' | 'basket')}
                     size={11}
                     color="#D84315"
                   />
@@ -295,16 +303,16 @@ export const ActiveDeliveryView: React.FC<ActiveDeliveryViewProps> = ({
           {/* Outlet Info */}
           <View style={styles.addressSection}>
             <View style={styles.pinCircleOutlet}>
-              <Ionicons name="restaurant" size={14} color={colors.textWhite} />
+              <Ionicons name={pickup.icon as 'restaurant' | 'basket'} size={14} color={colors.textWhite} />
             </View>
             <View style={styles.addressInfo}>
-              <Text style={styles.addressType}>RESTAURANT PICKUP</Text>
-              <Text style={styles.addressName}>{delivery.outlet?.name || 'Restaurant'}</Text>
+              <Text style={styles.addressType}>{pickup.section}</Text>
+              <Text style={styles.addressName}>{delivery.outlet?.name || pickup.place}</Text>
               {delivery.outlet?.address ? <Text style={styles.addressSub}>{delivery.outlet.address}</Text> : null}
             </View>
             {delivery.outlet?.phone && (
               <TouchableOpacity
-                style={styles.callIcon}                accessibilityRole="button" accessibilityLabel="Call restaurant"
+                style={styles.callIcon}                accessibilityRole="button" accessibilityLabel={pickup.call}
                 onPress={() => Linking.openURL(`tel:${delivery.outlet.phone}`)}
               >
                 <Ionicons name="call" size={16} color={colors.primary} />

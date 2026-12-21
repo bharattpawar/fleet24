@@ -6,13 +6,18 @@ const vm = require('node:vm');
 const ts = require('typescript');
 
 // Mocked UI test: the component runs with a minimal fake React. It is not a device or native render.
-function load(status) {
+function load(status, vertical) {
   const calls = { released: 0, refreshed: 0, alerts: [] };
   const React = {
     createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
     useState: (initial) => [initial, () => {}],
     Fragment: 'Fragment',
   };
+  const stages = {};
+  vm.runInNewContext(
+    ts.transpileModule(readFileSync(join(__dirname, '../src/utils/deliveryStage.ts'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText,
+    { exports: stages },
+  );
   const dependencies = {
     react: { ...React, default: React },
     'react-native': {
@@ -24,7 +29,7 @@ function load(status) {
     '../theme/tokens': { colors: {}, spacing: {}, borderRadius: {} },
     '../api/riderApi': { riderApi: {} },
     './RiderMap': { RiderMap: 'RiderMap' },
-    '../utils/deliveryStage': { nextDeliveryStep: () => ({ action: 'arrive_restaurant', label: 'ARRIVED' }) },
+    '../utils/deliveryStage': { ...stages, nextDeliveryStep: () => ({ action: 'arrive_restaurant', label: 'ARRIVED' }) },
     '../context/RiderAuthContext': {
       useRiderAuth: () => ({
         refreshProfile: async () => null,
@@ -42,7 +47,7 @@ function load(status) {
     { exports, require: (name) => { if (!dependencies[name]) throw Error(name); return dependencies[name]; } },
   );
   const delivery = {
-    orderId: 'o1', orderNumber: 'F24-7', status, restaurant: { name: 'Kulcha Hub', address: 'Alpha', phone: '1', latitude: 28.4, longitude: 77.5 },
+    orderId: 'o1', orderNumber: 'F24-7', status, vertical, restaurant: { name: 'Kulcha Hub', address: 'Alpha', phone: '1', latitude: 28.4, longitude: 77.5 },
     deliveryAddress: { addressLine1: 'Flat 1' }, timestamps: {},
   };
   const tree = exports.ActiveDeliveryView({ delivery, onRefresh: async () => { calls.refreshed += 1; } });
@@ -67,6 +72,16 @@ test('assigned delivery screen has no accept or reject, and lets the rider give 
     assert.equal(calls.released, 1);
     assert.equal(calls.refreshed, 1);
   }
+});
+
+test('a grocery order is labelled and says shop; a food order does not change', () => {
+  const grocery = load('accepted', 'grocery').text;
+  assert.match(grocery, /Grocery/);
+  assert.match(grocery, /SHOP PICKUP/);
+  assert.doesNotMatch(grocery, /restaurant|kitchen/i);
+  const food = load('accepted').text;
+  assert.match(food, /RESTAURANT PICKUP/);
+  assert.doesNotMatch(food, /Grocery/);
 });
 
 test('after pickup the delivery cannot be given up', () => {
