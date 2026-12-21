@@ -9,6 +9,8 @@ import {
   IsUUID,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { IsVertical } from '../../common/vertical';
+import type { Vertical } from '../../database/schema/enums';
 
 export class AddCartItemDto {
   @IsUUID('4', { message: 'outletId must be a valid UUID' })
@@ -54,6 +56,10 @@ export class CheckoutDto {
   @IsOptional()
   @IsString()
   idempotencyKey?: string;
+
+  /** Section whose cart is checked out; food when left out. */
+  @IsVertical()
+  vertical?: Vertical;
 }
 
 export class CancelOrderDto {
@@ -63,6 +69,10 @@ export class CancelOrderDto {
 }
 
 export class OrderPaginationDto {
+  /** Section to list; food when left out. */
+  @IsVertical()
+  vertical?: Vertical;
+
   @IsOptional()
   @Type(() => Number)
   @IsNumber()

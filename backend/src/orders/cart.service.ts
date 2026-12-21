@@ -13,6 +13,8 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { eq, and, inArray, sql } from 'drizzle-orm';
 import { DRIZZLE_CONNECTION } from '../database/database.constants';
 import * as schema from '../database/schema';
+import { DEFAULT_VERTICAL, isGrocery } from '../common/vertical';
+import type { Vertical } from '../database/schema/enums';
 import { AddCartItemDto, UpdateCartItemDto } from './dto/order.dto';
 import { FinancialSettingsService } from '../admin/financial-settings.service';
 import { calculateDistanceKm } from '../common/utils/geo';
@@ -28,6 +30,8 @@ export interface CalculatedCartItem {
   id: string; // cart item id
   menuItemId: string;
   name: string;
+  /** Optional pack size text, such as "500 g". */
+  packSize: string | null;
   quantity: number;
   /** Price the customer pays per unit, after the restaurant's dish discount. */
   unitPrice: number;
@@ -42,6 +46,7 @@ export interface CalculatedCartItem {
 
 export interface CalculatedCartSummary {
   cartId: string;
+  vertical: Vertical;
   outletId: string;
   restaurantName: string;
   outletName: string;
@@ -80,14 +85,19 @@ export class CartService {
     private readonly promotionsService?: PromotionsService,
   ) {}
 
+  /** A customer has one cart per section; every lookup must name the section. */
+  private cartOf(customerId: string, vertical: Vertical) {
+    return and(eq(schema.customerCarts.customerId, customerId), eq(schema.customerCarts.vertical, vertical));
+  }
+
   /**
    * GET /cart/delivery-estimate?addressId=...
    * Delivery time for the current cart's outlet to one of the customer's saved addresses:
    * prep + pickup handling plus road travel time, never below the platform minimum.
    */
-  async getDeliveryEstimate(customerId: string, addressId: string) {
+  async getDeliveryEstimate(customerId: string, addressId: string, vertical: Vertical = DEFAULT_VERTICAL) {
     const cart = await this.db.query.customerCarts.findFirst({
-      where: eq(schema.customerCarts.customerId, customerId),
+      where: this.cartOf(customerId, vertical),
     });
     if (!cart?.outletId) {
       return { deliveryEta: null, reason: 'EMPTY_CART' as const };
@@ -139,7 +149,7 @@ export class CartService {
       calculateDistanceKm(origin.latitude, origin.longitude, destination.latitude, destination.longitude) * 1000;
 
     return {
-      deliveryEta: estimateDeliveryEta({ travelSeconds, straightLineMeters, settings }),
+      deliveryEta: estimateDeliveryEta({ travelSeconds, straightLineMeters, settings, vertical }),
       roadDistanceMeters,
       reason: null,
     };
@@ -156,9 +166,13 @@ export class CartService {
    * Retrieves and calculates the customer's current cart with live authoritative pricing.
    * Accepts an optional transactional client to ensure consistent reads within transaction boundaries.
    */
-  async getCart(customerId: string, client: any = this.db): Promise<CalculatedCartSummary | null> {
+  async getCart(
+    customerId: string,
+    client: any = this.db,
+    vertical: Vertical = DEFAULT_VERTICAL,
+  ): Promise<CalculatedCartSummary | null> {
     const cart = await client.query.customerCarts.findFirst({
-      where: eq(schema.customerCarts.customerId, customerId),
+      where: this.cartOf(customerId, vertical),
       with: {
         outlet: {
           with: {
@@ -208,6 +222,7 @@ export class CartService {
         id: item.id,
         menuItemId: menuItem.id,
         name: menuItem.name,
+        packSize: menuItem.packSize ?? null,
         quantity: item.quantity,
         unitPrice: effectivePrice,
         originalUnitPrice: originalPrice,
@@ -286,6 +301,7 @@ export class CartService {
 
     return {
       cartId: cart.id,
+      vertical,
       outletId: cart.outletId,
       restaurantName: cart.outlet.restaurant.name,
       outletName: cart.outlet.name,
@@ -338,9 +354,9 @@ export class CartService {
   }
 
   /**
-   * Adds an item to the customer's cart. Enforces single-outlet constraint.
+   * Adds an item to the customer's cart. Enforces single-outlet constraint within a section.
    */
-  async addItem(customerId: string, dto: AddCartItemDto) {
+  async addItem(customerId: string, dto: AddCartItemDto, vertical: Vertical = DEFAULT_VERTICAL) {
     const requestHash = createHash('sha256')
       .update(JSON.stringify([dto.outletId, dto.menuItemId, dto.quantity]))
       .digest('hex');
@@ -380,8 +396,16 @@ export class CartService {
         throw new NotFoundException(`Outlet '${dto.outletId}' not found.`);
       }
 
+      if (isGrocery(outlet) !== (vertical === 'grocery')) {
+        throw new BadRequestException(
+          `This outlet is not in the ${vertical} section. Send vertical=${outlet.vertical} to use its cart.`,
+        );
+      }
+
       if (!outlet.isActive || !outlet.restaurant.isActive) {
-        throw new BadRequestException('This restaurant outlet is currently inactive.');
+        throw new BadRequestException(
+          vertical === 'grocery' ? 'This shop is currently inactive.' : 'This restaurant outlet is currently inactive.',
+        );
       }
 
       if (!outlet.isAcceptingOrders) {
@@ -421,7 +445,7 @@ export class CartService {
         });
 
       let cart = await tx.query.customerCarts.findFirst({
-        where: eq(schema.customerCarts.customerId, customerId),
+        where: this.cartOf(customerId, vertical),
       });
 
       if (cart && cart.outletId !== dto.outletId) {
@@ -431,13 +455,13 @@ export class CartService {
       if (!cart) {
         const [created] = await tx
           .insert(schema.customerCarts)
-          .values({ customerId, outletId: dto.outletId })
+          .values({ customerId, vertical, outletId: dto.outletId })
           .onConflictDoNothing()
           .returning();
         cart =
           created ??
           (await tx.query.customerCarts.findFirst({
-            where: eq(schema.customerCarts.customerId, customerId),
+            where: this.cartOf(customerId, vertical),
           }));
         if (!cart) {
           throw new ConflictException('Your cart was just updated by another request. Please try again.');
@@ -482,7 +506,7 @@ export class CartService {
       }
     });
 
-    return this.getCart(customerId);
+    return this.getCart(customerId, this.db, vertical);
   }
 
   /**
@@ -512,10 +536,15 @@ export class CartService {
   /**
    * Updates an item's quantity in the cart
    */
-  async updateItemQuantity(customerId: string, cartItemId: string, dto: UpdateCartItemDto) {
+  async updateItemQuantity(
+    customerId: string,
+    cartItemId: string,
+    dto: UpdateCartItemDto,
+    vertical: Vertical = DEFAULT_VERTICAL,
+  ) {
     await this.withCartLock(customerId, async (tx) => {
       const cart = await tx.query.customerCarts.findFirst({
-        where: eq(schema.customerCarts.customerId, customerId),
+        where: this.cartOf(customerId, vertical),
       });
 
       if (!cart) {
@@ -542,16 +571,16 @@ export class CartService {
         .where(eq(schema.cartItems.id, item.id));
     });
 
-    return this.getCart(customerId);
+    return this.getCart(customerId, this.db, vertical);
   }
 
   /**
    * Removes an item from the cart. Deletes cart if empty.
    */
-  async removeItem(customerId: string, cartItemId: string) {
+  async removeItem(customerId: string, cartItemId: string, vertical: Vertical = DEFAULT_VERTICAL) {
     const cartDeleted = await this.withCartLock(customerId, async (tx) => {
       const cart = await tx.query.customerCarts.findFirst({
-        where: eq(schema.customerCarts.customerId, customerId),
+        where: this.cartOf(customerId, vertical),
       });
 
       if (!cart) {
@@ -574,20 +603,20 @@ export class CartService {
       return false;
     });
 
-    return cartDeleted ? null : this.getCart(customerId);
+    return cartDeleted ? null : this.getCart(customerId, this.db, vertical);
   }
 
   /** Applies an admin coupon code to the cart. Rejects codes that cannot be used now. */
-  async applyPromoCode(customerId: string, code: string) {
+  async applyPromoCode(customerId: string, code: string, vertical: Vertical = DEFAULT_VERTICAL) {
     if (!this.promotionsService) throw new BadRequestException('Coupons are not available.');
     const cart = await this.db.query.customerCarts.findFirst({
-      where: eq(schema.customerCarts.customerId, customerId),
+      where: this.cartOf(customerId, vertical),
     });
     if (!cart) throw new BadRequestException('Add items to your cart first.');
     const promo = await this.promotionsService.findByCode(code);
     if (!promo) throw new NotFoundException('This coupon code does not exist.');
 
-    const summary = await this.getCart(customerId);
+    const summary = await this.getCart(customerId, this.db, vertical);
     const check = await this.promotionsService.evaluate({
       promotionId: promo.id,
       customerId,
@@ -598,7 +627,7 @@ export class CartService {
     // Evaluation above is read-only; only the write is serialized with other cart mutations.
     await this.withCartLock(customerId, async (tx) => {
       const current = await tx.query.customerCarts.findFirst({
-        where: eq(schema.customerCarts.customerId, customerId),
+        where: this.cartOf(customerId, vertical),
       });
       if (!current) throw new BadRequestException('Add items to your cart first.');
       await tx
@@ -606,28 +635,28 @@ export class CartService {
         .set({ promotionId: promo.id, updatedAt: new Date() })
         .where(eq(schema.customerCarts.id, current.id));
     });
-    return this.getCart(customerId);
+    return this.getCart(customerId, this.db, vertical);
   }
 
   /** Removes the coupon from the cart. */
-  async removePromoCode(customerId: string) {
+  async removePromoCode(customerId: string, vertical: Vertical = DEFAULT_VERTICAL) {
     await this.withCartLock(customerId, async (tx) => {
       await tx
         .update(schema.customerCarts)
         .set({ promotionId: null, updatedAt: new Date() })
-        .where(eq(schema.customerCarts.customerId, customerId));
+        .where(this.cartOf(customerId, vertical));
     });
-    return this.getCart(customerId);
+    return this.getCart(customerId, this.db, vertical);
   }
 
   /**
-   * Clears the customer's entire cart
+   * Clears the customer's entire cart in one section
    */
-  async clearCart(customerId: string) {
+  async clearCart(customerId: string, vertical: Vertical = DEFAULT_VERTICAL) {
     await this.withCartLock(customerId, async (tx) => {
       await tx
         .delete(schema.customerCarts)
-        .where(eq(schema.customerCarts.customerId, customerId));
+        .where(this.cartOf(customerId, vertical));
     });
 
     return { message: 'Cart cleared successfully' };

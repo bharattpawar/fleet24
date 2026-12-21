@@ -13,6 +13,8 @@ import {
 import { OrdersService } from './orders.service';
 import { PaymentsService } from '../payments/payments.service';
 import { RiderOffersService } from '../riders/rider-offers.service';
+import { VerticalPipe } from '../common/vertical';
+import type { Vertical } from '../database/schema/enums';
 import { CheckoutDto, CancelOrderDto, OrderPaginationDto } from './dto/order.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -59,11 +61,14 @@ export class OrdersController {
 
   /**
    * GET /api/v1/orders/active
-   * Retrieves the customer's current active fulfillment order (placed, confirmed, preparing, ready_for_pickup, out_for_delivery)
+   * Retrieves the customer's current active fulfillment order in one section (placed, confirmed, preparing, ready_for_pickup, out_for_delivery)
    */
   @Get('active')
-  async getActiveOrder(@CurrentUser() user: AuthenticatedUserPayload) {
-    return this.ordersService.getActiveCustomerOrder(user.userId);
+  async getActiveOrder(
+    @CurrentUser() user: AuthenticatedUserPayload,
+    @Query('vertical', VerticalPipe) vertical: Vertical,
+  ) {
+    return this.ordersService.getActiveCustomerOrder(user.userId, vertical);
   }
 
   @Get(':orderId')
