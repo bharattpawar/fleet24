@@ -30,7 +30,7 @@ import {
 import { TrackingMap } from '../components/tracking/TrackingMap';
 import { TrackingSubscriptionRecovery, TrackingSnapshotStatus } from '../api/trackingRecovery';
 import { toMapPoint } from '../utils/trackingMap';
-import { orderWording, type OrderVertical } from '../utils/orderWording';
+import { orderWording, waitingForRider, type OrderVertical } from '../utils/orderWording';
 import { ConfirmDeliveryCard } from '../components/ConfirmDeliveryCard';
 import { confirmDeliveryReceived } from '../api/deliveryConfirmation';
 
@@ -388,6 +388,7 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
 
   const { deliveryStatus, orderNumber, restaurant, rider } = data;
   const words = orderWording(data.vertical);
+  const waiting = waitingForRider(data.vertical, data.orderStatus);
 
   // Determine active step index
   const getStepIndex = () => {
@@ -418,7 +419,7 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
     data.canConfirmDelivery ?? (deliveryStatus === 'picked_up' || deliveryStatus === 'arrived_customer');
   const deliveryHeadline = isCancelled ? 'This order was cancelled' : isFinished ? words.finished :
     deliveryStatus === 'arrived_customer' ? 'Your rider is at the doorstep' : deliveryStatus === 'picked_up' ? words.onTheWay :
-    deliveryStatus === 'at_restaurant' ? words.atPickup : rider ? 'Your rider is heading to pickup' : 'Finding your delivery partner';
+    deliveryStatus === 'at_restaurant' ? words.atPickup : rider ? 'Your rider is heading to pickup' : waiting.headline;
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -496,7 +497,7 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
         ) : !isCancelled && (
           <View style={styles.riderWaitingCard}>
             <ActivityIndicator size="small" color={colors.primary} />
-            <Text style={styles.riderWaitingText}>Assigning nearby delivery partner...</Text>
+            <Text style={styles.riderWaitingText}>{waiting.note}</Text>
           </View>
         )}
 
