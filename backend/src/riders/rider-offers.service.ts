@@ -1,5 +1,4 @@
 import {
-  Optional,
   Injectable,
   Inject,
   Logger,
@@ -10,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { eq, and, sql, desc } from 'drizzle-orm';
+import { eq, and, desc } from 'drizzle-orm';
 import { inArray } from 'drizzle-orm';
 import { DRIZZLE_CONNECTION } from '../database/database.constants';
 import * as schema from '../database/schema';
@@ -18,6 +17,8 @@ import { calculateRiderProximity } from '../common/utils/geo';
 import { isUsableLocation } from '../users/address-location.util';
 import { RidersService } from './riders.service';
 import { RiderAssignmentService } from './rider-assignment.service';
+import { isGrocery } from '../common/vertical';
+import type { Vertical } from '../database/schema/enums';
 import { NotificationService } from './notification.service';
 import { TrackingPublisherService } from '../tracking/tracking-publisher.service';
 import { AdminFinanceService } from '../admin/admin-finance.service';
@@ -155,6 +156,7 @@ export class RiderOffersService {
         deliveryId: d.id,
         orderId: d.orderId,
         orderNumber: d.order.orderNumber,
+        vertical: d.order.vertical,
         deliveryStatus: d.status,
         status: d.status,
         orderStatus: d.order.status,
@@ -654,7 +656,7 @@ export class RiderOffersService {
         payload: Parameters<TrackingPublisherService['publishStatusUpdatedToRider']>[1];
       };
       riderPush?: Parameters<NotificationService['notifyRider']>[0];
-      customerPush?: { orderId: string; deliveryId: string; orderNumber?: string };
+      customerPush?: { orderId: string; deliveryId: string; orderNumber?: string; vertical?: Vertical };
     } = {};
 
     const txResult = await this.db.transaction(async (tx) => {
@@ -704,7 +706,7 @@ export class RiderOffersService {
         payload: Parameters<TrackingPublisherService['publishStatusUpdatedToRider']>[1];
       };
       riderPush?: Parameters<NotificationService['notifyRider']>[0];
-      customerPush?: { orderId: string; deliveryId: string; orderNumber?: string };
+      customerPush?: { orderId: string; deliveryId: string; orderNumber?: string; vertical?: Vertical };
     } = {};
 
     const txResult = await this.db.transaction(async (tx) => {
@@ -753,7 +755,7 @@ export class RiderOffersService {
       payload: Parameters<TrackingPublisherService['publishStatusUpdatedToRider']>[1];
     };
     riderPush?: Parameters<NotificationService['notifyRider']>[0];
-    customerPush?: { orderId: string; deliveryId: string; orderNumber?: string };
+    customerPush?: { orderId: string; deliveryId: string; orderNumber?: string; vertical?: Vertical };
   }) {
     if (postCommit.completedEvent) {
       try {
@@ -784,9 +786,10 @@ export class RiderOffersService {
           orderId: postCommit.customerPush.orderId,
           type: 'order_delivered',
           title: 'Order Delivered',
-          body: postCommit.customerPush.orderNumber
-            ? `Order ${postCommit.customerPush.orderNumber} has been delivered. Enjoy your meal!`
-            : 'Your order has been delivered. Enjoy your meal!',
+          body:
+            (postCommit.customerPush.orderNumber
+              ? `Order ${postCommit.customerPush.orderNumber} has been delivered.`
+              : 'Your order has been delivered.') + (isGrocery(postCommit.customerPush) ? '' : ' Enjoy your meal!'),
           data: { deliveryId: postCommit.customerPush.deliveryId },
         })
         .catch(() => {});
@@ -820,7 +823,7 @@ export class RiderOffersService {
         payload: Parameters<TrackingPublisherService['publishStatusUpdatedToRider']>[1];
       };
       riderPush?: Parameters<NotificationService['notifyRider']>[0];
-      customerPush?: { orderId: string; deliveryId: string; orderNumber?: string };
+      customerPush?: { orderId: string; deliveryId: string; orderNumber?: string; vertical?: Vertical };
     },
   ) {
     const now = new Date();
@@ -897,6 +900,7 @@ export class RiderOffersService {
       .select({
         orderNumber: schema.orders.orderNumber,
         outletId: schema.orders.outletId,
+        vertical: schema.orders.vertical,
       })
       .from(schema.orders)
       .where(eq(schema.orders.id, orderId));
@@ -958,6 +962,7 @@ export class RiderOffersService {
           orderId,
           deliveryId: updatedDelivery.id,
           orderNumber: order?.orderNumber,
+          vertical: order?.vertical,
         };
       }
     }
@@ -1045,6 +1050,7 @@ export class RiderOffersService {
     return {
       orderId: order.id,
       orderNumber: order.orderNumber,
+      vertical: order.vertical,
       orderStatus: order.status,
       deliveryStatus: delivery?.status || 'unassigned',
       canConfirmDelivery,

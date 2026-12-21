@@ -3,7 +3,6 @@ import { ConfigService } from '@nestjs/config';
 import {
   BadRequestException,
   ForbiddenException,
-  ConflictException,
   NotFoundException,
 } from '@nestjs/common';
 import { RiderOffersService } from './rider-offers.service';
@@ -574,6 +573,21 @@ describe('RiderOffersService', () => {
       expect(mockTrackingPublisher.publishStatusUpdated).not.toHaveBeenCalled();
       expect(mockNotificationService.notifyRider).not.toHaveBeenCalled();
     });
+  });
+
+  it('wishes a good meal for food only', () => {
+    const notifyCustomerForOrder = jest.fn().mockResolvedValue(undefined);
+    const send = (vertical?: string) =>
+      (RiderOffersService.prototype as any).dispatchFinalizePostCommit.call(
+        { notificationService: { notifyCustomerForOrder } },
+        { customerPush: { orderId: 'o', deliveryId: 'd', orderNumber: 'FL-1', vertical } },
+      );
+    send('restaurant');
+    send('grocery');
+    expect(notifyCustomerForOrder.mock.calls.map(([message]) => message.body)).toEqual([
+      'Order FL-1 has been delivered. Enjoy your meal!',
+      'Order FL-1 has been delivered.',
+    ]);
   });
 });
 
