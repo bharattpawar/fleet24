@@ -22,10 +22,14 @@ export class UnconfirmedAddStore {
   /** Writes run one after another so two changes cannot overwrite each other. */
   private tail: Promise<unknown> = Promise.resolve();
 
-  constructor(private readonly store: KeyValueStore) {}
+  constructor(
+    private readonly store: KeyValueStore,
+    /** Keeps the grocery cart's adds apart from the food cart's. */
+    private readonly suffix = '',
+  ) {}
 
   private key(accountId: string) {
-    return `fleet24_unconfirmed_adds_${accountId}`;
+    return `fleet24_unconfirmed_adds_${accountId}${this.suffix}`;
   }
 
   async list(accountId: string): Promise<UnconfirmedAdd[]> {

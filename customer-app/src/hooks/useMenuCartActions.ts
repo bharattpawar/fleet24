@@ -1,5 +1,6 @@
 import { Alert } from 'react-native';
 import type { CartData } from '../context/CartContext';
+import type { AddItemDetails } from '../context/cartSync';
 import type { MenuItemData } from '../components/MenuItemCard';
 import { promptUnconfirmedAdd } from './promptUnconfirmedAdd';
 import { UnconfirmedAddError } from '../context/unconfirmedAdds';
@@ -16,7 +17,7 @@ interface CartActions {
     outletId: string,
     menuItemId: string,
     quantity?: number,
-    itemDetails?: { name?: string; unitPrice?: number; imageUrl?: string | null; outletName?: string; restaurantName?: string },
+    itemDetails?: AddItemDetails,
     options?: { separate?: boolean },
   ) => Promise<void>;
   retryConfirmation: (mutationId: string) => Promise<void>;
@@ -49,6 +50,7 @@ export function useMenuCartActions(outlet: MenuOutlet, { cart, addItem, updateQu
       imageUrl: item.imageUrl,
       outletName: outlet.outletName,
       restaurantName: outlet.restaurantName,
+      ...(item.packSize ? { packSize: item.packSize } : {}),
     };
 
     try {
