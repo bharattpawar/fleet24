@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { preferenceStorage } from '../api/storage';
+import type { Section } from '../api/section';
 
-export type Vertical = 'food' | 'grocery';
+export type Vertical = Section;
 
 export const VERTICAL_KEY = 'fleet24_home_vertical';
 

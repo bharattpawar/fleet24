@@ -8,6 +8,8 @@ import { formatEta } from '../../utils/deliveryEta';
 import { fallbackArt } from '../../utils/imageRef';
 import { FeedAction, FeedCard, FeedSection, RailFilter, outletPhoto, targetAction } from '../../utils/homeFeed';
 import type { SearchState } from '../../hooks/useHomeSearch';
+import { useSection } from '../../context/SectionContext';
+import { sectionWording } from '../../utils/sectionWording';
 import { home, photoShade } from '../../theme/homeTheme';
 import { homeCardWidth } from '../../theme/homeLayout';
 import { SaveDishButton } from '../eat-list/SaveDishButton';
@@ -129,6 +131,7 @@ function RailGap() {
 /* ------------------------------------------------------------------ restaurant list item (compact, vertical list) */
 
 export function RestaurantListItem({ outlet, facts, onPress, width }: { outlet: OutletSummary; facts: CardFacts; onPress: () => void; width?: number }) {
+  const words = sectionWording(useSection());
   const cuisine = facts.cuisine(outlet.id);
   const grid = width !== undefined;
   const delivery = [formatEta(outlet.deliveryEta), typeof outlet.distanceKm === 'number' ? `${outlet.distanceKm.toFixed(1)} km` : null].filter(Boolean).join(' · ');
@@ -136,7 +139,7 @@ export function RestaurantListItem({ outlet, facts, onPress, width }: { outlet: 
     <View style={[styles.listCard, grid && { width, marginHorizontal: 0 }]}>
       <TouchableOpacity style={[styles.listItem, grid && styles.listItemGrid]} activeOpacity={0.88} accessibilityRole="button" accessibilityLabel={[outlet.restaurantName, outlet.offerTitle].filter(Boolean).join(', ')} onPress={onPress}>
         <View style={[styles.listPhoto, grid && styles.listPhotoGrid, !outlet.isAcceptingOrders && styles.dimmed]}>
-          <HomeImage source={outletPhoto(outlet)} fallback={fallbackArt(cuisine, outlet.restaurantName)} alt={`${outlet.restaurantName} food`} />
+          <HomeImage source={outletPhoto(outlet)} fallback={fallbackArt(cuisine, outlet.restaurantName)} alt={`${outlet.restaurantName} ${words.photo}`} />
           {outlet.offerTitle ? (
             <View style={styles.dealShade}>
               <Text style={styles.listOffer} numberOfLines={1}>{outlet.offerTitle}</Text>
@@ -240,6 +243,8 @@ export function SearchResults({ search, vegMode, facts, onSelectOutlet, onRetry 
   onSelectOutlet: (outlet: OutletSummary, dishId?: string) => void;
   onRetry: () => void;
 }) {
+  const section = useSection();
+  const words = sectionWording(section);
   if (search.status === 'idle') return null;
   if (search.status === 'loading') {
     return <View style={styles.searchState}><ActivityIndicator color={home.accent} /><Text style={styles.metaText}>Searching for “{search.query}”…</Text></View>;
@@ -260,7 +265,7 @@ export function SearchResults({ search, vegMode, facts, onSelectOutlet, onRetry 
       <View style={styles.searchState}>
         <Ionicons name="search" size={28} color={home.muted} />
         <Text style={styles.searchEmptyTitle}>No results for “{result.query}”</Text>
-        <Text style={styles.metaText}>{vegMode ? 'Veg mode is on. Try turning it off, or ' : 'Try '}a restaurant, dish or cuisine name.</Text>
+        <Text style={styles.metaText}>{vegMode ? 'Veg mode is on. Try turning it off, or ' : 'Try '}{words.search.noun}</Text>
       </View>
     );
   }
@@ -268,7 +273,7 @@ export function SearchResults({ search, vegMode, facts, onSelectOutlet, onRetry 
     <View>
       {dishes.length > 0 && (
         <View style={styles.block}>
-          <Text style={styles.blockTitle}>Dishes</Text>
+          <Text style={styles.blockTitle}>{words.searchItems}</Text>
           {dishes.slice(0, 12).map(({ outlet, dish }) => (
             <TouchableOpacity key={outlet.id + dish.id} style={styles.dishRow} accessibilityRole="button" accessibilityLabel={`${dish.name}, ₹${dish.finalPrice ?? dish.effectivePrice}, from ${outlet.restaurantName}`} onPress={() => onSelectOutlet(outlet, dish.id)}>
               <View style={styles.dishThumb}><HomeImage source={dish.imageUrl} fallback={fallbackArt(dish.name)} alt={dish.name} /></View>
@@ -276,14 +281,14 @@ export function SearchResults({ search, vegMode, facts, onSelectOutlet, onRetry 
                 <Text style={styles.listName} numberOfLines={1}>{dish.name}</Text>
                 <Text style={styles.metaText} numberOfLines={1}>₹{dish.finalPrice ?? dish.effectivePrice} • {outlet.restaurantName}</Text>
               </View>
-              <SaveDishButton compact target={{ outletId: outlet.id, menuItemId: dish.id, name: dish.name, restaurantName: outlet.restaurantName, imageUrl: dish.imageUrl }} />
+              {section === 'food' && <SaveDishButton compact target={{ outletId: outlet.id, menuItemId: dish.id, name: dish.name, restaurantName: outlet.restaurantName, imageUrl: dish.imageUrl }} />}
             </TouchableOpacity>
           ))}
         </View>
       )}
       {outlets.length > 0 && (
         <View style={styles.block}>
-          <Text style={styles.blockTitle}>Restaurants</Text>
+          <Text style={styles.blockTitle}>{words.searchShops}</Text>
           {outlets.map(outlet => <RestaurantListItem key={outlet.id} outlet={outlet} facts={facts} onPress={() => onSelectOutlet(outlet)} />)}
         </View>
       )}

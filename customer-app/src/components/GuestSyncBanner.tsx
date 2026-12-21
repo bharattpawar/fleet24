@@ -8,7 +8,7 @@ import { appStyles } from '../theme/appStyles';
 /**
  * Shown when items saved before signing in could not be moved into the account cart. Nothing is
  * dropped for the customer: they can retry, remove the items themselves, or (when the account cart
- * holds another restaurant) choose which cart to keep.
+ * holds another restaurant or shop) choose which cart to keep.
  */
 export const GuestSyncBanner: React.FC = () => {
   const { guestSync, retryGuestSync, discardUnsyncedGuestItems, resolveGuestConflict } = useCart();

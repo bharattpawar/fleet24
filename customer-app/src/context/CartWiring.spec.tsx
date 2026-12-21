@@ -36,6 +36,7 @@ jest.mock('./DeliveryLocationContext', () => ({
   useServiceAreas: () => 'Greater Noida',
   useDeliveryLocation: () => ({ addresses: [mockAddress], selectedAddress: mockAddress, isLoading: false, selectAddress: () => undefined }),
 }));
+jest.mock('../components/home/HomeImage', () => ({ HomeImage: 'HomeImage' }));
 jest.mock('../components/ScreenHeader', () => ({ ScreenHeader: 'ScreenHeader' }));
 jest.mock('../components/ScreenEmptyState', () => ({ ScreenEmptyState: 'ScreenEmptyState' }));
 jest.mock('../components/Button', () => ({ Button: 'Button' }));
@@ -87,6 +88,8 @@ const mockServer = {
     this.outletId = 'outlet-1';
     this.activeOrder = null;
     this.items = [];
+    this.grocery = { outletId: '', items: [] };
+    this.knowsSections = true;
     this.unavailable = new Set();
     this.calls = [];
     this.inFlight = 0;
@@ -126,7 +129,26 @@ const mockServer = {
       totalPayable: itemTotal + 30,
     };
   },
-  apply(method: string, path: string, body: any) {
+  apply(method: string, route: string, body: any) {
+    const path = route.replace(/[?&]vertical=grocery$/, '');
+    if (path !== route && !this.knowsSections) return this.applyTo(method, path, body);
+    return path === route ? this.applyTo(method, path, body) : this.inGroceryCart(() => this.applyTo(method, path, body));
+  },
+  /** The grocery cart lives beside the food cart, as on the server. */
+  grocery: { outletId: '', items: [] as Array<{ id: string; menuItemId: string; quantity: number }> },
+  knowsSections: true,
+  inGroceryCart(run: () => any) {
+    const food = { outletId: this.outletId, items: this.items };
+    Object.assign(this, this.grocery);
+    try {
+      const reply = run();
+      return reply?.cartId ? { ...reply, vertical: 'grocery' } : reply;
+    } finally {
+      this.grocery = { outletId: this.outletId, items: this.items };
+      Object.assign(this, food);
+    }
+  },
+  applyTo(method: string, path: string, body: any): any {
     const settle = path.match(/^\/cart\/mutations\/([^/]+)\/resolve$/);
     if (settle) {
       if (this.applied.has(settle[1])) return { outcome: this.voided.has(settle[1]) ? 'cancelled' : 'applied' };
@@ -191,7 +213,7 @@ jest.mock('../api/client', () => {
   API_BASE_URL: 'https://test/api/v1',
   apiRequest: async (path: string, options: { method?: string; body?: string } = {}) => {
     const method = options.method ?? 'GET';
-    const route = `${method} ${path.replace(/\/cart\/items\/[^/]+$/, '/cart/items/:id')}`;
+    const route = `${method} ${path.replace(/\/cart\/items\/[^/?]+/, '/cart/items/:id')}`;
     const body = options.body ? JSON.parse(options.body) : undefined;
     mockServer.calls.push(route);
     if (route === 'POST /cart/items') mockServer.sentIds.push(body.mutationId);
@@ -216,6 +238,8 @@ const MockApiError = jest.requireMock('../api/client').ApiError as new (message:
 
 import { Alert } from 'react-native';
 import { CartProvider, useCart } from './CartContext';
+import { SectionProvider } from './SectionContext';
+import { ItemGridCard } from '../components/ItemGridCard';
 import { CartSummaryBar } from '../components/CartSummaryBar';
 import { GuestSyncBanner } from '../components/GuestSyncBanner';
 import { MenuItemCard, type MenuItemData } from '../components/MenuItemCard';
@@ -926,5 +950,92 @@ describe('unconfirmed adds: retry with the same id, across restarts, per account
 
     expect(mockServer.calls).not.toContain('POST /cart/items');
     expect(mockStore.has('fleet24_guest_transfer_acct-a')).toBe(true);
+  });
+});
+
+describe('Grocery section: the same cart code, kept apart from food', () => {
+  const rice: MenuItemData = { ...dish('rice'), packSize: '5 kg' };
+  const shop = { id: 'shop-1', outletName: 'Alpha', restaurantName: 'Sharma Store', isAcceptingOrders: true };
+  const ShopPage: React.FC<{ at?: typeof shop; item?: MenuItemData }> = ({ at = shop, item = rice }) => {
+    const actions = useMenuCartActions(at, useCart());
+    return (
+      <ItemGridCard
+        width={160}
+        item={item}
+        isOutletOpen={at.isAcceptingOrders}
+        quantityInCart={actions.getQuantityForMenu(item.id)}
+        onAdd={() => actions.handleAddItem(item)}
+        onIncrement={() => actions.handleIncrement(item.id)}
+        onDecrement={() => actions.handleDecrement(item.id)}
+      />
+    );
+  };
+  const mount = async (grocery: React.ReactNode, food: React.ReactNode = null) => {
+    await act(async () => {
+      renderer = TestRenderer.create(
+        <CartProvider>
+          <CartProvider section="grocery">
+            {food}
+            <SectionProvider section="grocery">{grocery}</SectionProvider>
+          </CartProvider>
+        </CartProvider>,
+      );
+      await flush();
+    });
+    await settle();
+  };
+  const cartScreen = <CartScreen onBack={() => undefined} onViewOrders={() => undefined} onTrackOrder={() => undefined} />;
+
+  it('adds to the grocery cart and leaves the food cart alone', async () => {
+    mockServer.items = [{ id: 'f1', menuItemId: 'kulcha', quantity: 2 }];
+    await mount(<ShopPage />);
+    expect(texts()).toContain('5 kg');
+    await pressByLabel('Add rice to cart');
+    await settle();
+
+    expect(mockServer.calls).toContain('POST /cart/items?vertical=grocery');
+    expect(mockServer.grocery).toMatchObject({ outletId: 'shop-1', items: [{ menuItemId: 'rice', quantity: 1 }] });
+    expect(mockServer.items).toEqual([{ id: 'f1', menuItemId: 'kulcha', quantity: 2 }]);
+  });
+
+  it('asks before replacing the cart when the customer moves to another shop, as food does', async () => {
+    mockServer.grocery = { outletId: 'shop-2', items: [{ id: 'g1', menuItemId: 'dal', quantity: 1 }] };
+    await mount(<ShopPage />);
+    await pressByLabel('Add rice to cart');
+    await settle();
+    const [title, , buttons] = alertMock.mock.calls[alertMock.mock.calls.length - 1];
+    expect(title).toBe('Replace Cart?');
+    await act(async () => { await buttons[1].onPress(); await flush(); });
+    await settle();
+    expect(mockServer.grocery).toMatchObject({ outletId: 'shop-1', items: [{ menuItemId: 'rice' }] });
+  });
+
+  it('checkout says coming soon and never creates an order', async () => {
+    mockServer.grocery = { outletId: 'shop-1', items: [{ id: 'g1', menuItemId: 'rice', quantity: 1 }] };
+    await mount(cartScreen);
+    const button = renderer.root.findAllByType('TouchableOpacity' as any).find((node) => node.props.onPress && node.findAll((n) => n.children?.[0] === 'Checkout').length > 0)!;
+    await act(async () => { button.props.onPress(); await flush(); });
+    expect(renderer.root.findAllByType('ScreenEmptyState' as any).map((n) => n.props.title)).toEqual(['Grocery checkout coming soon']);
+    expect(mockServer.calls).not.toContain('POST /orders');
+  });
+
+  it('shows an empty grocery cart, not the food cart, on a server that does not know sections', async () => {
+    mockServer.knowsSections = false;
+    mockServer.items = [{ id: 'f1', menuItemId: 'kulcha', quantity: 2 }];
+    await mount(cartScreen);
+    expect(renderer.root.findAllByType('ScreenEmptyState' as any).map((n) => n.props.title)).toEqual(['Your grocery cart is empty']);
+  });
+
+  it('keeps the two signed-out carts apart on the device', async () => {
+    mockAuth.isAuthenticated = false;
+    try {
+      await mount(<ShopPage />);
+      await pressByLabel('Add rice to cart');
+      await settle();
+      expect(JSON.parse(mockStore.get('fleet24_guest_cart_grocery')!).items).toMatchObject([{ menuItemId: 'rice', packSize: '5 kg' }]);
+      expect(mockStore.has('fleet24_guest_cart')).toBe(false);
+    } finally {
+      mockAuth.isAuthenticated = true;
+    }
   });
 });

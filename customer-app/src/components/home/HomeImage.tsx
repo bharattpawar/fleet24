@@ -5,15 +5,19 @@ import { Ionicons } from '@expo/vector-icons';
 import { HOME_ART, HomeArtKey } from '../../theme/homeArt';
 import { resolveImage } from '../../utils/imageRef';
 import { home } from '../../theme/homeTheme';
+import { useSection } from '../../context/SectionContext';
 
 /**
  * Image with a fixed fallback order so the app never shows a broken image:
  * 1. the admin's image (uploaded media, built-in food photograph or URL)
  * 2. the built-in food photograph `fallback`
  * 3. a neutral placeholder
+ * The built-in photographs are all cooked food, so Grocery goes straight to the placeholder.
  */
 export function HomeImage(props: HomeImageProps) {
-  return <HomeImageContent key={`${props.source ?? ''}:${props.fallback ?? ''}`} {...props} />;
+  const isGrocery = useSection() === 'grocery';
+  const fallback = isGrocery ? undefined : props.fallback;
+  return <HomeImageContent key={`${props.source ?? ''}:${fallback ?? ''}`} {...props} fallback={fallback} icon={isGrocery ? 'basket-outline' : 'restaurant-outline'} />;
 }
 
 interface HomeImageProps {
@@ -24,7 +28,7 @@ interface HomeImageProps {
   fit?: 'cover' | 'contain';
 }
 
-function HomeImageContent({ source, fallback, alt, style, fit = 'cover' }: HomeImageProps) {
+function HomeImageContent({ source, fallback, alt, style, fit = 'cover', icon }: HomeImageProps & { icon: 'basket-outline' | 'restaurant-outline' }) {
   const primary = resolveImage(source);
   const [stage, setStage] = useState<0 | 1 | 2>(primary ? 0 : fallback ? 1 : 2);
   const src = stage === 0 ? primary : stage === 1 && fallback ? HOME_ART[fallback] : null;
@@ -32,7 +36,7 @@ function HomeImageContent({ source, fallback, alt, style, fit = 'cover' }: HomeI
   if (!src) {
     return (
       <View style={[styles.placeholder, style as object]} accessible={Boolean(alt)} accessibilityLabel={alt}>
-        <Ionicons name="restaurant-outline" size={22} color={home.muted} />
+        <Ionicons name={icon} size={22} color={home.muted} />
       </View>
     );
   }

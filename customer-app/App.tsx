@@ -54,10 +54,9 @@ import { OrdersScreen } from './src/screens/OrdersScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
 import { AuthModalScreen } from './src/screens/AuthModalScreen';
 import { DeliveryTrackingScreen } from './src/screens/DeliveryTrackingScreen';
-import { GrocerySection, GroceryRoute } from './src/screens/grocery/GrocerySection';
-import { GroceryCartScreen } from './src/screens/grocery/GroceryCartScreen';
-import { GroceryCartProvider, useGroceryCart } from './src/context/GroceryCartContext';
-import { useHomeVertical, Vertical } from './src/hooks/useHomeVertical';
+import { SectionProvider } from './src/context/SectionContext';
+import { sectionOf, type Section } from './src/api/section';
+import { useHomeVertical } from './src/hooks/useHomeVertical';
 import { VerticalSwitch } from './src/components/home/VerticalSwitch';
 import { ScreenTransition } from './src/components/motion/ScreenTransition';
 
@@ -80,12 +79,10 @@ const groceryTab: (typeof tabs)[number] = { id: 'home', label: 'Grocery', icon: 
 
 function MainApp({ fontsReady }: { fontsReady: boolean }) {
   const { isLoading: isAuthLoading, user } = useAuth();
-  const { cart } = useCart();
-  const { cart: groceryCart } = useGroceryCart();
+  const carts = { food: useCart('food').cart, grocery: useCart('grocery').cart };
   const { vertical, chooseVertical, isReady: isVerticalReady } = useHomeVertical();
-  const [groceryStack, setGroceryStack] = useState<GroceryRoute[]>([]);
   // Usually the active section's cart; a restaurant opened from Eat List always shows the food cart.
-  const [cartVertical, setCartVertical] = useState<Vertical>('food');
+  const [cartVertical, setCartVertical] = useState<Section>('food');
   const [activeTab, setActiveTab] = useState<Tab>('home');
   const [navigationRequest, setNavigationRequest] = useState<{action: 'favourites' | 'food'; sequence: number}>();
   const [selectedNav, setSelectedNav] = useState('home');
@@ -98,7 +95,7 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
   const [vegMode, setVegMode] = useState(false);
   const insets = useSafeAreaInsets();
 
-  const openCart = (next: Vertical) => {
+  const openCart = (next: Section) => {
     setCartVertical(next);
     setIsCartVisible(true);
   };
@@ -109,7 +106,6 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
     setSelectedOutlet(null);
     setTrackingOrderId(null);
     setIsCartVisible(false);
-    setGroceryStack([]);
     setActiveTab(tab);
     setSelectedNav(tab);
   };
@@ -135,18 +131,9 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
       );
     }
 
-    if (isCartVisible && cartVertical === 'grocery') {
-      return (
-        <GroceryCartScreen
-          onBack={() => setIsCartVisible(false)}
-          onBrowse={() => { chooseVertical('grocery'); handleTabChange('home'); }}
-          onRequireAuth={() => setIsAuthModalVisible(true)}
-        />
-      );
-    }
-
     if (isCartVisible) {
       return (
+        <SectionProvider key={cartVertical} section={cartVertical}>
         <CartScreen
           onBack={() => setIsCartVisible(false)}
           onRequireAuth={() => setIsAuthModalVisible(true)}
@@ -164,48 +151,43 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
             setTrackingOrderId(orderId);
           }}
         />
+        </SectionProvider>
       );
     }
 
     if (selectedOutlet) {
       return (
+        <SectionProvider section={sectionOf(selectedOutlet)}>
         <RestaurantDetailScreen
           key={selectedOutlet.id}
           featuredDishId={featuredDishId}
           outlet={selectedOutlet}
           onBack={() => setSelectedOutlet(null)}
-          onViewCart={() => openCart('food')}
+          onViewCart={() => openCart(sectionOf(selectedOutlet))}
           onRequireAuth={() => setIsAuthModalVisible(true)}
-          vegOnly={vegMode}
+          vegOnly={vegMode && sectionOf(selectedOutlet) === 'food'}
           onToggleVegOnly={() => setVegMode(v => !v)}
         />
+        </SectionProvider>
       );
     }
 
     switch (activeTab) {
       case 'home': {
-        if (vertical === 'grocery') {
-          return (
-            <GrocerySection
-              stack={groceryStack}
-              onStack={setGroceryStack}
-              onViewCart={() => openCart('grocery')}
-              onRequireAuth={() => setIsAuthModalVisible(true)}
-            />
-          );
-        }
         return (
+          <SectionProvider key={vertical} section={vertical}>
           <HomeScreen
             navigationRequest={navigationRequest}
             onSelectOutlet={(outlet, dishId) => { setFeaturedDishId(dishId); setSelectedOutlet(outlet); }}
-            onViewCart={() => openCart('food')}
+            onViewCart={() => openCart(vertical)}
             onRequireAuth={() => setIsAuthModalVisible(true)}
             onOpenProfile={() => handleTabChange('profile')}
             onOpenOrders={() => handleTabChange('orders')}
             onOpenFood={() => setSelectedNav('home')}
-            vegMode={vegMode}
+            vegMode={vegMode && vertical === 'food'}
             onToggleVeg={() => setVegMode(v => !v)}
           />
+          </SectionProvider>
         );
       }
       case 'eatlist':
@@ -228,12 +210,9 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
     }
   };
 
-  const onHomeTab = activeTab === 'home' && !selectedOutlet && !isCartVisible && !trackingOrderId;
-  const groceryRoute = vertical === 'grocery' ? groceryStack[groceryStack.length - 1] : undefined;
-  const onHome = onHomeTab && !groceryRoute;
-  // Search text changes the route on every key press; only a different screen should animate.
-  const homeKey = vertical === 'food' ? 'home' : !groceryRoute ? 'grocery' : groceryRoute.screen === 'product' ? `grocery-product-${groceryRoute.id}` : `grocery-${groceryRoute.screen}`;
-  const cartCount = (isCartVisible ? cartVertical : vertical) === 'grocery' ? groceryCart.itemCount : cart?.itemCount ?? 0;
+  const onHome = activeTab === 'home' && !selectedOutlet && !isCartVisible && !trackingOrderId;
+  const homeKey = vertical === 'grocery' ? 'grocery' : 'home';
+  const cartCount = carts[isCartVisible ? cartVertical : vertical]?.itemCount ?? 0;
   const showNav = !selectedOutlet || isCartVisible;
 
   return (
@@ -241,7 +220,7 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
     <SafeAreaView edges={['top', 'left', 'right']} style={[styles.container, onHome && styles.homeTop]}>
       <StatusBar style={onHome ? 'light' : 'dark'} />
 
-      {onHome && <VerticalSwitch value={vertical} onChange={next => { setGroceryStack([]); chooseVertical(next); }} />}
+      {onHome && <VerticalSwitch value={vertical} onChange={chooseVertical} />}
 
       {/* Screen Body */}
       <View style={[styles.body, !showNav && { paddingBottom: insets.bottom }]}><ScreenTransition screenKey={trackingOrderId ? `track-${trackingOrderId}` : isCartVisible ? (cartVertical === 'grocery' ? 'grocery-cart' : 'cart') : selectedOutlet ? `outlet-${selectedOutlet.id}` : activeTab === 'home' ? homeKey : activeTab}>{renderContent()}</ScreenTransition></View>
@@ -312,11 +291,11 @@ export default function App() {
     <SafeAreaProvider style={{ backgroundColor: '#FFFFFF' }}>
       <AuthProvider>
         <CartProvider>
-          <DeliveryLocationProvider>
-            <GroceryCartProvider>
+          <CartProvider section="grocery">
+            <DeliveryLocationProvider>
               <MainApp fontsReady={fontsLoaded || Boolean(fontError)} />
-            </GroceryCartProvider>
-          </DeliveryLocationProvider>
+            </DeliveryLocationProvider>
+          </CartProvider>
         </CartProvider>
       </AuthProvider>
     </SafeAreaProvider>
