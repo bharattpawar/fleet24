@@ -7,14 +7,6 @@ export const userRoleEnum = pgEnum('user_role', [
   'admin',
 ]);
 
-/** Business line: food from restaurants, or groceries a Fleet24 rider buys from nearby kiranas. */
-export const verticalEnum = pgEnum('vertical', ['restaurant', 'grocery']);
-
-export type Vertical = (typeof verticalEnum.enumValues)[number];
-
-/** Whether Fleet24 has paid the rider back for a shop bill they paid themselves. */
-export const reimbursementStatusEnum = pgEnum('reimbursement_status', ['pending', 'paid']);
-
 export const orderStatusEnum = pgEnum('order_status', [
   'pending_payment',
   'placed',
@@ -30,7 +22,7 @@ export const orderStatusEnum = pgEnum('order_status', [
 
 /**
  * Authoritative statuses representing orders in active fulfillment.
- * A customer has at most ONE order PER VERTICAL across these statuses (partial unique index on orders).
+ * A customer is strictly restricted to at most ONE order across these statuses simultaneously.
  */
 export const ACTIVE_FULFILLMENT_ORDER_STATUSES = [
   'placed',

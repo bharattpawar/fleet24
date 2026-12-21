@@ -756,7 +756,6 @@ describe('Cart & Orders Management (Unit Tests)', () => {
         id: 'existing-order-uuid',
         orderNumber: 'FL-20261027-1234',
         customerId,
-        vertical: 'restaurant',
         idempotencyKey: 'idemp-key-1',
         status: 'pending_payment',
         totalPayable: '345.00',
@@ -1516,7 +1515,6 @@ describe('Cart & Orders Management (Unit Tests)', () => {
           id: 'existing-order-tx',
           orderNumber: 'FL-20261114-1111',
           customerId,
-          vertical: 'restaurant',
           idempotencyKey: 'idemp-tx-1',
           status: 'pending_payment',
           totalPayable: '240.00',
@@ -1596,7 +1594,6 @@ describe('Cart & Orders Management (Unit Tests)', () => {
         id: 'order-winner-23505',
         orderNumber: 'FL-20261114-WINNER',
         customerId,
-        vertical: 'restaurant',
         idempotencyKey: 'concurrent-key-1',
         status: 'pending_payment',
         totalPayable: '240.00',
@@ -1650,7 +1647,6 @@ describe('Cart & Orders Management (Unit Tests)', () => {
       mockDb.query.orders.findFirst.mockResolvedValueOnce({
         id: 'order-other-customer',
         customerId: 'different-customer-uuid',
-        vertical: 'restaurant',
         idempotencyKey: 'concurrent-key-stolen',
       });
 
@@ -1811,7 +1807,6 @@ describe('Cart & Orders Management (Unit Tests)', () => {
 
     it('preserves same-key idempotency even when matching order is active in placed status', async () => {
       const activeExistingOrder = {
-        vertical: 'restaurant',
         id: 'existing-placed-order',
         orderNumber: 'FL-20261114-PLACED',
         customerId,

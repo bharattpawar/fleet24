@@ -194,13 +194,6 @@ export class DeliveryServiceabilityConfigDto {
   @Min(500)
   @Max(20000)
   riderPickupRadiusMeters?: number;
-
-  /** Grocery: minutes a rider spends buying the items in the shop. */
-  @IsOptional()
-  @IsInt()
-  @Min(0)
-  @Max(120)
-  groceryShoppingMinutes?: number;
 }
 
 export class TaxesConfigDto {

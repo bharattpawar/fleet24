@@ -1,4 +1,5 @@
 import {
+  Optional,
   Injectable,
   Inject,
   Logger,
@@ -9,14 +10,13 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { eq, and, desc } from 'drizzle-orm';
+import { eq, and, sql, desc } from 'drizzle-orm';
 import { inArray } from 'drizzle-orm';
 import { DRIZZLE_CONNECTION } from '../database/database.constants';
 import * as schema from '../database/schema';
 import { calculateRiderProximity } from '../common/utils/geo';
 import { isUsableLocation } from '../users/address-location.util';
 import { RidersService } from './riders.service';
-import { groceryStage, loadGroceryProgress } from './grocery-progress';
 import { RiderAssignmentService } from './rider-assignment.service';
 import { NotificationService } from './notification.service';
 import { TrackingPublisherService } from '../tracking/tracking-publisher.service';
@@ -155,7 +155,6 @@ export class RiderOffersService {
         deliveryId: d.id,
         orderId: d.orderId,
         orderNumber: d.order.orderNumber,
-        vertical: d.order.vertical,
         deliveryStatus: d.status,
         status: d.status,
         orderStatus: d.order.status,
@@ -360,16 +359,10 @@ export class RiderOffersService {
 
   /**
    * POST /api/v1/riders/orders/:orderId/arrived
-   * Confirm rider arrival at restaurant (accepted -> at_restaurant).
-   * For grocery this starts shopping.
+   * Confirm rider arrival at restaurant (accepted -> at_restaurant)
    */
   async confirmArrival(userId: string, orderId: string) {
     const rider = await this.getRiderForUser(userId);
-    const target = await this.db.query.orders.findFirst({
-      where: eq(schema.orders.id, orderId),
-      columns: { vertical: true },
-    });
-    if (target?.vertical === 'grocery') return this.startGroceryShopping(rider.id, userId, orderId);
 
     let postCommitStatusPayload:
       | Parameters<TrackingPublisherService['publishStatusUpdated']>[0]
@@ -431,81 +424,6 @@ export class RiderOffersService {
     return txResult;
   }
 
-  /** Grocery: delivery accepted -> at_restaurant and order confirmed -> preparing. Safe to repeat. */
-  private async startGroceryShopping(riderId: string, userId: string, orderId: string) {
-    const { response, payload } = await this.db.transaction(async (tx) => {
-      // Order, then delivery: the lock order every other flow uses.
-      const [order] = await tx
-        .select()
-        .from(schema.orders)
-        .where(eq(schema.orders.id, orderId))
-        .for('update');
-      const [delivery] = await tx
-        .select()
-        .from(schema.deliveries)
-        .where(eq(schema.deliveries.orderId, orderId))
-        .for('update');
-      if (!order || !delivery) throw new NotFoundException('Delivery not found');
-      if (delivery.riderId !== riderId) {
-        throw new ForbiddenException('Delivery does not belong to you');
-      }
-
-      const result = {
-        orderId,
-        deliveryId: delivery.id,
-        status: 'at_restaurant' as const,
-        message: 'Shopping started',
-      };
-      const stage = groceryStage(order.status, delivery.status);
-      if (stage === 'shopping') return { response: result, payload: null };
-      if (stage !== 'rider_assigned') {
-        throw new BadRequestException(
-          `Cannot start shopping (order '${order.status}', delivery '${delivery.status}').`,
-        );
-      }
-
-      const now = new Date();
-      await tx
-        .update(schema.deliveries)
-        .set({ status: 'at_restaurant', updatedAt: now })
-        .where(eq(schema.deliveries.id, delivery.id));
-      // Already 'preparing' when an earlier rider started and gave the order up.
-      if (order.status === 'confirmed') {
-        await tx
-          .update(schema.orders)
-          .set({ status: 'preparing', updatedAt: now })
-          .where(eq(schema.orders.id, orderId));
-        await tx.insert(schema.orderStatusHistory).values({
-          orderId,
-          previousStatus: 'confirmed',
-          newStatus: 'preparing',
-          changedByUserId: userId,
-          reason: 'Rider started shopping',
-        });
-      }
-      return {
-        response: result,
-        payload: {
-          orderId,
-          deliveryId: delivery.id,
-          status: 'at_restaurant',
-          orderStatus: 'preparing',
-          updatedAt: now.toISOString(),
-          message: 'Your delivery partner is shopping for your items',
-        },
-      };
-    });
-
-    if (payload) {
-      try {
-        this.trackingPublisher.publishStatusUpdated(payload);
-      } catch (wsErr: any) {
-        this.logger.warn(`Failed to broadcast shopping started: ${wsErr?.message || wsErr}`);
-      }
-    }
-    return response;
-  }
-
   /**
    * POST /api/v1/riders/orders/:orderId/pickup
    * Confirm order pickup from kitchen (at_restaurant -> picked_up).
@@ -513,7 +431,6 @@ export class RiderOffersService {
    * ready_for_pickup. The order is locked before the delivery (the same order every other
    * flow uses) and moved with a compare-and-set, so a concurrent cancellation or rejection
    * can never be overwritten.
-   * For grocery this ends shopping: no kitchen marks it ready, so every item must be on a bill.
    */
   async confirmPickup(userId: string, orderId: string) {
     const rider = await this.getRiderForUser(userId);
@@ -541,38 +458,15 @@ export class RiderOffersService {
         throw new ForbiddenException('Delivery does not belong to you');
       }
 
-      const isGrocery = order.vertical === 'grocery';
-      if (isGrocery && delivery.status === 'picked_up') {
-        return {
-          orderId,
-          deliveryId: delivery.id,
-          status: delivery.status,
-          pickedUpAt: delivery.pickedUpAt,
-          message: 'Shopping is already finished',
-        };
-      }
-
       if (delivery.status !== 'at_restaurant') {
         throw new BadRequestException(
           `Cannot mark picked up from status '${delivery.status}'. Must be 'at_restaurant'.`,
         );
       }
 
-      const readyStatus = isGrocery ? 'preparing' : 'ready_for_pickup';
-      if (isGrocery) {
-        const { items } = await loadGroceryProgress(tx, orderId);
-        const missing = items.filter((item) => item.remainingQuantity > 0);
-        if (missing.length > 0) {
-          throw new ConflictException({
-            message: `Items are still missing: ${missing.map((item) => `${item.remainingQuantity} x ${item.name}`).join(', ')}.`,
-            error: 'GROCERY_ITEMS_MISSING', // the error filter sends this as `details`
-          });
-        }
-      }
-
-      if (order.status !== readyStatus) {
+      if (order.status !== 'ready_for_pickup') {
         throw new ConflictException(
-          !isGrocery && (order.status === 'confirmed' || order.status === 'preparing')
+          order.status === 'confirmed' || order.status === 'preparing'
             ? 'The restaurant has not marked this order ready for pickup yet. Wait for it to be ready.'
             : `This order can no longer be picked up (order status '${order.status}').`,
         );
@@ -588,7 +482,7 @@ export class RiderOffersService {
           status: 'out_for_delivery',
           updatedAt: now,
         })
-        .where(and(eq(schema.orders.id, orderId), eq(schema.orders.status, readyStatus)))
+        .where(and(eq(schema.orders.id, orderId), eq(schema.orders.status, 'ready_for_pickup')))
         .returning({ id: schema.orders.id });
 
       if (advanced.length === 0) {
@@ -615,7 +509,7 @@ export class RiderOffersService {
         previousStatus: order.status,
         newStatus: 'out_for_delivery',
         changedByUserId: userId,
-        reason: isGrocery ? 'Rider bought all items' : 'Picked up by delivery rider',
+        reason: 'Picked up by delivery rider',
       });
 
       postCommitStatusPayload = {
@@ -643,8 +537,6 @@ export class RiderOffersService {
         this.logger.warn(`Failed to broadcast picked_up event: ${wsErr?.message || wsErr}`);
       }
     }
-
-    if (!postCommitStatusPayload) return txResult; // a repeated grocery finish
 
     this.notificationService
       ?.notifyCustomerForOrder?.({
@@ -762,7 +654,7 @@ export class RiderOffersService {
         payload: Parameters<TrackingPublisherService['publishStatusUpdatedToRider']>[1];
       };
       riderPush?: Parameters<NotificationService['notifyRider']>[0];
-      customerPush?: { orderId: string; deliveryId: string; orderNumber?: string; isGrocery?: boolean };
+      customerPush?: { orderId: string; deliveryId: string; orderNumber?: string };
     } = {};
 
     const txResult = await this.db.transaction(async (tx) => {
@@ -812,7 +704,7 @@ export class RiderOffersService {
         payload: Parameters<TrackingPublisherService['publishStatusUpdatedToRider']>[1];
       };
       riderPush?: Parameters<NotificationService['notifyRider']>[0];
-      customerPush?: { orderId: string; deliveryId: string; orderNumber?: string; isGrocery?: boolean };
+      customerPush?: { orderId: string; deliveryId: string; orderNumber?: string };
     } = {};
 
     const txResult = await this.db.transaction(async (tx) => {
@@ -861,7 +753,7 @@ export class RiderOffersService {
       payload: Parameters<TrackingPublisherService['publishStatusUpdatedToRider']>[1];
     };
     riderPush?: Parameters<NotificationService['notifyRider']>[0];
-    customerPush?: { orderId: string; deliveryId: string; orderNumber?: string; isGrocery?: boolean };
+    customerPush?: { orderId: string; deliveryId: string; orderNumber?: string };
   }) {
     if (postCommit.completedEvent) {
       try {
@@ -892,11 +784,9 @@ export class RiderOffersService {
           orderId: postCommit.customerPush.orderId,
           type: 'order_delivered',
           title: 'Order Delivered',
-          body: `${
-            postCommit.customerPush.orderNumber
-              ? `Order ${postCommit.customerPush.orderNumber}`
-              : 'Your order'
-          } has been delivered.${postCommit.customerPush.isGrocery ? '' : ' Enjoy your meal!'}`,
+          body: postCommit.customerPush.orderNumber
+            ? `Order ${postCommit.customerPush.orderNumber} has been delivered. Enjoy your meal!`
+            : 'Your order has been delivered. Enjoy your meal!',
           data: { deliveryId: postCommit.customerPush.deliveryId },
         })
         .catch(() => {});
@@ -930,7 +820,7 @@ export class RiderOffersService {
         payload: Parameters<TrackingPublisherService['publishStatusUpdatedToRider']>[1];
       };
       riderPush?: Parameters<NotificationService['notifyRider']>[0];
-      customerPush?: { orderId: string; deliveryId: string; orderNumber?: string; isGrocery?: boolean };
+      customerPush?: { orderId: string; deliveryId: string; orderNumber?: string };
     },
   ) {
     const now = new Date();
@@ -1007,7 +897,6 @@ export class RiderOffersService {
       .select({
         orderNumber: schema.orders.orderNumber,
         outletId: schema.orders.outletId,
-        vertical: schema.orders.vertical,
       })
       .from(schema.orders)
       .where(eq(schema.orders.id, orderId));
@@ -1069,7 +958,6 @@ export class RiderOffersService {
           orderId,
           deliveryId: updatedDelivery.id,
           orderNumber: order?.orderNumber,
-          isGrocery: order?.vertical === 'grocery',
         };
       }
     }
@@ -1159,9 +1047,6 @@ export class RiderOffersService {
       orderNumber: order.orderNumber,
       orderStatus: order.status,
       deliveryStatus: delivery?.status || 'unassigned',
-      vertical: order.vertical,
-      groceryStage:
-        order.vertical === 'grocery' ? groceryStage(order.status, delivery?.status) : null,
       canConfirmDelivery,
       restaurant: {
         name: order.outlet.name,

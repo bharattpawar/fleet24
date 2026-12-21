@@ -283,11 +283,6 @@ export class RestaurantOrdersService {
       // 2. Check authorization for this specific outlet
       await this.getAuthorizedOutletIds(userId, roles, order.outletId);
 
-      // Grocery has no kitchen: payment, the rider's shopping and pickup move it.
-      if (order.vertical === 'grocery') {
-        throw new BadRequestException('Grocery orders are moved by the rider, not by an outlet.');
-      }
-
       // 3. Idempotency check: If already in target status, return cleanly without duplicating audit history
       if (order.status === dto.status) {
         return {

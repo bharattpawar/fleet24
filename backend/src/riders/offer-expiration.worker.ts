@@ -133,11 +133,6 @@ export class OfferExpirationWorker {
           inArray(schema.deliveries.status, ['accepted', 'at_restaurant']),
           inArray(schema.orders.status, ['confirmed', 'preparing', 'ready_for_pickup']),
           sql`${schema.deliveries.assignedAt} IS NOT NULL AND ${schema.deliveries.assignedAt} <= ${graceCutoff}`,
-          // A grocery rider who already bought items keeps the order (releaseDelivery refuses it).
-          sql`NOT EXISTS (
-            SELECT 1 FROM grocery_purchases gp
-            WHERE gp.order_id = ${schema.deliveries.orderId} AND jsonb_array_length(gp.items_found) > 0
-          )`,
         ),
       )
       .limit(50);

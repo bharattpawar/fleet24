@@ -31,8 +31,6 @@ export interface DeliveryServiceabilityConfig {
   handlingMinutes?: number;
   /** How far from the restaurant (straight line) a rider may be to get the offer (meters). Default 3000. */
   riderPickupRadiusMeters?: number;
-  /** Grocery only: time a rider spends buying the items in the shop (minutes). Default 10. */
-  groceryShoppingMinutes?: number;
 }
 
 export interface TaxesConfig {

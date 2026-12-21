@@ -7,11 +7,8 @@ import {
   index,
   varchar,
   primaryKey,
-  check,
 } from 'drizzle-orm/pg-core';
-import { relations, sql } from 'drizzle-orm';
-import { verticalEnum } from './enums';
-import { products } from './grocery';
+import { relations } from 'drizzle-orm';
 import { users } from './users';
 import { restaurantOutlets } from './restaurants';
 import { menuItems } from './menus';
@@ -24,8 +21,6 @@ export const customerCarts = pgTable(
     customerId: uuid('customer_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    /** One cart per customer per vertical (a food cart and a grocery cart can coexist). */
-    vertical: verticalEnum('vertical').default('restaurant').notNull(),
     outletId: uuid('outlet_id')
       .notNull()
       .references(() => restaurantOutlets.id, { onDelete: 'cascade' }),
@@ -35,7 +30,7 @@ export const customerCarts = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
-    uniqueIndex('customer_carts_customer_vertical_idx').on(table.customerId, table.vertical),
+    uniqueIndex('customer_carts_customer_id_idx').on(table.customerId),
     index('customer_carts_outlet_id_idx').on(table.outletId),
   ],
 );
@@ -64,17 +59,16 @@ export const cartItems = pgTable(
     cartId: uuid('cart_id')
       .notNull()
       .references(() => customerCarts.id, { onDelete: 'cascade' }),
-    menuItemId: uuid('menu_item_id').references(() => menuItems.id, { onDelete: 'cascade' }),
-    productId: uuid('product_id').references(() => products.id, { onDelete: 'cascade' }),
+    menuItemId: uuid('menu_item_id')
+      .notNull()
+      .references(() => menuItems.id, { onDelete: 'cascade' }),
     quantity: integer('quantity').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
     uniqueIndex('cart_items_cart_menu_item_idx').on(table.cartId, table.menuItemId),
-    uniqueIndex('cart_items_cart_product_idx').on(table.cartId, table.productId),
     index('cart_items_cart_id_idx').on(table.cartId),
-    check('cart_items_exactly_one_item_ref', sql`num_nonnulls(${table.menuItemId}, ${table.productId}) = 1`),
   ],
 );
 
@@ -99,9 +93,5 @@ export const cartItemsRelations = relations(cartItems, ({ one }) => ({
   menuItem: one(menuItems, {
     fields: [cartItems.menuItemId],
     references: [menuItems.id],
-  }),
-  product: one(products, {
-    fields: [cartItems.productId],
-    references: [products.id],
   }),
 }));

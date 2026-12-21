@@ -1,13 +1,8 @@
-import type { GroceryStage } from '../grocery-progress';
-
 export interface CustomerDeliveryTrackingResponse {
   orderId: string;
   orderNumber: string;
   orderStatus: string;
   deliveryStatus: string;
-  vertical: 'restaurant' | 'grocery';
-  /** Grocery only, in customer terms; null for food, before payment and after a cancellation. */
-  groceryStage: GroceryStage | null;
   /** True once the rider has picked up the order and it is not yet delivered. */
   canConfirmDelivery: boolean;
   restaurant: {

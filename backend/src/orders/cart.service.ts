@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, inArray, sql } from 'drizzle-orm';
 import { DRIZZLE_CONNECTION } from '../database/database.constants';
 import * as schema from '../database/schema';
 import { AddCartItemDto, UpdateCartItemDto } from './dto/order.dto';
@@ -23,12 +23,6 @@ import { computeTaxes, type TaxBreakdown } from '../common/utils/taxes';
 import type { FinancialSettingsPayload } from '../database/schema/financial-settings';
 import { applyDishDiscount, dishDiscountLabel } from '../common/utils/discounts';
 import { PromotionsService, type CouponEvaluation } from '../promotions/promotions.service';
-import { withCartLock } from './cart-lock';
-import { countPriorEligibleOrders } from './delivery-quota';
-
-/** The food cart. Grocery carts (vertical = 'grocery') are handled separately, so never match them here. */
-const restaurantCartOf = (customerId: string) =>
-  and(eq(schema.customerCarts.customerId, customerId), eq(schema.customerCarts.vertical, 'restaurant'));
 
 export interface CalculatedCartItem {
   id: string; // cart item id
@@ -93,7 +87,7 @@ export class CartService {
    */
   async getDeliveryEstimate(customerId: string, addressId: string) {
     const cart = await this.db.query.customerCarts.findFirst({
-      where: restaurantCartOf(customerId),
+      where: eq(schema.customerCarts.customerId, customerId),
     });
     if (!cart?.outletId) {
       return { deliveryEta: null, reason: 'EMPTY_CART' as const };
@@ -164,7 +158,7 @@ export class CartService {
    */
   async getCart(customerId: string, client: any = this.db): Promise<CalculatedCartSummary | null> {
     const cart = await client.query.customerCarts.findFirst({
-      where: restaurantCartOf(customerId),
+      where: eq(schema.customerCarts.customerId, customerId),
       with: {
         outlet: {
           with: {
@@ -242,11 +236,25 @@ export class CartService {
 
       let priorEligibleOrdersCount: number;
       try {
-        priorEligibleOrdersCount = await countPriorEligibleOrders(
-          client,
-          customerId,
-          activeSettings.customerDeliveryFee,
-        );
+        const cfg = activeSettings.customerDeliveryFee;
+
+        // Count prior eligible orders for this customer (Delivered or actively confirmed/preparing orders)
+        // Orders with pending_payment do NOT permanently consume quota; however active checkouts are guarded during atomic checkout creation.
+        const eligibleStatuses = cfg.cancelledOrdersConsumeFreeQuota
+          ? ['delivered', 'confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery', 'cancelled']
+          : ['delivered', 'confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery'];
+
+        const [orderCountResult] = await client
+          .select({ count: sql<number>`count(*)::int` })
+          .from(schema.orders)
+          .where(
+            and(
+              eq(schema.orders.customerId, customerId),
+              inArray(schema.orders.status, eligibleStatuses as any),
+            ),
+          );
+
+        priorEligibleOrdersCount = orderCountResult?.count ?? 0;
       } catch {
         this.logger.warn('Could not check the cart free delivery quota. Using the standard default fee.');
         activeSettings = FinancialSettingsService.DEFAULT_SETTINGS;
@@ -295,8 +303,38 @@ export class CartService {
     };
   }
 
-  private withCartLock<T>(customerId: string, work: (tx: any) => Promise<T>): Promise<T> {
-    return withCartLock(this.db, customerId, work);
+  /**
+   * Runs one cart mutation as a single transaction that holds the customer's row lock.
+   *
+   * Every cart mutation for a customer therefore runs one at a time, and also serializes with
+   * order creation, which takes the same lock first (users -> cart rows; never the reverse, so no
+   * deadlock). Without it two overlapping requests both read the same quantity and one increment
+   * is lost, two first-time adds race to create the cart (the unique index turns the loser into a
+   * 500), and removing the last item can delete a cart another request just added to.
+   * The cart summary (which may call routing providers) is built by callers AFTER the commit so the
+   * lock is never held across network calls.
+   */
+  private async withCartLock<T>(customerId: string, work: (tx: any) => Promise<T>): Promise<T> {
+    try {
+      return await this.db.transaction(async (tx) => {
+        const [customer] = await tx
+          .select({ id: schema.users.id })
+          .from(schema.users)
+          .where(eq(schema.users.id, customerId))
+          .for('update');
+        if (!customer) {
+          throw new NotFoundException('Account not found.');
+        }
+        return work(tx);
+      });
+    } catch (err: any) {
+      // Defence in depth: the lock makes this unreachable, but a unique violation must never
+      // surface as an unhandled 500.
+      if (err?.code === '23505' || err?.cause?.code === '23505') {
+        throw new ConflictException('Your cart was just updated by another request. Please try again.');
+      }
+      throw err;
+    }
   }
 
   /**
@@ -383,7 +421,7 @@ export class CartService {
         });
 
       let cart = await tx.query.customerCarts.findFirst({
-        where: restaurantCartOf(customerId),
+        where: eq(schema.customerCarts.customerId, customerId),
       });
 
       if (cart && cart.outletId !== dto.outletId) {
@@ -399,7 +437,7 @@ export class CartService {
         cart =
           created ??
           (await tx.query.customerCarts.findFirst({
-            where: restaurantCartOf(customerId),
+            where: eq(schema.customerCarts.customerId, customerId),
           }));
         if (!cart) {
           throw new ConflictException('Your cart was just updated by another request. Please try again.');
@@ -477,7 +515,7 @@ export class CartService {
   async updateItemQuantity(customerId: string, cartItemId: string, dto: UpdateCartItemDto) {
     await this.withCartLock(customerId, async (tx) => {
       const cart = await tx.query.customerCarts.findFirst({
-        where: restaurantCartOf(customerId),
+        where: eq(schema.customerCarts.customerId, customerId),
       });
 
       if (!cart) {
@@ -513,7 +551,7 @@ export class CartService {
   async removeItem(customerId: string, cartItemId: string) {
     const cartDeleted = await this.withCartLock(customerId, async (tx) => {
       const cart = await tx.query.customerCarts.findFirst({
-        where: restaurantCartOf(customerId),
+        where: eq(schema.customerCarts.customerId, customerId),
       });
 
       if (!cart) {
@@ -543,7 +581,7 @@ export class CartService {
   async applyPromoCode(customerId: string, code: string) {
     if (!this.promotionsService) throw new BadRequestException('Coupons are not available.');
     const cart = await this.db.query.customerCarts.findFirst({
-      where: restaurantCartOf(customerId),
+      where: eq(schema.customerCarts.customerId, customerId),
     });
     if (!cart) throw new BadRequestException('Add items to your cart first.');
     const promo = await this.promotionsService.findByCode(code);
@@ -560,7 +598,7 @@ export class CartService {
     // Evaluation above is read-only; only the write is serialized with other cart mutations.
     await this.withCartLock(customerId, async (tx) => {
       const current = await tx.query.customerCarts.findFirst({
-        where: restaurantCartOf(customerId),
+        where: eq(schema.customerCarts.customerId, customerId),
       });
       if (!current) throw new BadRequestException('Add items to your cart first.');
       await tx
@@ -577,7 +615,7 @@ export class CartService {
       await tx
         .update(schema.customerCarts)
         .set({ promotionId: null, updatedAt: new Date() })
-        .where(restaurantCartOf(customerId));
+        .where(eq(schema.customerCarts.customerId, customerId));
     });
     return this.getCart(customerId);
   }
@@ -589,7 +627,7 @@ export class CartService {
     await this.withCartLock(customerId, async (tx) => {
       await tx
         .delete(schema.customerCarts)
-        .where(restaurantCartOf(customerId));
+        .where(eq(schema.customerCarts.customerId, customerId));
     });
 
     return { message: 'Cart cleared successfully' };

@@ -74,7 +74,6 @@ export interface FinalizeCapturedPaymentResult {
     items?: Array<{ name: string; quantity: number }>;
   } | null;
 }
-import { assertGroceryCheckoutEnabled } from '../grocery/grocery-checkout-flag';
 import { assertOnlinePaymentsEnabled } from './online-payments';
 
 @Injectable()
@@ -235,12 +234,7 @@ export class PaymentsService {
       );
     }
 
-    // Also stops paying for an order placed before grocery checkout was switched off.
-    if (order.vertical === 'grocery') {
-      assertGroceryCheckoutEnabled(process.env.GROCERY_CHECKOUT_ENABLED);
-    }
-
-    // Advisory Guard (per vertical): A customer cannot open or retry payment for a different order while another order is actively being fulfilled.
+    // Advisory Guard: A customer cannot open or retry payment for a different order while another order is actively being fulfilled.
     // Legitimate retries for the SAME pending order are preserved.
     const [activeFulfillmentOrder] = await this.db
       .select({
@@ -252,7 +246,6 @@ export class PaymentsService {
       .where(
         and(
           eq(schema.orders.customerId, customerId),
-          eq(schema.orders.vertical, order.vertical),
           ne(schema.orders.id, order.id),
           inArray(schema.orders.status, [...schema.ACTIVE_FULFILLMENT_ORDER_STATUSES]),
         ),
@@ -400,7 +393,6 @@ export class PaymentsService {
     const { orderId, paymentId, providerPaymentId, rawGatewayMetadata, source } = params;
 
     let orderToNotify: FinalizeCapturedPaymentResult['orderToNotify'] = null;
-    let isGrocery = false;
 
     const result = await this.db.transaction(async (tx) => {
       // 1. In-transaction re-read of the order to identify owning customer
@@ -516,7 +508,6 @@ export class PaymentsService {
         .where(
           and(
             eq(schema.orders.customerId, currentOrder.customerId),
-            eq(schema.orders.vertical, currentOrder.vertical),
             ne(schema.orders.id, currentOrder.id),
             inArray(schema.orders.status, [...schema.ACTIVE_FULFILLMENT_ORDER_STATUSES]),
           ),
@@ -624,9 +615,6 @@ export class PaymentsService {
             reason: `Payment capture verified via ${source}`,
           });
 
-          isGrocery = currentOrder.vertical === 'grocery';
-          if (isGrocery) await this.sendGroceryToDispatch(tx, currentOrder.id);
-
           const safeItems = currentOrder.items
             ? currentOrder.items.map((i: any) => ({
                 name: i.nameSnapshot || i.name || 'Item',
@@ -657,7 +645,7 @@ export class PaymentsService {
         return {
           orderId: currentOrder.id,
           orderNumber: currentOrder.orderNumber,
-          orderStatus: placedOrder && !isGrocery ? 'placed' : finalOrder?.status ?? currentOrder.status,
+          orderStatus: placedOrder ? 'placed' : finalOrder?.status ?? currentOrder.status,
           paymentId: currentPayment.id,
           paymentStatus: 'captured',
           amount: currentPayment.amount,
@@ -688,8 +676,7 @@ export class PaymentsService {
     });
 
     // 8. Post-commit notification dispatch (Guaranteed only after DB transaction commits successfully and only if placed)
-    // No outlet accepts a grocery order, so only food is announced to one.
-    if (result.orderToNotify && !isGrocery && this.trackingPublisher) {
+    if (result.orderToNotify && this.trackingPublisher) {
       try {
         this.trackingPublisher.publishOrderCreated(result.orderToNotify.outletId, {
           ...result.orderToNotify,
@@ -704,7 +691,7 @@ export class PaymentsService {
 
     if (result.orderToNotify && this.notificationService) {
       const { orderId, orderNumber, outletId, customerId, itemCount } = result.orderToNotify;
-      if (outletId && !isGrocery && this.notificationService.notifyOutletStaff) {
+      if (outletId && this.notificationService.notifyOutletStaff) {
         this.notificationService
           .notifyOutletStaff({
             outletId,
@@ -724,7 +711,7 @@ export class PaymentsService {
             orderId,
             type: 'order_placed',
             title: 'Order Placed',
-            body: `Payment confirmed for order ${orderNumber}.${isGrocery ? ' Finding a delivery partner.' : ' Waiting for the restaurant to confirm.'}`,
+            body: `Payment confirmed for order ${orderNumber}. Waiting for the restaurant to confirm.`,
             data: { orderNumber },
           })
           .catch(() => {});
@@ -732,31 +719,6 @@ export class PaymentsService {
     }
 
     return result;
-  }
-
-  /**
-   * No shop accepts a grocery order, so payment itself confirms it. The unassigned delivery is
-   * what the dispatch worker looks for, and it commits together with the payment: a crash after
-   * this point cannot leave a paid order without a rider search.
-   */
-  private async sendGroceryToDispatch(tx: any, orderId: string): Promise<void> {
-    const now = new Date();
-    await tx
-      .update(schema.orders)
-      .set({ status: 'confirmed', confirmedAt: now, updatedAt: now })
-      .where(eq(schema.orders.id, orderId));
-    await tx.insert(schema.orderStatusHistory).values({
-      orderId,
-      previousStatus: 'placed',
-      newStatus: 'confirmed',
-      reason: 'Grocery order sent to riders after payment',
-      // now() is fixed for the transaction; this keeps the row after 'placed' in the history.
-      createdAt: sql`clock_timestamp()`,
-    });
-    await tx
-      .insert(schema.deliveries)
-      .values({ orderId, status: 'unassigned' })
-      .onConflictDoNothing({ target: schema.deliveries.orderId });
   }
 
   /**
