@@ -8,6 +8,9 @@ import {
 } from './dto/admin-dashboard.dto';
 import { resolveDateRange } from './admin-date.util';
 
+/** Accepted orders that still wait for a rider; a grocery order needs one only once it is packed. */
+const AWAITING_RIDER = sql`${schema.orders.status} = 'ready_for_pickup' or (${schema.orders.status} in ('confirmed', 'preparing') and ${schema.orders.vertical} <> 'grocery')`;
+
 @Injectable()
 export class AdminDashboardService {
   private readonly logger = new Logger(AdminDashboardService.name);
@@ -75,7 +78,7 @@ export class AdminDashboardService {
     const thresholds = AdminDashboardService.DELAY_THRESHOLD_MINUTES;
     const result: any = await this.db.execute(sql`
       with active as (
-        select o.id, o.order_number, o.status::text as status, o.total_payable, o.placed_at,
+        select o.id, o.order_number, o.vertical::text as vertical, o.status::text as status, o.total_payable, o.placed_at,
                r.name as restaurant_name, ro.name as outlet_name, ro.phone as outlet_phone,
                coalesce(
                  (select max(h.created_at) from ${schema.orderStatusHistory} h
@@ -100,6 +103,12 @@ export class AdminDashboardService {
       limit ${limit}
     `);
     const rows: any[] = result?.rows ?? result ?? [];
+    const groceryReasons: Record<string, string> = {
+      placed: 'Shop has not accepted',
+      confirmed: 'Accepted but packing has not started',
+      preparing: 'Packing is taking long',
+      ready_for_pickup: 'Order packed, rider has not picked up',
+    };
     const reasons: Record<string, string> = {
       placed: 'Restaurant has not accepted',
       confirmed: 'Accepted but cooking has not started',
@@ -110,8 +119,9 @@ export class AdminDashboardService {
     const items = rows.map((r) => ({
       orderId: r.id,
       orderNumber: r.order_number,
+      vertical: r.vertical,
       status: r.status,
-      reason: reasons[r.status] ?? 'Delayed',
+      reason: (r.vertical === 'grocery' ? groceryReasons[r.status] : undefined) ?? reasons[r.status] ?? 'Delayed',
       minutesInStatus: Number(r.minutes_in_status),
       thresholdMinutes: thresholds[r.status as keyof typeof thresholds] ?? thresholds.out_for_delivery,
       statusSince: r.status_since,
@@ -212,7 +222,7 @@ export class AdminDashboardService {
         cancelledOrders: sql<number>`count(*) filter (where ${schema.orders.status} = 'cancelled')::int`,
         rejectedOrders: sql<number>`count(*) filter (where ${schema.orders.status} = 'rejected')::int`,
         processingOrders: sql<number>`count(*) filter (where ${schema.orders.status} in ('placed', 'confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery'))::int`,
-        awaitingAssignmentOrders: sql<number>`count(*) filter (where ${schema.orders.status} in ('confirmed', 'preparing', 'ready_for_pickup'))::int`,
+        awaitingAssignmentOrders: sql<number>`count(*) filter (where ${AWAITING_RIDER})::int`,
       })
       .from(schema.orders)
       .where(
@@ -404,7 +414,7 @@ export class AdminDashboardService {
         completedOrders: sql<number>`count(*) filter (where ${schema.orders.status} = 'delivered')::int`,
         cancelledOrders: sql<number>`count(*) filter (where ${schema.orders.status} = 'cancelled')::int`,
         rejectedOrders: sql<number>`count(*) filter (where ${schema.orders.status} = 'rejected')::int`,
-        awaitingAssignment: sql<number>`count(*) filter (where ${schema.orders.status} in ('confirmed', 'preparing', 'ready_for_pickup'))::int`,
+        awaitingAssignment: sql<number>`count(*) filter (where ${AWAITING_RIDER})::int`,
         totalOrderValue: sql<string>`coalesce(sum(${schema.orders.totalPayable}), 0)::text`,
       })
       .from(schema.orders)

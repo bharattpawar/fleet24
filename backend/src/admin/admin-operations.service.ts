@@ -10,6 +10,7 @@ import {
 import { sql, and, gte, lt, eq, ilike, or, desc, asc } from 'drizzle-orm';
 import { DRIZZLE_CONNECTION } from '../database/database.constants';
 import * as schema from '../database/schema';
+import type { Vertical } from '../database/schema/enums';
 import {
   AdminOrderQueryDto,
   AdminCancelOrderDto,
@@ -32,6 +33,7 @@ export interface AdminActiveDeliveryItem {
   deliveryId: string;
   orderId: string;
   orderNumber: string;
+  vertical: Vertical;
   orderStatus: string;
   deliveryStatus: string;
   createdAt: Date | string;
@@ -143,6 +145,10 @@ export class AdminOperationsService {
       );
     }
 
+    if (query.vertical) {
+      conditions.push(eq(schema.orders.vertical, query.vertical));
+    }
+
     // Status filters
     if (query.orderStatus) {
       conditions.push(eq(schema.orders.status, query.orderStatus as any));
@@ -202,6 +208,7 @@ export class AdminOperationsService {
       .select({
         id: schema.orders.id,
         orderNumber: schema.orders.orderNumber,
+        vertical: schema.orders.vertical,
         status: schema.orders.status,
         totalPayable: schema.orders.totalPayable,
         createdAt: schema.orders.createdAt,
@@ -256,6 +263,7 @@ export class AdminOperationsService {
       data: rows.map((r: any) => ({
         orderId: r.id,
         orderNumber: r.orderNumber,
+        vertical: r.vertical,
         status: r.status,
         totalPayable: parseFloat(r.totalPayable || '0'),
         createdAt: r.createdAt,
@@ -347,6 +355,7 @@ export class AdminOperationsService {
       order: {
         id: order.id,
         orderNumber: order.orderNumber,
+        vertical: order.vertical,
         status: order.status,
         itemTotal: parseFloat(order.itemTotal || '0'),
         deliveryFee: parseFloat(order.deliveryFee || '0'),
@@ -579,6 +588,10 @@ export class AdminOperationsService {
 
     const conditions: any[] = [];
 
+    if (query.vertical) {
+      conditions.push(eq(schema.orders.vertical, query.vertical));
+    }
+
     const deliveryStatus = query.status ?? query.deliveryStatus;
     if (deliveryStatus) {
       conditions.push(eq(schema.deliveries.status, deliveryStatus as any));
@@ -616,6 +629,7 @@ export class AdminOperationsService {
         createdAt: schema.deliveries.createdAt,
         orderId: schema.orders.id,
         orderNumber: schema.orders.orderNumber,
+        vertical: schema.orders.vertical,
         orderStatus: schema.orders.status,
         deliveryLatitude: schema.orders.deliveryLatitude,
         deliveryLongitude: schema.orders.deliveryLongitude,
@@ -695,6 +709,7 @@ export class AdminOperationsService {
         deliveryId: r.deliveryId,
         orderId: r.orderId,
         orderNumber: r.orderNumber,
+        vertical: r.vertical,
         orderStatus: r.orderStatus,
         deliveryStatus: r.deliveryStatus,
         createdAt: r.createdAt,
@@ -823,6 +838,7 @@ export class AdminOperationsService {
       order: {
         id: delivery.order.id,
         orderNumber: delivery.order.orderNumber,
+        vertical: delivery.order.vertical,
         status: delivery.order.status,
         totalPayable: parseFloat(delivery.order.totalPayable || '0'),
       },

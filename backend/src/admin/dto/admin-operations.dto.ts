@@ -11,8 +11,14 @@ import {
   IsUUID,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { IsVertical } from '../../common/vertical';
+import type { Vertical } from '../../database/schema/enums';
 
 export class AdminOrderQueryDto {
+  /** Section to list; both when left out. */
+  @IsVertical()
+  vertical?: Vertical;
+
   @IsOptional()
   @IsString()
   search?: string; // Order number, customer name, customer phone, restaurant name, outlet name
@@ -83,6 +89,10 @@ export class AdminCancelOrderDto {
 }
 
 export class AdminActiveDeliveriesQueryDto {
+  /** Section to list; both when left out. */
+  @IsVertical()
+  vertical?: Vertical;
+
   @IsOptional()
   @IsIn(['unassigned'])
   status?: 'unassigned';
