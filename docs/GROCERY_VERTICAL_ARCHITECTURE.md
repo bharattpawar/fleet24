@@ -1,160 +1,67 @@
-# Fleet24: adding a Grocery vertical (Blinkit-style) next to Restaurants
+# Fleet24: adding Grocery next to Restaurants
 
-Status: proposal. Nothing is built yet.
+Updated 21 Dec 2026. This replaces two earlier plans: dark stores, and riders buying from kirana
+shops with their own UPI. Both are in this file's git history.
 
-## Owner decisions (19 Dec 2026)
+## Owner decisions
 
-- **No dark stores.** Riders buy items from nearby kirana shops for the customer
-  (rider-shopper model). Kiranas are not app partners.
-- **One active order per section:** a customer can have one active restaurant order and one
-  active grocery order at the same time.
-- **Food and grocery stay separate:** separate carts, separate orders, separate riders.
+- **Grocery works exactly like the restaurant side.** A grocery shop is a partner, with its own
+  app login and onboarding details, the same as a restaurant.
+- **The shop packs the order.** A customer's order appears to that shop, which packs it and marks
+  it ready.
+- **The rider is notified only when the order is ready.** The nearest rider collects the packed
+  order and delivers it.
+- **Food and Grocery are two sections** in the customer app, with separate carts and orders.
+- **One active order per section:** one restaurant order and one grocery order can be active together.
+- **Payments come last**, and will work as they do for restaurants. No payment work now.
 
-Because of the first decision, the stock-per-store parts below (`store_inventory`,
-`inventory_movements`, reservations, dark-store serviceability, picker app) are **replaced** by:
+### Assumptions, to confirm with the owner
 
-- Fleet24's own product catalogue with **estimated** prices (not backed by real stock).
-- One Fleet24 "Grocery" outlet per service zone (`vertical = 'grocery'`), so orders, dispatch and
-  tracking keep working without modelling each kirana.
-- `grocery_purchases` (one per order): rider, shop name/address, estimated total, actual bill
-  total, bill photo, items found/missing. The rider pays at the shop; the bill can differ from
-  the estimate.
-- Optional `kirana_shops` list (name, location) to suggest nearby shops to riders.
+1. Each shop manages its own items and prices, like a restaurant menu.
+2. The existing restaurant app also serves grocery shops, in a grocery mode. No new app.
 
-Rider payment at the shop: the rider pays with **their own UPI**; reimbursement to the rider is
-handled later (store the actual bill and bill photo now so it can be settled). Still to decide: how a bill different from the estimate is settled with the customer
-(collect extra up to a limit, refund the difference, ask the customer to approve substitutes).
+### Decisions that no longer apply
 
-The rest of this document is the original dark-store proposal, kept for reference where it
-still applies (vertical field, catalogue, shared cart/checkout, customer app switch, admin filter).
+Fleet24's own catalogue and fixed prices, Fleet24 absorbing the bill difference, buying a missing
+item from another shop, the 10 minute shopping time, riders paying by UPI, bill photos and rider
+reimbursement.
 
-## Goal
+## Design
 
-One platform, two sections the customer can switch between: **Food** (restaurants, as today) and
-**Grocery** (quick commerce from Fleet24 dark stores). The existing restaurant code stays.
-Everything common is shared: login, addresses, cart engine, checkout, payments, riders, dispatch,
-live tracking, maps, promotions, finance and admin. Grocery only adds what is truly different:
-a product catalogue, stock per store, picking and packing, and store serviceability.
+A grocery shop is a `restaurants` row with its `restaurant_outlets`, marked `vertical = 'grocery'`.
+It uses the same onboarding, approval, login, menu, order, dispatch, tracking and admin code as a
+restaurant. Grocery adds a label and a few differences, not a parallel system.
 
-## Key design decision: a dark store is an outlet
-
-Today every order, cart and delivery points to `restaurant_outlets`:
-
-- `orders.outlet_id` (NOT NULL) → `restaurant_outlets.id`
-- `customer_carts.outlet_id` → `restaurant_outlets.id`
-- dispatch and tracking pick up from the outlet's location
-
-So the cheapest shared model is to make a **dark store a kind of outlet**, instead of a new
-parallel "store" table:
-
-- Add `vertical` (`restaurant` | `grocery`, default `restaurant`) to `restaurants` and `restaurant_outlets`.
-- Fleet24 itself is the "restaurant" (brand) row for its dark stores, e.g. "Fleet24 Mart".
-- Each dark store is an outlet with `vertical = 'grocery'`, its own address, hours and service zone.
-
-Result: dispatch, rider app, live tracking, maps, payments, refunds, finance and admin order pages
-keep working for grocery orders with **no changes**. Only the item side differs.
-
-Later rename (optional, non-breaking): expose "outlet" as "store" in the APIs and admin.
-
-## Data model changes (Drizzle, `backend/src/database/schema/`)
-
-### Shared tables: small changes
-
-| Table | Change |
-|---|---|
-| `restaurants`, `restaurant_outlets` | add `vertical` enum, default `restaurant` |
-| `orders` | add `vertical` (copied from the outlet at checkout, for fast filtering) |
-| `order_items` | make `menu_item_id` nullable, add nullable `product_id`; CHECK exactly one is set; keep the name/price snapshot columns for both |
-| `customer_carts` | one cart **per customer per vertical**: unique `(customer_id, vertical)` instead of `(customer_id)` |
-| `cart_items` | same as `order_items`: `menu_item_id` or `product_id` |
-| `orders_single_active_per_customer_idx` | decide: keep one active order per customer, or allow one per vertical (recommended: one per vertical) |
-| order status enum | reuse as is. For grocery, `preparing` = picking, `ready_for_pickup` = packed |
-
-### New grocery tables
-
-| Table | Purpose |
-|---|---|
-| `product_categories` | tree: Fruits & Vegetables → Fresh Fruits; image, sort order |
-| `products` | central catalogue: name, brand, pack size and unit (500 g, 1 L), MRP, selling price, GST rate, barcode/EAN, images, veg flag, `is_active` |
-| `store_inventory` | stock **per outlet per product**: `on_hand`, `reserved`, `low_stock_threshold`, per-store price override, `is_listed` |
-| `inventory_movements` | append-only ledger: restock, sale, reservation, release, damage, manual adjustment (who, why) |
-| `picklists` | one per grocery order: picker, started/finished times, missing items |
-
-Stock rules:
-
-- Add to cart: check `on_hand - reserved` (soft check only).
-- Payment success / order placed: **reserve** in the same transaction as the order (row lock on `store_inventory`), like the existing cart concurrency handling.
-- Delivered: reserved → sold (ledger rows). Cancelled / refunded: release the reservation.
-- Item missing while picking: partial refund through the existing refunds flow.
-
-## Backend modules (NestJS)
-
-Reuse without change: `auth`, `users`, `geo`, `routing`, `riders`, `tracking`, `payments`,
-`promotions`, `service-zones`, `media`, `feedback`, `admin` (audit and finance).
-
-Small changes:
-
-- `orders`: `CartService` and `OrdersService` accept a cart line that is either a menu item
-  or a product. Pricing, delivery fee, taxes, coupons and idempotency stay shared.
-  Branch only on "how do I price and validate this line" and "reserve stock at placement".
-- `restaurants` / customer home: filter by `vertical`.
-
-New modules:
-
-| Module | Customer APIs | Admin / store APIs |
+| Area | Reused as is | Grocery difference |
 |---|---|---|
-| `catalog` | `GET /grocery/categories`, `GET /grocery/products?category=&q=`, `GET /grocery/products/:id` | CRUD products and categories, bulk CSV import, images through `media` |
-| `inventory` | (stock shown inside product responses for the serving store) | set stock, restock, adjust with reason, low-stock list, ledger |
-| `dark-stores` | `GET /grocery/serviceability?lat=&lng=` → serving store, ETA, open/closed | create store (an outlet with `vertical=grocery`), zone radius, hours |
-| `picking` | – | store staff: queue of paid orders, start picking, mark item picked/missing, mark packed → triggers existing dispatch |
-| `grocery-home` | `GET /grocery/home` sections (banners, categories, "bestsellers") | manage sections, like `customer-home` |
+| Partner | onboarding, documents, approval, login, outlets, hours, service zones | partner type chosen at registration; FSSAI and other document rules follow the existing process |
+| Items | `menu_categories`, `menu_items`, outlet overrides, discounts, availability | optional pack size text, such as "500 g" |
+| Cart and orders | cart, pricing, checkout, status flow, acceptance and its timeout, cancellation | one cart and one active order per section |
+| Shop's order screen | accept, preparing, ready | worded "Packing" and "Packed" |
+| Dispatch | nearest rider, offers, tracking | starts only at `ready_for_pickup` for grocery |
+| Delivery fee, ETA, coupons, finance | same rules, measured from the shop's outlet | ETA must allow for the rider being found after packing |
+| Admin | restaurants, orders, dispatch, finance | section filter and label |
 
-Serviceability: the customer is served by the nearest open grocery outlet whose zone contains
-their location (reuse `geo` and `service-zones`). The cart is locked to that store.
+If a shop runs out of an item, it is handled as a restaurant handles it today.
 
-## Customer app (`customer-app/`)
+## Database
 
-- Top of Home: a **Food | Grocery** switch (segmented control). The choice is remembered.
-- Food: current screens, unchanged.
-- Grocery screens (new): Grocery home (categories grid, banners), Category listing with
-  product grid, Product detail, Search, and quantity steppers on every product card.
-- Cart: one cart per vertical. The cart tab shows the cart of the active section
-  (or both, stacked). Checkout, payment, order tracking and order history are **shared**
-  screens; they read `vertical` to show "store" or "restaurant" wording.
-- Header shows the delivery promise from `/grocery/serviceability` ("Delivery in N min" only
-  from real data; "Not serviceable here yet" otherwise).
+Keep from the earlier work: the `vertical` columns, one cart per customer per section, and one
+active order per customer per section.
 
-## Rider app (`rider-app/`)
+Remove: `product_categories`, `products`, `grocery_purchases`, `kirana_shops`, the bill photo
+table, the `product_id` links on cart and order items, and the grocery shopping time setting.
+`menu_item_id` goes back to its original rules. Migrations 0034 and 0035 were never released, so
+they are rewritten instead of being followed by new ones.
 
-Almost no change: a grocery pickup is a normal pickup from an outlet. Show the store name and a
-"packed bag" count instead of restaurant wording when `vertical = grocery`.
+Add: optional pack size text on `menu_items`.
 
-## Store staff (picker / packer)
+## Build order
 
-Option A (recommended to start): a **Store mode** inside `restaurant-app/` for grocery outlets:
-order queue → pick list with item images and barcodes → mark missing → packed.
-Option B later: a separate lightweight picker app with barcode scanning.
-
-## Admin dashboard (`admin-dashboard/`)
-
-- Global **vertical filter** (All / Food / Grocery) on Overview, Orders, Dispatch, Finance.
-- New sections: Products & Categories, Inventory (per store, low stock, adjustments, ledger),
-  Dark stores (create, zone, hours), Grocery home sections.
-- Restaurants section stays as is (hide grocery outlets there).
-
-## Build order (each step shippable)
-
-1. **Schema**: `vertical` columns, product tables, inventory tables, order and cart line changes, migration and seed (one dark store, about 50 sample products clearly marked as sample).
-2. **Backend catalogue and inventory** APIs and admin CRUD.
-3. **Cart and checkout** for product lines, with stock reservation and release; tests next to the existing cart concurrency tests.
-4. **Customer app**: Food/Grocery switch and grocery browsing, cart and checkout reuse.
-5. **Picking** flow (store mode) → hands off to existing dispatch.
-6. **Admin**: vertical filter, products, inventory, stores.
-7. **Rider app** wording tweaks, then a pilot with one dark store in Knowledge Park.
-
-## Open decisions for the owner
-
-1. Own dark stores (Blinkit model) or partner kirana shops? This plan assumes own dark stores; kirana partners would reuse the restaurant onboarding flow instead.
-2. One active order per customer overall, or one per section?
-3. Delivery promise at launch: 10 minutes (needs a store within roughly 2 km) or 20–30 minutes.
-4. Food and grocery in one cart at checkout? Recommended: no (separate carts, separate orders, separate riders).
+1. Backend: simplify the schema, let a partner register as a grocery shop, add the section filter
+   to discovery, cart, orders and partner APIs, and start grocery dispatch at `ready_for_pickup`.
+2. Customer app: the Grocery section lists nearby grocery shops, then a shop's items, using the
+   restaurant APIs. Separate grocery cart.
+3. Restaurant app: grocery mode for registration, items and orders.
+4. Rider app and admin: Grocery label and filter.
+5. Payments, last. Grocery checkout stays off until then.
