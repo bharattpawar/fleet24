@@ -2,6 +2,8 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import * as dotenv from 'dotenv';
 import { ConflictException } from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { eq, inArray } from 'drizzle-orm';
 import * as schema from '../../database/schema';
 import { RestaurantOnboardingService } from '../restaurant-onboarding.service';
@@ -152,5 +154,74 @@ describe('Restaurant self-registration (database)', () => {
 
     await expect(onboarding.getMyApplication(staffUser.id)).resolves.toMatchObject({ status: 'approved', application: null });
     await expect(onboarding.submit(staffUser.id, form())).rejects.toThrow(ConflictException);
+  });
+
+  describe('shop type', () => {
+    const verticals = async (restaurantId: string) => {
+      const row = await db.query.restaurants.findFirst({
+        where: eq(schema.restaurants.id, restaurantId),
+        with: { outlets: true },
+      });
+      return [row!.vertical, ...row!.outlets.map((outlet) => outlet.vertical)];
+    };
+    const submit = async (userId: string, overrides: Partial<SubmitRestaurantApplicationDto> = {}) => {
+      const { restaurantId } = await onboarding.submit(userId, form(overrides));
+      if (!restaurantIds.includes(restaurantId)) restaurantIds.push(restaurantId);
+      return restaurantId;
+    };
+    const decide = (adminId: string, restaurantId: string, verificationStatus: 'approved' | 'rejected') =>
+      admin.verifyRestaurant(adminId, restaurantId, { verificationStatus, rejectionReason: 'Test' });
+
+    it('registers a restaurant when no type is sent', async () => {
+      const owner = await newUser('Default Type');
+      const id = await submit(owner.id);
+      expect(await verticals(id)).toEqual(['restaurant', 'restaurant']);
+      expect(await onboarding.getMyApplication(owner.id)).toMatchObject({ vertical: 'restaurant' });
+    });
+
+    it('registers a grocery shop, without cuisines, through the same approval', async () => {
+      const owner = await newUser('Grocery Owner');
+      const adminUser = await newUser('Type Admin');
+      const id = await submit(owner.id, { vertical: 'grocery', cuisines: undefined });
+      expect(await verticals(id)).toEqual(['grocery', 'grocery']);
+      expect((await admin.getRestaurantApplicationDetails(id)).restaurant.vertical).toBe('grocery');
+
+      await decide(adminUser.id, id, 'approved');
+      const outletIds = (await menus.getPublicActiveOutlets(undefined, undefined, 'grocery')).map((outlet) => outlet.restaurantId);
+      expect(outletIds).toContain(id);
+      expect((await menus.getPublicActiveOutlets()).map((outlet) => outlet.restaurantId)).not.toContain(id);
+    });
+
+    it('can be corrected while the shop was never approved, and is locked afterwards', async () => {
+      const owner = await newUser('Type Change');
+      const adminUser = await newUser('Type Admin');
+      const id = await submit(owner.id);
+      await decide(adminUser.id, id, 'rejected');
+      await submit(owner.id, { vertical: 'grocery' });
+      expect(await verticals(id)).toEqual(['grocery', 'grocery']);
+
+      // Leaving the type out of a later application keeps it.
+      await decide(adminUser.id, id, 'rejected');
+      await submit(owner.id);
+      expect(await verticals(id)).toEqual(['grocery', 'grocery']);
+
+      await decide(adminUser.id, id, 'approved');
+      await decide(adminUser.id, id, 'rejected');
+      await expect(submit(owner.id, { vertical: 'restaurant' })).rejects.toThrow(ConflictException);
+      expect(await verticals(id)).toEqual(['grocery', 'grocery']);
+      expect(await onboarding.getMyApplication(owner.id)).toMatchObject({ status: 'rejected' });
+      await submit(owner.id, { vertical: 'grocery' });
+      expect(await onboarding.getMyApplication(owner.id)).toMatchObject({ status: 'pending', vertical: 'grocery' });
+    });
+
+    it('checks the form: cuisines stay required for restaurants, unknown types are refused', async () => {
+      const errorsFor = async (overrides: Record<string, unknown>) =>
+        (await validate(plainToInstance(SubmitRestaurantApplicationDto, { ...form(), ...overrides }))).map((error) => error.property);
+      expect(await errorsFor({})).toEqual([]);
+      expect(await errorsFor({ cuisines: undefined })).toEqual(['cuisines']);
+      expect(await errorsFor({ vertical: 'grocery', cuisines: undefined })).toEqual([]);
+      expect(await errorsFor({ vertical: 'grocery', cuisines: 'Rice' })).toEqual(['cuisines']);
+      expect(await errorsFor({ vertical: 'pharmacy' })).toEqual(['vertical']);
+    });
   });
 });

@@ -16,7 +16,11 @@ import {
   IsIn,
   ValidateIf,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
+import { IsVertical } from '../../common/vertical';
+import type { Vertical } from '../../database/schema/enums';
+
+const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
 
 @ValidatorConstraint({ name: 'imageRef' })
@@ -44,6 +48,12 @@ export class PaginationQueryDto {
   limit: number = 20;
 }
 
+export class RestaurantListQueryDto extends PaginationQueryDto {
+  /** Section to list; both when left out. */
+  @IsVertical()
+  vertical?: Vertical;
+}
+
 export class CreateRestaurantDto {
   @IsString()
   @IsNotEmpty()
@@ -57,6 +67,10 @@ export class CreateRestaurantDto {
     message: 'slug must be lowercase letters, numbers, and hyphens (e.g. bikanervala-greater-noida)',
   })
   slug?: string;
+
+  /** Shop type; a restaurant when left out. It cannot be changed later. */
+  @IsVertical()
+  vertical?: Vertical;
 
   @IsOptional()
   @IsString()
@@ -268,6 +282,13 @@ export class CreateMenuItemDto {
   @IsString()
   description?: string;
 
+  /** Pack size text shown next to the name, e.g. "500 g". */
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(30)
+  packSize?: string;
+
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0.01, { message: 'basePrice must be greater than 0' })
@@ -299,6 +320,13 @@ export class UpdateMenuItemDto {
   @IsOptional()
   @IsString()
   description?: string;
+
+  /** Pack size text, e.g. "500 g". Send "" to clear. */
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(30)
+  packSize?: string;
 
   @IsOptional()
   @Type(() => Number)

@@ -1,11 +1,13 @@
 import { BadRequestException, Body, Controller, Get, Inject, Put, Query, UseGuards } from '@nestjs/common';
-import { inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Roles } from '../auth/decorators/auth.decorators';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { DRIZZLE_CONNECTION } from '../database/database.constants';
 import * as schema from '../database/schema';
+import { DEFAULT_VERTICAL, VerticalPipe } from '../common/vertical';
+import type { Vertical } from '../database/schema/enums';
 import { MenusService } from './menus.service';
 
 import { HomeCatalog, HomeSection, HomeSectionError, HomeTarget, validateHomeSections } from './customer-home.sections';
@@ -18,11 +20,17 @@ export class CustomerHomeController {
   ) {}
 
   private async catalog() {
+    // The editor builds the food home, so grocery shops and their items are not offered.
+    const isFood = eq(schema.restaurants.vertical, 'restaurant');
+    const foodIds = this.db.select({ id: schema.restaurants.id }).from(schema.restaurants).where(isFood);
     const [categories, restaurants, outlets, dishes] = await Promise.all([
-      this.db.select({ id: schema.menuCategories.id, name: schema.menuCategories.name }).from(schema.menuCategories),
-      this.db.select({ id: schema.restaurants.id, name: schema.restaurants.name }).from(schema.restaurants),
-      this.db.select({ id: schema.restaurantOutlets.id, name: schema.restaurantOutlets.name }).from(schema.restaurantOutlets),
-      this.db.select({ id: schema.menuItems.id, name: schema.menuItems.name }).from(schema.menuItems),
+      this.db.select({ id: schema.menuCategories.id, name: schema.menuCategories.name }).from(schema.menuCategories)
+        .where(inArray(schema.menuCategories.restaurantId, foodIds)),
+      this.db.select({ id: schema.restaurants.id, name: schema.restaurants.name }).from(schema.restaurants).where(isFood),
+      this.db.select({ id: schema.restaurantOutlets.id, name: schema.restaurantOutlets.name }).from(schema.restaurantOutlets)
+        .where(eq(schema.restaurantOutlets.vertical, 'restaurant')),
+      this.db.select({ id: schema.menuItems.id, name: schema.menuItems.name }).from(schema.menuItems)
+        .where(inArray(schema.menuItems.restaurantId, foodIds)),
     ]);
     return { category: categories, restaurant: restaurants, outlet: outlets, dish: dishes };
   }
@@ -83,12 +91,13 @@ export class CustomerHomeController {
    * they can sell now. Only kitchens the customer could see on Home are searched.
    */
   @Get('public/search')
-  async search(@Query('q') q?: string, @Query('latitude') latitude?: string, @Query('longitude') longitude?: string) {
+  async search(@Query('q') q?: string, @Query('latitude') latitude?: string, @Query('longitude') longitude?: string,
+    @Query('vertical', VerticalPipe) vertical: Vertical = DEFAULT_VERTICAL) {
     const term = (q ?? '').trim();
     if (term.length < 2) throw new BadRequestException('Type at least 2 characters to search.');
     if (term.length > 60) throw new BadRequestException('Search is limited to 60 characters.');
     const { lat, lon } = this.parseCoordinates(latitude, longitude);
-    const outlets = await this.menus.getPublicActiveOutlets(lat, lon);
+    const outlets = await this.menus.getPublicActiveOutlets(lat, lon, vertical);
     const ids = outlets.map(outlet => outlet.id);
     const [categoriesByOutlet, facts, dishes] = await Promise.all([
       this.menus.listAvailableCategoryNamesByOutlet(ids),
@@ -121,13 +130,16 @@ export class CustomerHomeController {
   }
 
   @Get('public/customer-home')
-  async feed(@Query('latitude') latitude?: string, @Query('longitude') longitude?: string) {
+  async feed(@Query('latitude') latitude?: string, @Query('longitude') longitude?: string,
+    @Query('vertical', VerticalPipe) vertical: Vertical = DEFAULT_VERTICAL) {
     const { lat, lon } = this.parseCoordinates(latitude, longitude);
     const [outlets, records] = await Promise.all([
-      this.menus.getPublicActiveOutlets(lat, lon),
+      this.menus.getPublicActiveOutlets(lat, lon, vertical),
       this.db.select().from(schema.customerHome),
     ]);
-    const sections = (records[0]?.published as HomeSection[] | undefined)?.filter(section => !section.hidden) ?? [];
+    // The admin-edited sections are for the food home only.
+    const sections = vertical === 'grocery' ? [] :
+      (records[0]?.published as HomeSection[] | undefined)?.filter(section => !section.hidden) ?? [];
     const eligible = outlets.filter(outlet => outlet.isAcceptingOrders &&
       (lat === undefined || (outlet.latitude != null && outlet.longitude != null)));
     // Full menus only when a published section points at a dish or a category

@@ -13,7 +13,10 @@ import {
   Matches,
   MaxLength,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
+import { IsVertical } from '../../common/vertical';
+import type { Vertical } from '../../database/schema/enums';
 
 const upper = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim().toUpperCase() : value);
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
@@ -33,12 +36,18 @@ export class SubmitRestaurantApplicationDto {
   @MaxLength(100)
   restaurantName!: string;
 
+  /** Shop type; a restaurant when left out. On a re-application, leaving it out keeps the type. */
+  @IsVertical()
+  vertical?: Vertical;
+
+  /** Required for restaurants; a grocery shop may leave it out. */
+  @ValidateIf((dto: SubmitRestaurantApplicationDto) => dto.vertical !== 'grocery' || dto.cuisines !== undefined)
   @IsArray()
   @ArrayMinSize(1, { message: 'Pick at least one cuisine.' })
   @ArrayMaxSize(6)
   @IsString({ each: true })
   @MaxLength(40, { each: true })
-  cuisines!: string[];
+  cuisines?: string[];
 
   @Transform(trim)
   @IsString()

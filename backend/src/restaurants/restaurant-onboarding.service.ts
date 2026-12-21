@@ -4,6 +4,8 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { randomBytes } from 'crypto';
 import { DRIZZLE_CONNECTION } from '../database/database.constants';
 import * as schema from '../database/schema';
+import { DEFAULT_VERTICAL } from '../common/vertical';
+import type { Vertical } from '../database/schema/enums';
 import { RestaurantApplicationStatus, SubmitRestaurantApplicationDto } from './dto/restaurant-onboarding.dto';
 
 type Db = NodePgDatabase<typeof schema>;
@@ -73,6 +75,7 @@ export class RestaurantOnboardingService {
       status,
       restaurantId: restaurant.id,
       restaurantName: restaurant.name,
+      vertical: restaurant.vertical,
       rejectionReason: status === 'rejected' ? restaurant.rejectionReason : null,
       submittedAt: application?.submittedAt ?? null,
       // For pre-filling the form when re-applying; the full bank account number is never echoed back.
@@ -111,11 +114,12 @@ export class RestaurantOnboardingService {
             : 'Your application is already submitted and under review.',
         );
       }
-      return this.resubmit(existing.id, existing.outlets[0]?.id, userId, dto);
+      return this.resubmit(existing, existing.outlets[0]?.id, userId, dto);
     }
 
     const contactPhone = toE164India(dto.contactPhone);
     const now = new Date();
+    const vertical = dto.vertical ?? DEFAULT_VERTICAL;
 
     const result = await this.db.transaction(async (tx) => {
       const [restaurant] = await tx
@@ -123,6 +127,7 @@ export class RestaurantOnboardingService {
         .values({
           name: dto.restaurantName,
           slug: slugFor(dto.restaurantName),
+          vertical,
           ownerId: userId,
           verificationStatus: 'pending',
           isActive: false, // hidden from customers until admin approves
@@ -133,6 +138,7 @@ export class RestaurantOnboardingService {
         .insert(schema.restaurantOutlets)
         .values({
           restaurantId: restaurant.id,
+          vertical,
           name: dto.restaurantName,
           phone: contactPhone,
           address: dto.outletAddress,
@@ -164,7 +170,7 @@ export class RestaurantOnboardingService {
         entityType: 'restaurant',
         entityId: restaurant.id,
         performedByUserId: userId,
-        details: { restaurantName: dto.restaurantName },
+        details: { restaurantName: dto.restaurantName, vertical },
       });
 
       return { restaurantId: restaurant.id };
@@ -176,15 +182,19 @@ export class RestaurantOnboardingService {
 
   /** A rejected applicant corrects their details; the application goes back to pending review. */
   private async resubmit(
-    restaurantId: string,
+    restaurant: { id: string; vertical: Vertical },
     outletId: string | undefined,
     userId: string,
     dto: SubmitRestaurantApplicationDto,
   ) {
     const contactPhone = toE164India(dto.contactPhone);
     const now = new Date();
+    const restaurantId = restaurant.id;
+    const vertical = dto.vertical ?? restaurant.vertical;
 
     await this.db.transaction(async (tx) => {
+      if (vertical !== restaurant.vertical) await this.changeVertical(tx, restaurantId, vertical);
+
       await tx
         .update(schema.restaurants)
         .set({
@@ -220,7 +230,7 @@ export class RestaurantOnboardingService {
         entityType: 'restaurant',
         entityId: restaurantId,
         performedByUserId: userId,
-        details: { restaurantName: dto.restaurantName },
+        details: { restaurantName: dto.restaurantName, vertical },
       });
     });
 
@@ -228,12 +238,35 @@ export class RestaurantOnboardingService {
     return { status: 'pending' as RestaurantApplicationStatus, restaurantId };
   }
 
+  /**
+   * Changes the shop type of the restaurant and all its outlets together. Allowed only while the
+   * shop has never been approved: later its menu, orders and money belong to one section.
+   */
+  private async changeVertical(tx: Pick<Db, 'select' | 'update'>, restaurantId: string, vertical: Vertical) {
+    // Lock the row so an approval cannot commit between this check and the change.
+    const [current] = await tx
+      .select({ verificationStatus: schema.restaurants.verificationStatus })
+      .from(schema.restaurants)
+      .where(eq(schema.restaurants.id, restaurantId))
+      .for('update');
+    const [approval] = await tx
+      .select({ id: schema.auditLogs.id })
+      .from(schema.auditLogs)
+      .where(and(eq(schema.auditLogs.entityId, restaurantId), eq(schema.auditLogs.action, 'restaurant_approved')))
+      .limit(1);
+    if (current?.verificationStatus !== 'rejected' || approval) {
+      throw new ConflictException('The shop type cannot be changed after the shop has been approved.');
+    }
+    await tx.update(schema.restaurants).set({ vertical }).where(eq(schema.restaurants.id, restaurantId));
+    await tx.update(schema.restaurantOutlets).set({ vertical }).where(eq(schema.restaurantOutlets.restaurantId, restaurantId));
+  }
+
   private applicationFields(dto: SubmitRestaurantApplicationDto, contactPhone: string) {
     return {
       ownerName: dto.ownerName,
       ownerEmail: dto.ownerEmail ?? null,
       contactPhone,
-      cuisines: Array.from(new Set(dto.cuisines.map((c) => c.trim()).filter(Boolean))),
+      cuisines: Array.from(new Set((dto.cuisines ?? []).map((c) => c.trim()).filter(Boolean))),
       fssaiNumber: dto.fssaiNumber,
       fssaiExpiry: dto.fssaiExpiry ? dto.fssaiExpiry.slice(0, 10) : null,
       panNumber: dto.panNumber,
