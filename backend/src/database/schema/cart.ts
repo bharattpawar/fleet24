@@ -9,6 +9,7 @@ import {
   primaryKey,
 } from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm';
+import { verticalEnum } from './enums';
 import { users } from './users';
 import { restaurantOutlets } from './restaurants';
 import { menuItems } from './menus';
@@ -21,6 +22,8 @@ export const customerCarts = pgTable(
     customerId: uuid('customer_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
+    /** One cart per section; always the same as the outlet's. */
+    vertical: verticalEnum('vertical').default('restaurant').notNull(),
     outletId: uuid('outlet_id')
       .notNull()
       .references(() => restaurantOutlets.id, { onDelete: 'cascade' }),
@@ -30,7 +33,7 @@ export const customerCarts = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
-    uniqueIndex('customer_carts_customer_id_idx').on(table.customerId),
+    uniqueIndex('customer_carts_customer_vertical_idx').on(table.customerId, table.vertical),
     index('customer_carts_outlet_id_idx').on(table.outletId),
   ],
 );

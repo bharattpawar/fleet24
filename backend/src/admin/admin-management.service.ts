@@ -329,6 +329,10 @@ export class AdminManagementService {
 
     const conditions: any[] = [];
 
+    if (query.vertical) {
+      conditions.push(eq(schema.restaurants.vertical, query.vertical));
+    }
+
     if (query.verificationStatus && query.verificationStatus !== 'all') {
       conditions.push(eq(schema.restaurants.verificationStatus, query.verificationStatus as any));
     }
@@ -357,6 +361,7 @@ export class AdminManagementService {
         id: schema.restaurants.id,
         name: schema.restaurants.name,
         slug: schema.restaurants.slug,
+        vertical: schema.restaurants.vertical,
         verificationStatus: schema.restaurants.verificationStatus,
         isActive: schema.restaurants.isActive,
         createdAt: schema.restaurants.createdAt,
@@ -393,6 +398,7 @@ export class AdminManagementService {
         id: r.id,
         name: r.name,
         slug: r.slug,
+        vertical: r.vertical,
         verificationStatus: r.verificationStatus,
         isActive: r.isActive,
         createdAt: r.createdAt,
@@ -433,6 +439,7 @@ export class AdminManagementService {
         id: restaurant.id,
         name: restaurant.name,
         slug: restaurant.slug,
+        vertical: restaurant.vertical,
         description: restaurant.description,
         logoUrl: restaurant.logoUrl,
         verificationStatus: restaurant.verificationStatus,

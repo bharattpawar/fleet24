@@ -33,6 +33,18 @@ import { PromotionsService } from '../promotions/promotions.service';
  */
 const ROAD_DETOUR_FACTOR = 1.4;
 import { assertOnlinePaymentsEnabled } from '../payments/online-payments';
+import { DEFAULT_VERTICAL, isGrocery } from '../common/vertical';
+import type { Vertical } from '../database/schema/enums';
+import { assertGroceryCheckoutEnabled } from '../grocery/grocery-checkout-flag';
+
+const ORDER_ITEM_NAME_MAX = 100;
+
+/** Frozen order line name. The pack size is part of it, so the shop and rider see what to pack. */
+export function orderItemName(item: { name: string; packSize?: string | null }): string {
+  if (!item.packSize) return item.name;
+  const suffix = ` (${item.packSize})`;
+  return item.name.slice(0, ORDER_ITEM_NAME_MAX - suffix.length) + suffix;
+}
 
 @Injectable()
 export class OrdersService {
@@ -70,6 +82,11 @@ export class OrdersService {
    * records pending payment, and empties cart.
    */
   async checkout(customerId: string, dto: CheckoutDto) {
+    const vertical = dto.vertical ?? DEFAULT_VERTICAL;
+    const grocery = vertical === 'grocery';
+    const place = grocery ? 'shop' : 'restaurant';
+    const outletText = grocery ? 'shop' : 'restaurant outlet';
+
     // 1. Check idempotency if key provided
     if (dto.idempotencyKey) {
       const existingOrder = await this.db.query.orders.findFirst({
@@ -81,11 +98,12 @@ export class OrdersService {
       });
 
       if (existingOrder) {
-        if (existingOrder.customerId !== customerId) {
+        if (existingOrder.customerId !== customerId || isGrocery(existingOrder) !== grocery) {
           throw new ConflictException('Idempotency key collision.');
         }
         return {
           id: existingOrder.id,
+          vertical: existingOrder.vertical,
           orderNumber: existingOrder.orderNumber,
           status: existingOrder.status,
           itemTotal: existingOrder.itemTotal,
@@ -101,11 +119,13 @@ export class OrdersService {
       }
     }
 
+    if (grocery) assertGroceryCheckoutEnabled(process.env.GROCERY_CHECKOUT_ENABLED);
+
     // Online payment is the only payment method: create no order that cannot be paid.
     assertOnlinePaymentsEnabled(process.env.ONLINE_PAYMENTS_ENABLED, process.env.NODE_ENV);
 
     // 2. Load and validate current cart with authoritative prices
-    const cart = await this.cartService.getCart(customerId);
+    const cart = await this.cartService.getCart(customerId, undefined, vertical);
 
     if (!cart || cart.items.length === 0) {
       throw new BadRequestException('Your cart is empty.');
@@ -113,7 +133,7 @@ export class OrdersService {
 
     if (!cart.isOutletOperational) {
       throw new BadRequestException(
-        'This restaurant outlet is currently not accepting orders or is inactive.',
+        `This ${outletText} is currently not accepting orders or is inactive.`,
       );
     }
 
@@ -185,7 +205,7 @@ export class OrdersService {
       await this.serviceZones.assertServiceable(
         outlet.latitude,
         outlet.longitude,
-        'This restaurant is outside our current service areas and cannot take orders.',
+        `This ${place} is outside our current service areas and cannot take orders.`,
       );
     }
 
@@ -238,7 +258,7 @@ export class OrdersService {
         `Checkout rejected (Stage 1 straight-line): Address ${address.id} is ${straightLineKm.toFixed(2)} km from outlet ${outlet.id} (max allowed: ${maxDistanceKm.toFixed(1)} km)`,
       );
       throw new BadRequestException(
-        'This restaurant does not deliver to your selected address. Please choose another delivery address.',
+        `This ${place} does not deliver to your selected address. Please choose another delivery address.`,
       );
     }
 
@@ -271,7 +291,7 @@ export class OrdersService {
         `Checkout rejected: no road route (status=${routeResult.status}) from outlet ${outlet.id} to address ${address.id}`,
       );
       throw new BadRequestException(
-        'This restaurant does not deliver to your selected address. Please choose another delivery address.',
+        `This ${place} does not deliver to your selected address. Please choose another delivery address.`,
       );
     }
 
@@ -302,7 +322,7 @@ export class OrdersService {
         `Checkout rejected (Stage 2 road distance): Address ${address.id} road distance is ${(roadDistanceMeters / 1000).toFixed(2)} km from outlet ${outlet.id} (max allowed: ${maxDistanceKm.toFixed(1)} km)`,
       );
       throw new BadRequestException(
-        'This restaurant does not deliver to your selected address. Please choose another delivery address.',
+        `This ${place} does not deliver to your selected address. Please choose another delivery address.`,
       );
     }
 
@@ -327,6 +347,7 @@ export class OrdersService {
         straightLineMeters:
           calculateDistanceKm(outletLat, outletLon, Number(address.latitude), Number(address.longitude)) * 1000,
         settings: activeSettings.settings?.deliveryServiceability,
+        vertical,
       }),
       policyVersionId: activeSettings.versionId,
       policyVersionNumber: activeSettings.versionNumber,
@@ -363,11 +384,12 @@ export class OrdersService {
           });
 
           if (existingOrder) {
-            if (existingOrder.customerId !== customerId) {
+            if (existingOrder.customerId !== customerId || isGrocery(existingOrder) !== grocery) {
               throw new ConflictException('Idempotency key collision.');
             }
             return {
               id: existingOrder.id,
+              vertical: existingOrder.vertical,
               orderNumber: existingOrder.orderNumber,
               status: existingOrder.status,
               itemTotal: existingOrder.itemTotal,
@@ -385,8 +407,8 @@ export class OrdersService {
           }
         }
 
-        // 5C. Authoritative Customer Concurrency Invariant: One Active Order Per Customer
-        // A customer may only have one order occupying active fulfillment ('placed', 'confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery').
+        // 5C. Authoritative Customer Concurrency Invariant: One Active Order Per Customer Per Section
+        // A customer may only have one order per section occupying active fulfillment ('placed', 'confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery').
         const [activeOrder] = await tx
           .select({
             id: schema.orders.id,
@@ -399,6 +421,7 @@ export class OrdersService {
           .where(
             and(
               eq(schema.orders.customerId, customerId),
+              eq(schema.orders.vertical, vertical),
               inArray(schema.orders.status, [...schema.ACTIVE_FULFILLMENT_ORDER_STATUSES]),
             ),
           )
@@ -422,14 +445,14 @@ export class OrdersService {
 
         // 5D. Priority 1: Re-read authoritative cart state using transactional connection
         // Detects when the cart has already been consumed by another concurrent checkout
-        const txCart = await this.cartService.getCart(customerId, tx);
+        const txCart = await this.cartService.getCart(customerId, tx, vertical);
         if (!txCart || txCart.items.length === 0) {
           throw new BadRequestException('Your cart is empty or has already been checked out.');
         }
 
         if (!txCart.isOutletOperational) {
           throw new BadRequestException(
-            'This restaurant outlet is currently not accepting orders or is inactive.',
+            `This ${outletText} is currently not accepting orders or is inactive.`,
           );
         }
 
@@ -536,6 +559,7 @@ export class OrdersService {
           .values({
             orderNumber,
             customerId,
+            vertical,
             outletId: txCart.outletId,
             status: 'pending_payment',
             itemTotal: txCart.itemTotal.toFixed(2),
@@ -566,7 +590,7 @@ export class OrdersService {
           await tx.insert(schema.orderItems).values({
             orderId: order.id,
             menuItemId: item.menuItemId,
-            itemName: item.name,
+            itemName: orderItemName(item),
             unitPrice: item.unitPrice.toFixed(2),
             quantity: item.quantity,
             totalPrice: item.totalPrice.toFixed(2),
@@ -592,13 +616,16 @@ export class OrdersService {
           idempotencyKey: dto.idempotencyKey ? `pay_${dto.idempotencyKey}` : null,
         });
 
-        // Clear customer's cart
+        // Clear the cart that was checked out; the other section's cart stays
         await tx
           .delete(schema.customerCarts)
-          .where(eq(schema.customerCarts.customerId, customerId));
+          .where(
+            and(eq(schema.customerCarts.customerId, customerId), eq(schema.customerCarts.vertical, vertical)),
+          );
 
         return {
           id: order.id,
+          vertical: order.vertical,
           orderNumber: order.orderNumber,
           status: order.status,
           itemTotal: order.itemTotal,
@@ -638,11 +665,12 @@ export class OrdersService {
         });
 
         if (existingOrder) {
-          if (existingOrder.customerId !== customerId) {
+          if (existingOrder.customerId !== customerId || isGrocery(existingOrder) !== grocery) {
             throw new ConflictException('Idempotency key collision.');
           }
           return {
             id: existingOrder.id,
+            vertical: existingOrder.vertical,
             orderNumber: existingOrder.orderNumber,
             status: existingOrder.status,
             itemTotal: existingOrder.itemTotal,
@@ -665,7 +693,7 @@ export class OrdersService {
   }
 
   /**
-   * Retrieves order history for the authenticated customer
+   * Retrieves order history for the authenticated customer, one section at a time
    */
   async listCustomerOrders(customerId: string, query: OrderPaginationDto) {
     const limit = query.limit || 20;
@@ -673,7 +701,10 @@ export class OrdersService {
 
     // Fetch orders with relations
     const customerOrders = await this.db.query.orders.findMany({
-      where: eq(schema.orders.customerId, customerId),
+      where: and(
+        eq(schema.orders.customerId, customerId),
+        eq(schema.orders.vertical, query.vertical ?? DEFAULT_VERTICAL),
+      ),
       limit,
       offset,
       orderBy: [desc(schema.orders.createdAt)],
@@ -711,6 +742,7 @@ export class OrdersService {
 
         return {
           id: o.id,
+          vertical: o.vertical,
           orderNumber: o.orderNumber,
           restaurantName: o.outlet?.restaurant?.name || 'Restaurant',
           outletName: o.outlet?.name || 'Outlet',
@@ -806,7 +838,7 @@ export class OrdersService {
 
     if (!allowedStatuses.includes(order.status)) {
       throw new BadRequestException(
-        `Order cannot be cancelled in its current state ('${order.status}'). Food preparation or delivery has commenced.`,
+        `Order cannot be cancelled in its current state ('${order.status}'). ${isGrocery(order) ? 'Packing' : 'Food preparation'} or delivery has commenced.`,
       );
     }
 
@@ -846,7 +878,7 @@ export class OrdersService {
       try {
         await this.performCancellation(
           order,
-          `Restaurant did not accept the order within ${timeoutMinutes} minutes`,
+          `${isGrocery(order) ? 'Shop' : 'Restaurant'} did not accept the order within ${timeoutMinutes} minutes`,
           null,
         );
         cancelled += 1;
@@ -1012,13 +1044,14 @@ export class OrdersService {
   }
 
   /**
-   * Retrieves the currently active fulfillment order for the customer, if any.
+   * Retrieves the currently active fulfillment order for the customer in one section, if any.
    * Active fulfillment orders are in status 'placed', 'confirmed', 'preparing', 'ready_for_pickup', or 'out_for_delivery'.
    */
-  async getActiveCustomerOrder(customerId: string) {
+  async getActiveCustomerOrder(customerId: string, vertical: Vertical = DEFAULT_VERTICAL) {
     const activeOrder = await this.db.query.orders.findFirst({
       where: and(
         eq(schema.orders.customerId, customerId),
+        eq(schema.orders.vertical, vertical),
         inArray(schema.orders.status, [...schema.ACTIVE_FULFILLMENT_ORDER_STATUSES]),
       ),
       orderBy: [desc(schema.orders.createdAt)],
@@ -1043,6 +1076,7 @@ export class OrdersService {
       hasActiveOrder: true,
       activeOrder: {
         id: activeOrder.id,
+        vertical: activeOrder.vertical,
         orderNumber: activeOrder.orderNumber,
         status: activeOrder.status,
         placedAt: activeOrder.placedAt,

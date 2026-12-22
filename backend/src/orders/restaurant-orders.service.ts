@@ -23,6 +23,8 @@ import { PaymentsService } from '../payments/payments.service';
 import { RiderAssignmentService } from '../riders/rider-assignment.service';
 import { RiderOffersService } from '../riders/rider-offers.service';
 import { DispatchStatus, deriveDispatchStatus } from './dispatch-status';
+import { isGrocery } from '../common/vertical';
+import type { Vertical } from '../database/schema/enums';
 import { NotificationService } from '../riders/notification.service';
 
 @Injectable()
@@ -157,7 +159,7 @@ export class RestaurantOrdersService {
    * Adds `dispatch`, a plain-language delivery status, to each order with one extra query.
    * It only restates what is recorded, e.g. "searching" while no rider has accepted.
    */
-  private async attachDispatchStatus<T extends { id: string; status: string }>(
+  private async attachDispatchStatus<T extends { id: string; status: string; vertical?: Vertical }>(
     orders: T[],
   ): Promise<Array<T & { dispatch: DispatchStatus }>> {
     if (orders.length === 0) return [];
@@ -172,7 +174,7 @@ export class RestaurantOrdersService {
     const byOrder = new Map(deliveries.map((delivery) => [delivery.orderId, delivery]));
     return orders.map((order) => ({
       ...order,
-      dispatch: deriveDispatchStatus(order.status, byOrder.get(order.id)),
+      dispatch: deriveDispatchStatus(order.status, byOrder.get(order.id), order.vertical),
     }));
   }
 
@@ -301,14 +303,16 @@ export class RestaurantOrdersService {
       // 4. Validate lifecycle transition rules
       this.validateStatusTransition(order.status, dto.status);
 
+      const grocery = isGrocery(order);
+
       // 5. If rejecting, ensure reason is provided and note payment status
       let reasonText = dto.reason;
       if (dto.status === RestaurantUpdatableStatus.REJECTED) {
         if (!reasonText || reasonText.trim().length === 0) {
-          reasonText = 'Rejected by restaurant kitchen';
+          reasonText = grocery ? 'Rejected by the shop' : 'Rejected by restaurant kitchen';
         }
       } else {
-        reasonText = reasonText || `Order transitioned to ${dto.status} by kitchen`;
+        reasonText = reasonText || `Order transitioned to ${dto.status} by ${grocery ? 'shop' : 'kitchen'}`;
       }
 
       // 6. Update master order status atomically
@@ -349,6 +353,15 @@ export class RestaurantOrdersService {
         );
       }
 
+      // 7B. Grocery has only this one dispatch trigger, so the rider search is recorded together with
+      // the status: the dispatch worker finds it even if the direct call after the commit never runs.
+      if (grocery && dto.status === RestaurantUpdatableStatus.READY_FOR_PICKUP) {
+        await tx
+          .insert(schema.deliveries)
+          .values({ orderId: order.id, status: 'unassigned' })
+          .onConflictDoNothing({ target: schema.deliveries.orderId });
+      }
+
       this.logger.log(
         `Order ${order.orderNumber} transitioned from ${order.status} to ${dto.status} by user ${userId}`,
       );
@@ -364,6 +377,7 @@ export class RestaurantOrdersService {
         updatedAt: updatedOrder.updatedAt,
         reason: reasonText,
         wasRejected: dto.status === RestaurantUpdatableStatus.REJECTED,
+        grocery,
         isDuplicate: false,
         message: undefined,
       };
@@ -397,10 +411,11 @@ export class RestaurantOrdersService {
     }
 
     // 9. Automatic Rider Assignment Trigger for confirmed or ready_for_pickup orders
-    // When restaurant kitchen confirms or marks order ready, trigger dispatch engine
+    // When restaurant kitchen confirms or marks order ready, trigger dispatch engine.
+    // A grocery order is dispatched only once the shop has packed it.
     let assignmentResult: any = null;
     if (
-      dto.status === RestaurantUpdatableStatus.CONFIRMED ||
+      (dto.status === RestaurantUpdatableStatus.CONFIRMED && !result.grocery) ||
       dto.status === RestaurantUpdatableStatus.READY_FOR_PICKUP
     ) {
       try {
@@ -421,8 +436,8 @@ export class RestaurantOrdersService {
           body: `${result.outletName} confirmed order ${result.orderNumber} and is getting started.`,
         },
         [RestaurantUpdatableStatus.PREPARING]: {
-          title: 'Food Being Prepared',
-          body: `${result.outletName} is preparing order ${result.orderNumber}.`,
+          title: result.grocery ? 'Order Being Packed' : 'Food Being Prepared',
+          body: `${result.outletName} is ${result.grocery ? 'packing' : 'preparing'} order ${result.orderNumber}.`,
         },
         [RestaurantUpdatableStatus.READY_FOR_PICKUP]: {
           title: 'Order Ready for Pickup',
@@ -553,6 +568,7 @@ export class RestaurantOrdersService {
       },
       recentOrders: recentOrders.map((o) => ({
         id: o.id,
+        vertical: o.vertical,
         orderNumber: o.orderNumber,
         status: o.status,
         itemTotal: o.itemTotal,

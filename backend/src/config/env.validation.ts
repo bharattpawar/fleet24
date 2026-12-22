@@ -185,6 +185,11 @@ export class EnvironmentVariables {
   @IsOptional()
   ONLINE_PAYMENTS_ENABLED?: 'true' | 'false';
 
+  /** 'true' lets customers place grocery orders. Off by default until grocery payments are done. */
+  @IsEnum(['true', 'false'])
+  @IsOptional()
+  GROCERY_CHECKOUT_ENABLED?: 'true' | 'false';
+
   @IsEnum(['test', 'live'])
   @IsOptional()
   RAZORPAY_MODE: 'test' | 'live' = 'test';

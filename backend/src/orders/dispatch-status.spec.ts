@@ -54,4 +54,16 @@ describe('deriveDispatchStatus', () => {
     expect(deriveDispatchStatus('delivered', { status: 'completed', rider: { fullName: 'Ravi' } }).state).toBe('delivered');
     expect(deriveDispatchStatus('out_for_delivery', { status: 'completed' }).state).toBe('delivered');
   });
+
+  it('says a grocery order waits to be packed, whatever the delivery row holds', () => {
+    for (const status of ['placed', 'confirmed', 'preparing']) {
+      expect(deriveDispatchStatus(status, { status: 'unassigned' }, 'grocery')).toMatchObject({
+        state: 'not_started',
+        message: 'A delivery partner is requested once you mark the order as packed.',
+      });
+    }
+    expect(deriveDispatchStatus('ready_for_pickup', { status: 'unassigned' }, 'grocery').state).toBe('searching');
+    const assigned = deriveDispatchStatus('ready_for_pickup', { status: 'accepted', rider: { fullName: 'Ravi' } }, 'grocery');
+    expect(assigned.message).toBe('Ravi is assigned and on the way to your shop.');
+  });
 });

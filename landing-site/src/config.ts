@@ -1,0 +1,28 @@
+/**
+ * Everything about the launch that may change lives here.
+ * Leave a value as `null` until it is real: the page hides anything that is not set,
+ * so it never shows a dead link, a fake form or a made-up detail.
+ *
+ * If you change `siteUrl`, also change the canonical and og: URLs in index.html.
+ */
+export const SITE = {
+  name: 'Fleet24',
+  siteUrl: 'https://fleet24.in',
+
+  /** A real signup page (Google Form, Typeform, WhatsApp channel...). When set, the main
+   *  button becomes "Get launch updates" and opens it. When null, it scrolls the page. */
+  launchUpdatesUrl: null as string | null,
+
+  /** Shown in the closing section and footer when set, e.g. 'hello@fleet24.in'. */
+  supportEmail: null as string | null,
+
+  /** Footer links. Add a URL to show the link; null hides it. */
+  links: {
+    privacy: null as string | null, // e.g. '/legal/privacy.html'
+    terms: null as string | null,
+    instagram: null as string | null,
+    x: null as string | null,
+  },
+} as const;
+
+export const hasLaunchUpdates = Boolean(SITE.launchUpdatesUrl);

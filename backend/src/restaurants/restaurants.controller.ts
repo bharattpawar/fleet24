@@ -27,8 +27,10 @@ import {
   UpdateMenuItemDto,
   UpdateMenuItemAvailabilityDto,
   OutletMenuItemOverrideDto,
-  PaginationQueryDto,
+  RestaurantListQueryDto,
 } from './dto/restaurant.dto';
+import { VerticalPipe } from '../common/vertical';
+import type { Vertical } from '../database/schema/enums';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles, CurrentUser, AuthenticatedUserPayload } from '../auth/decorators/auth.decorators';
@@ -46,12 +48,14 @@ export class RestaurantsController {
 
   @Get('public/outlets')
   async getPublicOutlets(
+    @Query('vertical', VerticalPipe) vertical: Vertical,
     @Query('latitude') lat?: string,
     @Query('longitude') lon?: string,
   ) {
     return this.menusService.getPublicActiveOutlets(
       lat ? parseFloat(lat) : undefined,
       lon ? parseFloat(lon) : undefined,
+      vertical,
     );
   }
 
@@ -78,7 +82,7 @@ export class RestaurantsController {
   @Get('restaurants')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
-  async listRestaurants(@Query() query: PaginationQueryDto) {
+  async listRestaurants(@Query() query: RestaurantListQueryDto) {
     return this.restaurantsService.listRestaurants(query);
   }
 

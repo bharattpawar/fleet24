@@ -14,7 +14,7 @@ import {
   date,
 } from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm';
-import { restaurantVerificationStatusEnum } from './enums';
+import { restaurantVerificationStatusEnum, verticalEnum } from './enums';
 import { users } from './users';
 
 export const restaurants = pgTable(
@@ -25,6 +25,8 @@ export const restaurants = pgTable(
     slug: varchar('slug', { length: 120 }).notNull(),
     description: text('description'),
     logoUrl: text('logo_url'),
+    /** Chosen at registration, locked once approved. */
+    vertical: verticalEnum('vertical').default('restaurant').notNull(),
     ownerId: uuid('owner_id').references(() => users.id, { onDelete: 'set null' }),
     verificationStatus: restaurantVerificationStatusEnum('verification_status').default('pending').notNull(),
     rejectionReason: text('rejection_reason'),
@@ -105,6 +107,8 @@ export const restaurantOutlets = pgTable(
     restaurantId: uuid('restaurant_id')
       .notNull()
       .references(() => restaurants.id, { onDelete: 'restrict' }),
+    /** Always the same as the parent restaurant's. */
+    vertical: verticalEnum('vertical').default('restaurant').notNull(),
     name: varchar('name', { length: 100 }).notNull(),
     phone: varchar('phone', { length: 20 }).notNull(),
     address: text('address').notNull(),
@@ -126,6 +130,7 @@ export const restaurantOutlets = pgTable(
   },
   (table) => [
     index('restaurant_outlets_restaurant_id_idx').on(table.restaurantId),
+    index('restaurant_outlets_vertical_idx').on(table.vertical),
   ],
 );
 

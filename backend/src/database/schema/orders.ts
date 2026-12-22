@@ -11,7 +11,7 @@ import {
   index,
 } from 'drizzle-orm/pg-core';
 import { relations, sql } from 'drizzle-orm';
-import { orderStatusEnum } from './enums';
+import { orderStatusEnum, verticalEnum } from './enums';
 import { users } from './users';
 import { restaurantOutlets } from './restaurants';
 import { menuItems } from './menus';
@@ -27,6 +27,7 @@ export const orders = pgTable(
     outletId: uuid('outlet_id')
       .notNull()
       .references(() => restaurantOutlets.id, { onDelete: 'restrict' }),
+    vertical: verticalEnum('vertical').default('restaurant').notNull(),
     status: orderStatusEnum('status').default('pending_payment').notNull(),
 
     // Financial breakdown (all in numeric(10, 2))
@@ -58,7 +59,7 @@ export const orders = pgTable(
     uniqueIndex('orders_order_number_idx').on(table.orderNumber),
     uniqueIndex('orders_idempotency_key_idx').on(table.idempotencyKey),
     uniqueIndex('orders_single_active_per_customer_idx')
-      .on(table.customerId)
+      .on(table.customerId, table.vertical)
       .where(
         sql`status IN ('placed', 'confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery')`,
       ),
@@ -66,6 +67,7 @@ export const orders = pgTable(
     index('orders_outlet_id_idx').on(table.outletId),
     index('orders_status_idx').on(table.status),
     index('orders_created_at_idx').on(table.createdAt),
+    index('orders_vertical_created_at_idx').on(table.vertical, table.createdAt),
   ],
 );
 

@@ -23,6 +23,8 @@ import { RoutingService } from '../routing/routing.service';
 import { FinancialSettingsService } from '../admin/financial-settings.service';
 import { ServiceZonesService } from '../service-zones/service-zones.service';
 import { DeliveryEta, DeliveryEtaSettings, estimateDeliveryEta } from '../common/utils/delivery-eta';
+import { DEFAULT_VERTICAL } from '../common/vertical';
+import type { Vertical } from '../database/schema/enums';
 import { applyDishDiscount, dishDiscountLabel } from '../common/utils/discounts';
 
 @Injectable()
@@ -156,6 +158,7 @@ export class MenusService {
         categoryId: dto.categoryId,
         name: dto.name,
         description: dto.description || null,
+        packSize: dto.packSize || null,
         basePrice: dto.basePrice.toFixed(2),
         isVeg: dto.isVeg ?? true,
         imageUrl: dto.imageUrl || null,
@@ -203,6 +206,7 @@ export class MenusService {
         id: item.id,
         name: item.name,
         description: item.description,
+        packSize: item.packSize ?? null,
         basePrice: item.basePrice,
         /** Outlet price before the restaurant's dish discount. */
         effectivePrice,
@@ -320,6 +324,7 @@ export class MenusService {
         outletId: schema.restaurantOutlets.id,
         id: schema.menuItems.id,
         name: schema.menuItems.name,
+        packSize: schema.menuItems.packSize,
         imageUrl: schema.menuItems.imageUrl,
         isVeg: schema.menuItems.isVeg,
         basePrice: schema.menuItems.basePrice,
@@ -351,6 +356,7 @@ export class MenusService {
         dish: {
           id: row.id,
           name: row.name,
+          packSize: row.packSize ?? null,
           imageUrl: row.imageUrl,
           isVeg: row.isVeg,
           effectivePrice,
@@ -413,6 +419,7 @@ export class MenusService {
       .set({
         ...(dto.name ? { name: dto.name } : {}),
         ...(dto.description !== undefined ? { description: dto.description } : {}),
+        ...(dto.packSize !== undefined ? { packSize: dto.packSize || null } : {}),
         ...(dto.basePrice !== undefined ? { basePrice: dto.basePrice.toFixed(2) } : {}),
         ...(dto.isVeg !== undefined ? { isVeg: dto.isVeg } : {}),
         ...(dto.imageUrl !== undefined ? { imageUrl: dto.imageUrl } : {}),
@@ -508,7 +515,7 @@ export class MenusService {
   // PUBLIC CUSTOMER DISCOVERY (Read-Only)
   // ==========================================
 
-  async getPublicActiveOutlets(userLat?: number, userLon?: number) {
+  async getPublicActiveOutlets(userLat?: number, userLon?: number, vertical: Vertical = DEFAULT_VERTICAL) {
     // Customers outside every active service zone see no kitchens.
     if (
       this.serviceZones &&
@@ -521,7 +528,7 @@ export class MenusService {
 
     // Only return outlets where both restaurant and outlet are active
     const allOutlets = await this.db.query.restaurantOutlets.findMany({
-      where: eq(schema.restaurantOutlets.isActive, true),
+      where: and(eq(schema.restaurantOutlets.isActive, true), eq(schema.restaurantOutlets.vertical, vertical)),
       with: {
         restaurant: true,
         operatingHours: true,
@@ -633,6 +640,7 @@ export class MenusService {
                     travelSeconds: route.durationSeconds,
                     straightLineMeters: c.straightLineMeters,
                     settings: etaSettings,
+                    vertical,
                   }),
                 });
               }
@@ -646,7 +654,7 @@ export class MenusService {
                 distanceKm: undefined,
                 isServiceable: false,
                 serviceabilityStatus: 'UNVERIFIED',
-                deliveryEta: estimateDeliveryEta({ straightLineMeters: c.straightLineMeters, settings: etaSettings }),
+                deliveryEta: estimateDeliveryEta({ straightLineMeters: c.straightLineMeters, settings: etaSettings, vertical }),
               });
             }
           }
@@ -658,7 +666,7 @@ export class MenusService {
               distanceKm: undefined,
               isServiceable: false,
               serviceabilityStatus: 'UNVERIFIED',
-              deliveryEta: estimateDeliveryEta({ straightLineMeters: c.straightLineMeters, settings: etaSettings }),
+              deliveryEta: estimateDeliveryEta({ straightLineMeters: c.straightLineMeters, settings: etaSettings, vertical }),
             });
           }
         }
@@ -679,6 +687,7 @@ export class MenusService {
     return eligibleOutletsWithDistance.map(
       ({ outlet: o, distanceKm, isServiceable, serviceabilityStatus, deliveryEta }) => ({
         id: o.id,
+        vertical: o.vertical,
         restaurantName: o.restaurant.name,
         restaurantId: o.restaurantId,
         outletName: o.name,

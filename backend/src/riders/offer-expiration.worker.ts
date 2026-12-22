@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { eq, and, sql, inArray } from 'drizzle-orm';
+import { eq, and, ne, or, sql, inArray } from 'drizzle-orm';
 import { DRIZZLE_CONNECTION } from '../database/database.constants';
 import * as schema from '../database/schema';
 import { RiderAssignmentService } from './rider-assignment.service';
@@ -64,7 +64,14 @@ export class OfferExpirationWorker {
       .where(
         and(
           eq(schema.deliveries.status, 'unassigned'),
-          inArray(schema.orders.status, ['confirmed', 'preparing', 'ready_for_pickup']),
+          // Grocery waits until the shop has packed the order (RiderAssignmentService.dispatchableStatuses).
+          or(
+            eq(schema.orders.status, 'ready_for_pickup'),
+            and(
+              ne(schema.orders.vertical, 'grocery'),
+              inArray(schema.orders.status, ['confirmed', 'preparing']),
+            ),
+          ),
           sql`(${schema.deliveries.lastDispatchAttemptAt} IS NULL OR ${schema.deliveries.lastDispatchAttemptAt} <= ${cooldownThreshold})`,
         ),
       )

@@ -16,13 +16,15 @@ import {
   UpdateRestaurantDto,
   CreateOutletDto,
   UpdateOutletDto,
-  PaginationQueryDto,
+  RestaurantListQueryDto,
   OperatingHourDayDto,
 } from './dto/restaurant.dto';
 import {
   RestaurantSettlementQueryDto,
   RestaurantFinancialSummaryQueryDto,
 } from './dto/restaurant-finance.dto';
+import { DEFAULT_VERTICAL } from '../common/vertical';
+import type { Vertical } from '../database/schema/enums';
 import { AuthenticatedUserPayload } from '../auth/decorators/auth.decorators';
 import { OutletAuthorizationService } from './outlet-auth.service';
 import { ServiceZonesService } from '../service-zones/service-zones.service';
@@ -77,6 +79,7 @@ export class RestaurantsService {
       .values({
         name: dto.name,
         slug,
+        vertical: dto.vertical ?? DEFAULT_VERTICAL,
         description: dto.description || null,
         logoUrl: dto.logoUrl || null,
         ownerId: dto.ownerId || null,
@@ -96,11 +99,12 @@ export class RestaurantsService {
     return restaurant;
   }
 
-  async listRestaurants(query: PaginationQueryDto) {
+  async listRestaurants(query: RestaurantListQueryDto) {
     const limit = query.limit || 20;
     const offset = ((query.page || 1) - 1) * limit;
 
     const items = await this.db.query.restaurants.findMany({
+      where: query.vertical ? eq(schema.restaurants.vertical, query.vertical) : undefined,
       limit,
       offset,
       orderBy: [desc(schema.restaurants.createdAt)],
@@ -204,6 +208,7 @@ export class RestaurantsService {
       .insert(schema.restaurantOutlets)
       .values({
         restaurantId: restaurant.id,
+        vertical: restaurant.vertical,
         name: dto.name,
         phone: dto.phone,
         address: dto.address,
@@ -533,6 +538,8 @@ export class RestaurantsService {
     const authorizedOutlets: Array<{
       outletId: string;
       outletName: string;
+      /** Section of the shop: tells the restaurant app when to show its grocery mode. */
+      vertical: Vertical;
       address: string;
       phone: string;
       isAcceptingOrders: boolean;
@@ -560,6 +567,7 @@ export class RestaurantsService {
           authorizedOutlets.push({
             outletId: outlet.id,
             outletName: outlet.name,
+            vertical: outlet.vertical,
             address: outlet.address,
             phone: outlet.phone,
             isAcceptingOrders: outlet.isAcceptingOrders,
@@ -592,6 +600,7 @@ export class RestaurantsService {
           authorizedOutlets.push({
             outletId: assignment.outlet.id,
             outletName: assignment.outlet.name,
+            vertical: assignment.outlet.vertical,
             address: assignment.outlet.address,
             phone: assignment.outlet.phone,
             isAcceptingOrders: assignment.outlet.isAcceptingOrders,
@@ -628,6 +637,7 @@ export class RestaurantsService {
         authorizedOutlets.push({
           outletId: outlet.id,
           outletName: outlet.name,
+          vertical: outlet.vertical,
           address: outlet.address,
           phone: outlet.phone,
           isAcceptingOrders: outlet.isAcceptingOrders,

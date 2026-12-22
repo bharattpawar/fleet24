@@ -13,6 +13,8 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { CartService } from './cart.service';
+import { VerticalPipe } from '../common/vertical';
+import type { Vertical } from '../database/schema/enums';
 import { AddCartItemDto, UpdateCartItemDto } from './dto/order.dto';
 import { ApplyPromoCodeDto } from '../promotions/dto/promotion.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -32,13 +34,17 @@ export class CartController {
   async getDeliveryEstimate(
     @CurrentUser() user: AuthenticatedUserPayload,
     @Query('addressId', new ParseUUIDPipe()) addressId: string,
+    @Query('vertical', VerticalPipe) vertical: Vertical,
   ) {
-    return this.cartService.getDeliveryEstimate(user.userId, addressId);
+    return this.cartService.getDeliveryEstimate(user.userId, addressId, vertical);
   }
 
   @Get()
-  async getCart(@CurrentUser() user: AuthenticatedUserPayload) {
-    return this.cartService.getCart(user.userId);
+  async getCart(
+    @CurrentUser() user: AuthenticatedUserPayload,
+    @Query('vertical', VerticalPipe) vertical: Vertical,
+  ) {
+    return this.cartService.getCart(user.userId, undefined, vertical);
   }
 
   /**
@@ -59,8 +65,9 @@ export class CartController {
   async addItem(
     @CurrentUser() user: AuthenticatedUserPayload,
     @Body() dto: AddCartItemDto,
+    @Query('vertical', VerticalPipe) vertical: Vertical,
   ) {
-    return this.cartService.addItem(user.userId, dto);
+    return this.cartService.addItem(user.userId, dto, vertical);
   }
 
   @Patch('items/:itemId')
@@ -68,32 +75,44 @@ export class CartController {
     @CurrentUser() user: AuthenticatedUserPayload,
     @Param('itemId') itemId: string,
     @Body() dto: UpdateCartItemDto,
+    @Query('vertical', VerticalPipe) vertical: Vertical,
   ) {
-    return this.cartService.updateItemQuantity(user.userId, itemId, dto);
+    return this.cartService.updateItemQuantity(user.userId, itemId, dto, vertical);
   }
 
   @Delete('items/:itemId')
   async removeItem(
     @CurrentUser() user: AuthenticatedUserPayload,
     @Param('itemId') itemId: string,
+    @Query('vertical', VerticalPipe) vertical: Vertical,
   ) {
-    return this.cartService.removeItem(user.userId, itemId);
+    return this.cartService.removeItem(user.userId, itemId, vertical);
   }
 
   /** POST /api/v1/cart/promo { code } */
   @Post('promo')
   @HttpCode(HttpStatus.OK)
-  async applyPromo(@CurrentUser() user: AuthenticatedUserPayload, @Body() dto: ApplyPromoCodeDto) {
-    return this.cartService.applyPromoCode(user.userId, dto.code);
+  async applyPromo(
+    @CurrentUser() user: AuthenticatedUserPayload,
+    @Body() dto: ApplyPromoCodeDto,
+    @Query('vertical', VerticalPipe) vertical: Vertical,
+  ) {
+    return this.cartService.applyPromoCode(user.userId, dto.code, vertical);
   }
 
   @Delete('promo')
-  async removePromo(@CurrentUser() user: AuthenticatedUserPayload) {
-    return this.cartService.removePromoCode(user.userId);
+  async removePromo(
+    @CurrentUser() user: AuthenticatedUserPayload,
+    @Query('vertical', VerticalPipe) vertical: Vertical,
+  ) {
+    return this.cartService.removePromoCode(user.userId, vertical);
   }
 
   @Delete()
-  async clearCart(@CurrentUser() user: AuthenticatedUserPayload) {
-    return this.cartService.clearCart(user.userId);
+  async clearCart(
+    @CurrentUser() user: AuthenticatedUserPayload,
+    @Query('vertical', VerticalPipe) vertical: Vertical,
+  ) {
+    return this.cartService.clearCart(user.userId, vertical);
   }
 }

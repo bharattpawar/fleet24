@@ -285,6 +285,7 @@ describe('Cart & Orders Management (Unit Tests)', () => {
   describe('OrdersService - Checkout', () => {
     const validCart = {
       cartId: 'cart-1',
+      vertical: 'restaurant' as const,
       outletId,
       restaurantName: 'Amritsari Kulcha',
       outletName: 'Knowledge Park III',
@@ -300,7 +301,7 @@ describe('Cart & Orders Management (Unit Tests)', () => {
           discountLabel: null,
           totalPrice: 200,
           isAvailable: true,
-          imageUrl: null,
+          packSize: null, imageUrl: null,
         },
       ],
       itemCount: 1,
@@ -814,6 +815,7 @@ describe('Cart & Orders Management (Unit Tests)', () => {
   describe('Phase 2: Customer Serviceability & Road-Distance Checkout Verification', () => {
     const validCart = {
       cartId: 'cart-p2',
+      vertical: 'restaurant' as const,
       outletId,
       restaurantName: 'Biryani Express',
       outletName: 'Pari Chowk Outlet',
@@ -829,7 +831,7 @@ describe('Cart & Orders Management (Unit Tests)', () => {
           discountLabel: null,
           totalPrice: 300,
           isAvailable: true,
-          imageUrl: null,
+          packSize: null, imageUrl: null,
         },
       ],
       itemCount: 1,
@@ -1283,6 +1285,7 @@ describe('Cart & Orders Management (Unit Tests)', () => {
 
     const validCart = {
       cartId: 'cart-1',
+      vertical: 'restaurant' as const,
       outletId,
       restaurantName: 'Amritsari Kulcha',
       outletName: 'Knowledge Park III',
@@ -1298,7 +1301,7 @@ describe('Cart & Orders Management (Unit Tests)', () => {
           discountLabel: null,
           totalPrice: 200.0,
           isAvailable: true,
-          imageUrl: null,
+          packSize: null, imageUrl: null,
         },
       ],
       itemCount: 2,

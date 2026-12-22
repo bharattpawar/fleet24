@@ -21,7 +21,7 @@ describe('Customer Home discovery', () => {
     };
     const controller = new CustomerHomeController(db as never, menus as never);
     const result = await controller.feed('28.48', '77.51');
-    expect(menus.getPublicActiveOutlets).toHaveBeenCalledWith(28.48, 77.51);
+    expect(menus.getPublicActiveOutlets).toHaveBeenCalledWith(28.48, 77.51, 'restaurant');
     expect(result.outlets).toHaveLength(3);
     expect(result.categoriesByOutlet).toEqual({ a: ['Main Course'], b: ['Main Course'], closed: ['Main Course'] });
     expect(menus.listAvailableCategoryNamesByOutlet).toHaveBeenCalledWith(['a', 'b', 'closed']);

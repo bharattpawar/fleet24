@@ -1,6 +1,9 @@
+import type { Vertical } from '../../database/schema/enums';
+
 export interface CustomerDeliveryTrackingResponse {
   orderId: string;
   orderNumber: string;
+  vertical: Vertical;
   orderStatus: string;
   deliveryStatus: string;
   /** True once the rider has picked up the order and it is not yet delivered. */

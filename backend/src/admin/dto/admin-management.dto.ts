@@ -12,6 +12,8 @@ import {
   IsBoolean,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { IsVertical } from '../../common/vertical';
+import type { Vertical } from '../../database/schema/enums';
 
 export class AdminCustomerQueryDto {
   @IsOptional()
@@ -60,6 +62,10 @@ export class BlockCustomerDto {
 }
 
 export class AdminRestaurantApplicationQueryDto {
+  /** Section to list; both when left out. */
+  @IsVertical()
+  vertical?: Vertical;
+
   @IsOptional()
   @IsString()
   search?: string;

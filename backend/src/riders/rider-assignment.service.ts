@@ -14,6 +14,8 @@ import * as schema from '../database/schema';
 import { isDispatchRelaxed } from './dispatch-config';
 import { calculateRiderProximity, DEFAULT_RIDER_PICKUP_RADIUS_METERS } from '../common/utils/geo';
 import { FinancialSettingsService } from '../admin/financial-settings.service';
+import { isGrocery } from '../common/vertical';
+import type { Vertical } from '../database/schema/enums';
 import { NotificationService } from './notification.service';
 import { TrackingPublisherService } from '../tracking/tracking-publisher.service';
 import { ServiceZonesService } from '../service-zones/service-zones.service';
@@ -68,6 +70,14 @@ export class RiderAssignmentService {
 
   /** Orders the restaurant has accepted and not yet handed over: the only ones a rider can be assigned. */
   public static readonly DISPATCHABLE_ORDER_STATUSES: readonly string[] = ['confirmed', 'preparing', 'ready_for_pickup'];
+
+  /**
+   * Statuses in which an order of this section can get a rider. A grocery shop packs first, so its
+   * order goes to dispatch only when it is ready; food is dispatched while it is being cooked.
+   */
+  static dispatchableStatuses(order: { vertical?: Vertical | null }): readonly string[] {
+    return isGrocery(order) ? ['ready_for_pickup'] : RiderAssignmentService.DISPATCHABLE_ORDER_STATUSES;
+  }
 
   /** Delivery states in which a rider already holds the delivery (capacity already reserved). */
   public static readonly ASSIGNED_DELIVERY_STATUSES: readonly string[] = [
@@ -364,7 +374,7 @@ export class RiderAssignmentService {
       };
       statusUpdated?: Parameters<TrackingPublisherService['publishStatusUpdated']>[0];
       riderAssignedPayload?: Parameters<TrackingPublisherService['publishRiderAssigned']>[0];
-      notifyParties?: { orderId: string; deliveryId: string };
+      notifyParties?: { orderId: string; deliveryId: string; place: 'shop' | 'restaurant' };
     } = {};
 
     const assignmentResult = await this.db.transaction(async (tx) => {
@@ -423,9 +433,11 @@ export class RiderAssignmentService {
       }
 
       // Only an order the restaurant has accepted can be dispatched.
-      if (!RiderAssignmentService.DISPATCHABLE_ORDER_STATUSES.includes(order.status)) {
+      if (!RiderAssignmentService.dispatchableStatuses(order).includes(order.status)) {
         throw new BadRequestException(
-          `Order ${order.orderNumber} has not been accepted by the restaurant (status '${order.status}'), so no rider can be assigned yet`,
+          isGrocery(order)
+            ? `Order ${order.orderNumber} has not been packed by the shop (status '${order.status}'), so no rider can be assigned yet`
+            : `Order ${order.orderNumber} has not been accepted by the restaurant (status '${order.status}'), so no rider can be assigned yet`,
         );
       }
 
@@ -665,7 +677,7 @@ export class RiderAssignmentService {
         message: 'A delivery partner has been assigned',
       };
 
-      postCommit.notifyParties = { orderId: order.id, deliveryId: deliveryRecord.id };
+      postCommit.notifyParties = { orderId: order.id, deliveryId: deliveryRecord.id, place: isGrocery(order) ? 'shop' : 'restaurant' };
 
       postCommit.riderAssignedPayload = {
         orderId: order.id,
@@ -727,13 +739,13 @@ export class RiderAssignmentService {
 
     // The customer and the restaurant are told only about a NEW assignment, after the commit.
     if (postCommit.notifyParties) {
-      const { orderId: notifiedOrderId, deliveryId } = postCommit.notifyParties;
+      const { orderId: notifiedOrderId, deliveryId, place } = postCommit.notifyParties;
       this.notificationService
         .notifyCustomerForOrder?.({
           orderId: notifiedOrderId,
           type: 'rider_assigned',
           title: 'Delivery Partner Assigned',
-          body: 'A delivery partner is assigned to your order and is heading to the restaurant.',
+          body: `A delivery partner is assigned to your order and is heading to the ${place}.`,
           data: { deliveryId },
         })
         ?.catch(() => undefined);
@@ -808,7 +820,7 @@ export class RiderAssignmentService {
         throw new BadRequestException(`A delivery in status '${delivery.status}' cannot be released.`);
       }
 
-      if (!RiderAssignmentService.DISPATCHABLE_ORDER_STATUSES.includes(order.status)) {
+      if (!RiderAssignmentService.dispatchableStatuses(order).includes(order.status)) {
         throw new BadRequestException(`Order is in status '${order.status}' and cannot be reassigned.`);
       }
 

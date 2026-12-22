@@ -73,7 +73,7 @@ export class EatListRepository {
       FROM menu_items m JOIN menu_categories c ON c.id=m.category_id
       JOIN restaurant_outlets o ON o.restaurant_id=m.restaurant_id JOIN restaurants r ON r.id=o.restaurant_id
       LEFT JOIN outlet_menu_item_overrides ov ON ov.outlet_id=o.id AND ov.menu_item_id=m.id
-      WHERE o.id=$1 AND m.id=$2 AND c.is_active AND o.is_active AND r.is_active`,
+      WHERE o.id=$1 AND m.id=$2 AND o.vertical='restaurant' AND c.is_active AND o.is_active AND r.is_active`,
       [outletId, menuItemId],
     );
     return rows[0];
