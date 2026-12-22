@@ -141,18 +141,10 @@ describe('PaymentsService - Phase 2B Shared Finalization Gate & Concurrency Test
     });
   });
 
-  describe('2. Duplicate capture for another order (Active order already exists)', () => {
-    it('preserves captured payment, transitions second order to payment_conflict, and never dispatches', async () => {
-      const activeOrder = {
-        id: 'ord-active',
-        orderNumber: 'FL-20261115-ACTIVE',
-        status: 'preparing',
-        placedAt: new Date(),
-        totalPayable: '200.00',
-      };
-
+  describe('2. Capture while the customer already has an active order', () => {
+    it('places the second order too: several active orders are allowed, no payment_conflict', async () => {
       const orderB = {
-        id: 'ord-conflict-2',
+        id: 'ord-second',
         orderNumber: 'FL-20261115-0002',
         customerId,
         outletId,
@@ -160,7 +152,6 @@ describe('PaymentsService - Phase 2B Shared Finalization Gate & Concurrency Test
         totalPayable: '300.00',
         items: [{ name: 'Pizza', quantity: 1 }],
       };
-
       const paymentB = {
         id: 'pay-2',
         orderId: orderB.id,
@@ -171,28 +162,17 @@ describe('PaymentsService - Phase 2B Shared Finalization Gate & Concurrency Test
         providerOrderId: 'order_rzp_2',
       };
 
-      // Mock DB: locked customer check succeeds, conflicting active order found
       mockDb.query.orders.findFirst.mockResolvedValue(orderB);
       mockDb.query.payments.findFirst.mockResolvedValue(paymentB);
-
+      // Another order of the same customer is mid-fulfilment; it must not matter.
       mockDb.select.mockReturnValue({
         from: jest.fn().mockReturnValue({
           where: jest.fn().mockImplementation(() => ({
-            limit: jest.fn().mockResolvedValue([activeOrder]),
+            limit: jest.fn().mockResolvedValue([{ id: 'ord-active', orderNumber: 'FL-ACTIVE', status: 'preparing' }]),
             for: jest.fn().mockResolvedValue([{ id: customerId }]),
           })),
         }),
       });
-
-      let insertedAudit: any = null;
-      let insertedHistory: any = null;
-      mockDb.insert.mockImplementation(() => ({
-        values: jest.fn().mockImplementation((val) => {
-          if (val.action === 'payment_conflict_detected') insertedAudit = val;
-          if (val.newStatus === 'payment_conflict') insertedHistory = val;
-          return { returning: jest.fn().mockResolvedValue([val]) };
-        }),
-      }));
 
       const result = await service.finalizeCapturedPayment({
         orderId: orderB.id,
@@ -202,30 +182,9 @@ describe('PaymentsService - Phase 2B Shared Finalization Gate & Concurrency Test
         source: 'client_verify',
       });
 
-      expect(result.orderStatus).toBe('payment_conflict');
-      expect(result.paymentStatus).toBe('captured');
-      expect(result.isConflict).toBe(true);
-      expect(mockTrackingPublisher.publishOrderCreated).not.toHaveBeenCalled();
-
-      // Check audit and history records
-      expect(insertedHistory).toMatchObject({
-        orderId: orderB.id,
-        newStatus: 'payment_conflict',
-        changedByUserId: customerId,
-      });
-      expect(insertedAudit).toMatchObject({
-        action: 'payment_conflict_detected',
-        entityType: 'order',
-        entityId: orderB.id,
-        details: expect.objectContaining({
-          conflictType: 'duplicate_active_fulfillment',
-          capturedPaymentId: paymentB.id,
-          providerPaymentId: 'pay_rzp_dup_2',
-          capturedAmount: '300.00',
-          currency: 'INR',
-          resolutionStatus: 'pending_admin_review',
-        }),
-      });
+      expect(result.orderStatus).toBe('placed');
+      expect(result.isConflict).toBe(false);
+      expect(mockTrackingPublisher.publishOrderCreated).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -389,30 +348,7 @@ describe('PaymentsService - Phase 2B Shared Finalization Gate & Concurrency Test
     });
   });
 
-  describe('7. Payment session advisory guard', () => {
-    it('rejects createPaymentSession when another order is in active fulfillment', async () => {
-      const pendingOrder = {
-        id: 'ord-pending',
-        orderNumber: 'FL-PENDING',
-        customerId,
-        status: 'pending_payment',
-        totalPayable: '200.00',
-      };
-      mockDb.query.orders.findFirst.mockResolvedValue(pendingOrder);
-
-      mockDb.select.mockReturnValue({
-        from: jest.fn().mockReturnValue({
-          where: jest.fn().mockReturnValue({
-            limit: jest.fn().mockResolvedValue([
-              { id: 'ord-active-1', orderNumber: 'FL-ACTIVE-1', status: 'out_for_delivery' },
-            ]),
-          }),
-        }),
-      });
-
-      await expect(service.createPaymentSession(customerId, pendingOrder.id)).rejects.toThrow(ConflictException);
-    });
-
+  describe('7. Payment session retry', () => {
     it('allows retry for the SAME pending_payment order', async () => {
       const pendingOrder = {
         id: 'ord-pending',
@@ -450,64 +386,7 @@ describe('PaymentsService - Phase 2B Shared Finalization Gate & Concurrency Test
     });
   });
 
-  describe('8. Database Unique Index Conflict Recovery (23505)', () => {
-    it('safely recovers to payment_conflict if orders_single_active_per_customer_idx collides', async () => {
-      const order = {
-        id: 'ord-concurrent-unique',
-        orderNumber: 'FL-COLLIDE',
-        customerId,
-        outletId,
-        status: 'pending_payment',
-        totalPayable: '180.00',
-        items: [],
-      };
-      const payment = {
-        id: 'pay-unique',
-        orderId: order.id,
-        amount: '180.00',
-        currency: 'INR',
-        status: 'pending',
-        providerOrderId: 'order_rzp_unique',
-      };
-
-      mockDb.query.orders.findFirst.mockResolvedValue(order);
-      mockDb.query.payments.findFirst.mockResolvedValue(payment);
-
-      let conflictRecorded = false;
-
-      mockDb.update.mockReturnValue({
-        set: jest.fn().mockImplementation((val) => ({
-          where: jest.fn().mockImplementation(() => {
-            if (val.status === 'placed') {
-              const err: any = new Error('duplicate key value violates unique constraint "orders_single_active_per_customer_idx"');
-              err.code = '23505';
-              throw err;
-            }
-            if (val.status === 'payment_conflict') {
-              conflictRecorded = true;
-              return {
-                returning: jest.fn().mockResolvedValue([{ ...order, status: 'payment_conflict' }]),
-              };
-            }
-            return { returning: jest.fn().mockResolvedValue([]) };
-          }),
-        })),
-      });
-
-      const result = await service.finalizeCapturedPayment({
-        orderId: order.id,
-        paymentId: payment.id,
-        providerPaymentId: 'pay_rzp_unique_captured',
-        source: 'client_verify',
-      });
-
-      expect(result.orderStatus).toBe('payment_conflict');
-      expect(result.paymentStatus).toBe('captured');
-      expect(result.isConflict).toBe(true);
-      expect(conflictRecorded).toBe(true);
-      expect(mockTrackingPublisher.publishOrderCreated).not.toHaveBeenCalled();
-    });
-
+  describe('8. Unrelated unique violations', () => {
     it('does not swallow unrelated database unique violations', async () => {
       const order = {
         id: 'ord-unrelated',

@@ -221,7 +221,7 @@ describe('Cart & Orders Management (Unit Tests)', () => {
           menuItemId: 'item-2',
           quantity: 1,
         }),
-      ).rejects.toThrow(ConflictException);
+      ).rejects.toMatchObject({ response: { code: 'CART_OUTLET_CONFLICT', currentOutletId: 'outlet-uuid-1' } });
     });
 
     it('should reject adding unavailable item', async () => {
@@ -1753,8 +1753,7 @@ describe('Cart & Orders Management (Unit Tests)', () => {
       'preparing',
       'ready_for_pickup',
       'out_for_delivery',
-    ])('rejects checkout with 409 ACTIVE_ORDER_IN_PROGRESS when customer already has order in %s status', async (activeStatus) => {
-      // Set active order to be returned by limit in tx.select
+    ])('allows checkout even when customer already has an order in %s status (several active orders allowed)', async (activeStatus) => {
       mockActiveOrdersInTx = [
         {
           id: 'active-order-uuid',
@@ -1765,19 +1764,12 @@ describe('Cart & Orders Management (Unit Tests)', () => {
         },
       ];
 
-      try {
-        await ordersService.checkout(customerId, {
-          deliveryAddressId: 'addr-valid',
-        });
-        fail('Should have thrown ConflictException');
-      } catch (err: any) {
-        expect(err).toBeInstanceOf(ConflictException);
-        const res = err.getResponse();
-        expect(res.statusCode).toBe(409);
-        expect(res.code).toBe('ACTIVE_ORDER_IN_PROGRESS');
-        expect(res.activeOrder.orderNumber).toBe('FL-20261114-ACTIVE');
-        expect(res.activeOrder.status).toBe(activeStatus);
-      }
+      const res = await ordersService.checkout(customerId, {
+        deliveryAddressId: 'addr-valid',
+      });
+
+      expect(res.id).toBe('order-new-1');
+      expect(res.status).toBe('pending_payment');
     });
 
     it.each([
@@ -1835,6 +1827,19 @@ describe('Cart & Orders Management (Unit Tests)', () => {
       expect(res.id).toBe('existing-placed-order');
       expect(res.orderNumber).toBe('FL-20261114-PLACED');
       expect(res.status).toBe('placed');
+    });
+
+    describe('getActiveCustomerOrders (several active orders)', () => {
+      it('lists every active order across sections with a count', async () => {
+        mockDb.query.orders.findMany = jest.fn().mockResolvedValueOnce([
+          { id: 'o2', vertical: 'grocery', orderNumber: 'FL-2', status: 'placed', outlet: { name: 'Shop', restaurant: { name: 'Mart' } }, items: [{}] },
+          { id: 'o1', vertical: 'restaurant', orderNumber: 'FL-1', status: 'preparing', outlet: { name: 'Hub', restaurant: { name: 'Biryani' } }, items: [{}, {}] },
+        ]);
+        const res = await ordersService.getActiveCustomerOrders(customerId);
+        expect(res.count).toBe(2);
+        expect(res.orders.map((o) => o.id)).toEqual(['o2', 'o1']);
+        expect(res.orders[1]).toMatchObject({ restaurantName: 'Biryani', itemCount: 2 });
+      });
     });
 
     describe('getActiveCustomerOrder query', () => {

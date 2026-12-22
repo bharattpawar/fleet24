@@ -239,39 +239,6 @@ export class PaymentsService {
     // Also stops paying for an order placed before grocery checkout was switched off.
     if (isGrocery(order)) assertGroceryCheckoutEnabled(process.env.GROCERY_CHECKOUT_ENABLED);
 
-    // Advisory Guard (per section): A customer cannot open or retry payment for a different order while another order is actively being fulfilled.
-    // Legitimate retries for the SAME pending order are preserved.
-    const [activeFulfillmentOrder] = await this.db
-      .select({
-        id: schema.orders.id,
-        orderNumber: schema.orders.orderNumber,
-        status: schema.orders.status,
-      })
-      .from(schema.orders)
-      .where(
-        and(
-          eq(schema.orders.customerId, customerId),
-          eq(schema.orders.vertical, order.vertical),
-          ne(schema.orders.id, order.id),
-          inArray(schema.orders.status, [...schema.ACTIVE_FULFILLMENT_ORDER_STATUSES]),
-        ),
-      )
-      .limit(1);
-
-    if (activeFulfillmentOrder) {
-      throw new ConflictException({
-        statusCode: HttpStatus.CONFLICT,
-        error: 'Conflict',
-        code: 'ACTIVE_ORDER_IN_PROGRESS',
-        message: `You already have an active order #${activeFulfillmentOrder.orderNumber} (${activeFulfillmentOrder.status}). You cannot initiate payment for another order until your active order is delivered or cancelled.`,
-        activeOrder: {
-          id: activeFulfillmentOrder.id,
-          orderNumber: activeFulfillmentOrder.orderNumber,
-          status: activeFulfillmentOrder.status,
-        },
-      });
-    }
-
     const amountInPaise = this.convertRupeesToPaise(order.totalPayable);
 
     // Check if a payment record already exists for this order
@@ -502,108 +469,10 @@ export class PaymentsService {
         })
         .where(eq(schema.payments.id, currentPayment.id));
 
-      // 6. Check for another active fulfillment order for this customer
-      const [conflictingActiveOrder] = await tx
-        .select({
-          id: schema.orders.id,
-          orderNumber: schema.orders.orderNumber,
-          status: schema.orders.status,
-          placedAt: schema.orders.placedAt,
-          totalPayable: schema.orders.totalPayable,
-        })
-        .from(schema.orders)
-        .where(
-          and(
-            eq(schema.orders.customerId, currentOrder.customerId),
-            eq(schema.orders.vertical, currentOrder.vertical),
-            ne(schema.orders.id, currentOrder.id),
-            inArray(schema.orders.status, [...schema.ACTIVE_FULFILLMENT_ORDER_STATUSES]),
-          ),
-        )
-        .limit(1);
+      // 6. A customer may have several active orders at once, so there is no
+      // duplicate-active-order conflict to detect here.
 
-      // Helper closure to mark this order in payment_conflict
-      const recordPaymentConflict = async (
-        conflictingActive: {
-          id: string;
-          orderNumber: string;
-          status: string;
-          placedAt?: Date | null;
-          totalPayable?: string;
-        } | null,
-        reason: string,
-      ) => {
-        const conflictDetails = {
-          conflictType: 'duplicate_active_fulfillment',
-          detectedAt: new Date().toISOString(),
-          detectionSource: source,
-          capturedPaymentId: currentPayment.id,
-          providerPaymentId: providerPaymentId || currentPayment.providerPaymentId,
-          capturedAmount: currentPayment.amount,
-          currency: currentPayment.currency,
-          conflictingActiveOrder: conflictingActive
-            ? {
-                id: conflictingActive.id,
-                orderNumber: conflictingActive.orderNumber,
-                status: conflictingActive.status,
-                placedAt: conflictingActive.placedAt ? new Date(conflictingActive.placedAt).toISOString() : null,
-              }
-            : null,
-          resolutionStatus: 'pending_admin_review',
-          resolutionNotes: reason,
-        };
-
-        const [conflictOrder] = await tx
-          .update(schema.orders)
-          .set({
-            status: 'payment_conflict',
-            paymentConflictDetails: conflictDetails,
-            updatedAt: new Date(),
-          })
-          .where(eq(schema.orders.id, currentOrder.id))
-          .returning();
-
-        await tx.insert(schema.orderStatusHistory).values({
-          orderId: currentOrder.id,
-          previousStatus: currentOrder.status,
-          newStatus: 'payment_conflict',
-          changedByUserId: currentOrder.customerId,
-          reason,
-        });
-
-        // Insert auditable log
-        await tx.insert(schema.auditLogs).values({
-          action: 'payment_conflict_detected',
-          entityType: 'order',
-          entityId: currentOrder.id,
-          performedByUserId: currentOrder.customerId,
-          details: conflictDetails,
-        });
-
-        this.logger.warn(
-          `Payment conflict recorded for order ${currentOrder.orderNumber}: ${reason}. Payment ${currentPayment.id} preserved as captured.`,
-        );
-
-        return {
-          orderId: conflictOrder.id,
-          orderNumber: conflictOrder.orderNumber,
-          orderStatus: 'payment_conflict',
-          paymentId: currentPayment.id,
-          paymentStatus: 'captured',
-          amount: currentPayment.amount,
-          isConflict: true,
-          orderToNotify: null,
-        };
-      };
-
-      if (conflictingActiveOrder) {
-        return await recordPaymentConflict(
-          conflictingActiveOrder,
-          `Customer already has an active order #${conflictingActiveOrder.orderNumber} (${conflictingActiveOrder.status}) in fulfillment.`,
-        );
-      }
-
-      // 7. No conflict detected: Advance order from pending_payment -> placed
+      // 7. Advance order from pending_payment -> placed
       try {
         const [placedOrder] = await tx
           .update(schema.orders)
@@ -662,23 +531,6 @@ export class PaymentsService {
           orderToNotify,
         };
       } catch (dbErr: any) {
-        // Inspect for PostgreSQL error 23505 (unique_violation)
-        // If orders_single_active_per_customer_idx collided, safely recover to payment_conflict
-        const isUniqueViolation = dbErr?.code === '23505' || dbErr?.routine === 'nbtinsert';
-        const isSingleActiveIdx =
-          typeof dbErr?.message === 'string' &&
-          dbErr.message.includes('orders_single_active_per_customer_idx');
-
-        if (isUniqueViolation && isSingleActiveIdx) {
-          this.logger.warn(
-            `PostgreSQL 23505 unique violation on orders_single_active_per_customer_idx caught for order ${currentOrder.orderNumber}. Transitioning safely to payment_conflict.`,
-          );
-          return await recordPaymentConflict(
-            null,
-            'Concurrent transaction committed an active fulfillment order (PostgreSQL 23505 unique index guard triggered).',
-          );
-        }
-
         // Unrelated database error: do not swallow
         throw dbErr;
       }

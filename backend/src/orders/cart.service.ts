@@ -439,6 +439,7 @@ export class CartService {
       // 3. Existing cart (single outlet only)
       const outletConflict = (current: string) =>
         new ConflictException({
+          code: 'CART_OUTLET_CONFLICT',
           message: 'Your cart contains items from another outlet. Clear your cart before switching outlets.',
           currentOutletId: current,
           newOutletId: dto.outletId,

@@ -43,10 +43,7 @@ import {
   PaymentConflictDetails,
   PaymentConflictModal,
 } from '../components/PaymentConflictModal';
-import {
-  ActiveOrderSummary,
-  ActiveOrderWarningModal,
-} from '../components/ActiveOrderWarningModal';
+import { ActiveOrderSummary } from '../components/ActiveOrderWarningModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { taxLabel } from '../utils/taxes';
 import { CouponSection } from '../components/CouponSection';
@@ -107,23 +104,16 @@ export const CartScreen: React.FC<CartScreenProps> = ({
   const [isConflictModalOpen, setIsConflictModalOpen] = useState(false);
 
   // Proactive active order detection & warning sheet state
-  const [activeOrder, setActiveOrder] = useState<ActiveOrderSummary | null>(null);
-  const [isActiveOrderModalOpen, setIsActiveOrderModalOpen] = useState(false);
+  // A customer may have several active orders at once (food and grocery): show the latest and a count.
+  const [activeOrders, setActiveOrders] = useState<ActiveOrderSummary[]>([]);
+  const activeOrder = activeOrders[0] ?? null;
 
   // Proactively check for active fulfillment order
   const checkActiveOrder = async () => {
     if (USE_MOCK_DATA || !isAuthenticated) return;
     try {
-      const res = await apiRequest<{
-        hasActiveOrder: boolean;
-        activeOrder: ActiveOrderSummary | null;
-      }>(withSection('/orders/active', section));
-      // One active order per section: an active grocery order does not hold up a food order.
-      if (res && res.hasActiveOrder && res.activeOrder && sectionOf(res.activeOrder) === section) {
-        setActiveOrder(res.activeOrder);
-      } else {
-        setActiveOrder(null);
-      }
+      const res = await apiRequest<{ count: number; orders: ActiveOrderSummary[] }>('/orders/active/all');
+      setActiveOrders(res?.orders ?? []);
     } catch {
       // Ignore background active-order check errors
     }
@@ -217,15 +207,6 @@ export const CartScreen: React.FC<CartScreenProps> = ({
           setIsConflictModalOpen(false);
           onBack();
         }}
-      />
-      <ActiveOrderWarningModal
-        visible={isActiveOrderModalOpen}
-        activeOrder={activeOrder}
-        onTrackOrder={(orderId) => {
-          setIsActiveOrderModalOpen(false);
-          onTrackOrder(orderId);
-        }}
-        onClose={() => setIsActiveOrderModalOpen(false)}
       />
     </>
   );
@@ -542,14 +523,6 @@ export const CartScreen: React.FC<CartScreenProps> = ({
         });
       }
     } catch (err: unknown) {
-      if (err instanceof Error && 'code' in err && (err as any).code === 'ACTIVE_ORDER_IN_PROGRESS') {
-        const activeOrd = (err as any).activeOrder;
-        if (activeOrd) {
-          setActiveOrder(activeOrd);
-        }
-        setIsActiveOrderModalOpen(true);
-        return;
-      }
       const msg = err instanceof Error ? err.message : 'Checkout failed';
       Alert.alert('Checkout Notice', msg);
     } finally {
@@ -592,10 +565,12 @@ export const CartScreen: React.FC<CartScreenProps> = ({
               <View style={styles.activeOrderPulseDot} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.activeOrderBannerTitle}>
-                  Order #{activeOrder.orderNumber} is in progress
+                  {activeOrders.length > 1
+                    ? `${activeOrders.length} orders in progress · latest #${activeOrder.orderNumber}`
+                    : `Order #${activeOrder.orderNumber} is in progress`}
                 </Text>
                 <Text style={styles.activeOrderBannerSub}>
-                  You already have an active order in progress. Tap to track your delivery.
+                  You can still place another order. Tap to track your latest delivery.
                 </Text>
               </View>
             </View>

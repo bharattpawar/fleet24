@@ -71,6 +71,15 @@ export class OrdersController {
     return this.ordersService.getActiveCustomerOrder(user.userId, vertical);
   }
 
+  /**
+   * GET /api/v1/orders/active/all
+   * Every active fulfillment order of the customer across food and grocery (several allowed), newest first.
+   */
+  @Get('active/all')
+  async getAllActiveOrders(@CurrentUser() user: AuthenticatedUserPayload) {
+    return this.ordersService.getActiveCustomerOrders(user.userId);
+  }
+
   @Get(':orderId')
   async getOrderDetails(
     @CurrentUser() user: AuthenticatedUserPayload,

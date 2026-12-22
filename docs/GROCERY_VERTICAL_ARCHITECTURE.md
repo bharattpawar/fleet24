@@ -12,7 +12,7 @@ shops with their own UPI. Both are in this file's git history.
 - **The rider is notified only when the order is ready.** The nearest rider collects the packed
   order and delivers it.
 - **Food and Grocery are two sections** in the customer app, with separate carts and orders.
-- **One active order per section:** one restaurant order and one grocery order can be active together.
+- **One shop per cart, any number of active orders:** a cart holds items from exactly one shop (restaurant or grocery); adding from another shop is refused with `CART_OUTLET_CONFLICT` and the app offers to clear the cart. Once an order is placed the cart is empty, and a customer may have several active orders at once (migration 0035 drops the unique index).
 - **Payments come last**, and will work as they do for restaurants. No payment work now.
 
 ### Assumptions, to confirm with the owner
@@ -36,7 +36,7 @@ restaurant. Grocery adds a label and a few differences, not a parallel system.
 |---|---|---|
 | Partner | onboarding, documents, approval, login, outlets, hours, service zones | partner type chosen at registration; FSSAI and other document rules follow the existing process |
 | Items | `menu_categories`, `menu_items`, outlet overrides, discounts, availability | optional pack size text, such as "500 g" |
-| Cart and orders | cart, pricing, checkout, status flow, acceptance and its timeout, cancellation | one cart and one active order per section |
+| Cart and orders | cart, pricing, checkout, status flow, acceptance and its timeout, cancellation | one cart per section (one shop each); no limit on active orders |
 | Shop's order screen | accept, preparing, ready | worded "Packing" and "Packed" |
 | Dispatch | nearest rider, offers, tracking | starts only at `ready_for_pickup` for grocery |
 | Delivery fee, ETA, coupons, finance | same rules, measured from the shop's outlet | ETA must allow for the rider being found after packing |
@@ -46,8 +46,8 @@ If a shop runs out of an item, it is handled as a restaurant handles it today.
 
 ## Database
 
-Keep from the earlier work: the `vertical` columns, one cart per customer per section, and one
-active order per customer per section.
+Keep from the earlier work: the `vertical` columns and one cart per customer per section (each
+cart holds one shop). There is no limit on active orders per customer.
 
 Remove: `product_categories`, `products`, `grocery_purchases`, `kirana_shops`, the bill photo
 table, the `product_id` links on cart and order items, and the grocery shopping time setting.

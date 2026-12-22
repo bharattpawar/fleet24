@@ -407,42 +407,6 @@ export class OrdersService {
           }
         }
 
-        // 5C. Authoritative Customer Concurrency Invariant: One Active Order Per Customer Per Section
-        // A customer may only have one order per section occupying active fulfillment ('placed', 'confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery').
-        const [activeOrder] = await tx
-          .select({
-            id: schema.orders.id,
-            orderNumber: schema.orders.orderNumber,
-            status: schema.orders.status,
-            placedAt: schema.orders.placedAt,
-            totalPayable: schema.orders.totalPayable,
-          })
-          .from(schema.orders)
-          .where(
-            and(
-              eq(schema.orders.customerId, customerId),
-              eq(schema.orders.vertical, vertical),
-              inArray(schema.orders.status, [...schema.ACTIVE_FULFILLMENT_ORDER_STATUSES]),
-            ),
-          )
-          .limit(1);
-
-        if (activeOrder) {
-          throw new ConflictException({
-            statusCode: HttpStatus.CONFLICT,
-            error: 'Conflict',
-            code: 'ACTIVE_ORDER_IN_PROGRESS',
-            message: `You already have an active order #${activeOrder.orderNumber} (${activeOrder.status}). You can place another order once it is delivered or cancelled.`,
-            activeOrder: {
-              id: activeOrder.id,
-              orderNumber: activeOrder.orderNumber,
-              status: activeOrder.status,
-              placedAt: activeOrder.placedAt,
-              totalPayable: activeOrder.totalPayable,
-            },
-          });
-        }
-
         // 5D. Priority 1: Re-read authoritative cart state using transactional connection
         // Detects when the cart has already been consumed by another concurrent checkout
         const txCart = await this.cartService.getCart(customerId, tx, vertical);
@@ -848,7 +812,7 @@ export class OrdersService {
   /**
    * Auto-cancels (and refunds) paid orders the restaurant has not accepted within the timeout.
    * Without this, a customer whose restaurant never responds keeps an active order forever and,
-   * because of the one-active-order rule, can never order again.
+   * the stale order would clutter their active orders forever.
    */
   async autoCancelUnacceptedOrders(
     timeoutMinutes: number,
@@ -1044,7 +1008,8 @@ export class OrdersService {
   }
 
   /**
-   * Retrieves the currently active fulfillment order for the customer in one section, if any.
+   * Retrieves the latest active fulfillment order for the customer in one section, if any
+   * (there may be several; see getActiveCustomerOrders).
    * Active fulfillment orders are in status 'placed', 'confirmed', 'preparing', 'ready_for_pickup', or 'out_for_delivery'.
    */
   async getActiveCustomerOrder(customerId: string, vertical: Vertical = DEFAULT_VERTICAL) {
@@ -1074,19 +1039,42 @@ export class OrdersService {
 
     return {
       hasActiveOrder: true,
-      activeOrder: {
-        id: activeOrder.id,
-        vertical: activeOrder.vertical,
-        orderNumber: activeOrder.orderNumber,
-        status: activeOrder.status,
-        placedAt: activeOrder.placedAt,
-        totalPayable: activeOrder.totalPayable,
-        itemTotal: activeOrder.itemTotal,
-        deliveryFee: activeOrder.deliveryFee,
-        restaurantName: activeOrder.outlet?.restaurant?.name || 'Restaurant',
-        outletName: activeOrder.outlet?.name || 'Outlet',
-        itemCount: activeOrder.items?.length || 0,
-      },
+      activeOrder: this.toActiveOrderSummary(activeOrder),
+    };
+  }
+
+  private toActiveOrderSummary(activeOrder: any) {
+    return {
+      id: activeOrder.id,
+      vertical: activeOrder.vertical,
+      orderNumber: activeOrder.orderNumber,
+      status: activeOrder.status,
+      placedAt: activeOrder.placedAt,
+      totalPayable: activeOrder.totalPayable,
+      itemTotal: activeOrder.itemTotal,
+      deliveryFee: activeOrder.deliveryFee,
+      restaurantName: activeOrder.outlet?.restaurant?.name || 'Restaurant',
+      outletName: activeOrder.outlet?.name || 'Outlet',
+      itemCount: activeOrder.items?.length || 0,
+    };
+  }
+
+  /**
+   * Every active fulfillment order of the customer across food and grocery, newest first.
+   * A customer may have several at once.
+   */
+  async getActiveCustomerOrders(customerId: string) {
+    const rows = await this.db.query.orders.findMany({
+      where: and(
+        eq(schema.orders.customerId, customerId),
+        inArray(schema.orders.status, [...schema.ACTIVE_FULFILLMENT_ORDER_STATUSES]),
+      ),
+      orderBy: [desc(schema.orders.createdAt)],
+      with: { outlet: { with: { restaurant: true } }, items: true },
+    });
+    return {
+      count: rows.length,
+      orders: rows.map((row) => this.toActiveOrderSummary(row)),
     };
   }
 }

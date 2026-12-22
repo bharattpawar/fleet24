@@ -341,7 +341,7 @@ describe('Partner grocery shop (database)', () => {
       await expect(payments.createPaymentSession(customerId, pending.id)).rejects.toThrow(ServiceUnavailableException);
     });
 
-    it('allows one active order in each section and reports each on its own', async () => {
+    it('allows several active orders at once and reports each section on its own', async () => {
       const foodId = await placed('restaurant');
       const groceryId = await placed('grocery');
 
@@ -355,8 +355,11 @@ describe('Partner grocery shop (database)', () => {
       expect(await listed()).toEqual([foodId]);
       expect(await listed('grocery')).toEqual([groceryId]);
 
+      expect((await orders.getActiveCustomerOrders(customerId)).count).toBe(2);
+
+      // No limit on simultaneous active orders: a second grocery order is allowed.
       await addTo('grocery');
-      await expect(checkout('grocery')).rejects.toThrow(ConflictException);
+      await expect(checkout('grocery')).resolves.toMatchObject({ vertical: 'grocery' });
       const [line] = await db.select().from(schema.orderItems).where(eq(schema.orderItems.orderId, groceryId));
       expect(line).toMatchObject({ itemName: `Onion ${tag} (500 g)`, menuItemId: shop.grocery.itemId });
     });

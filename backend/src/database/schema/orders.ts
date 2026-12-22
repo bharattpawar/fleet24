@@ -58,11 +58,6 @@ export const orders = pgTable(
   (table) => [
     uniqueIndex('orders_order_number_idx').on(table.orderNumber),
     uniqueIndex('orders_idempotency_key_idx').on(table.idempotencyKey),
-    uniqueIndex('orders_single_active_per_customer_idx')
-      .on(table.customerId, table.vertical)
-      .where(
-        sql`status IN ('placed', 'confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery')`,
-      ),
     index('orders_customer_id_idx').on(table.customerId),
     index('orders_outlet_id_idx').on(table.outletId),
     index('orders_status_idx').on(table.status),
