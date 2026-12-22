@@ -14,6 +14,7 @@ export const dispatchApi = {
     status?: 'unassigned';
     deliveryStatus?: string;
     locationFreshness?: string;
+    vertical?: 'restaurant' | 'grocery';
     page?: number;
     limit?: number;
   }): Promise<ActiveDeliveriesResponse> => {

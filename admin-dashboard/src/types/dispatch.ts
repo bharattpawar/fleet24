@@ -7,6 +7,7 @@ export interface CoordinatePoint {
 
 export interface ActiveDeliverySummary {
   id: string;
+  vertical?: 'restaurant' | 'grocery';
   deliveryId?: string;
   orderId: string;
   orderNumber: string;

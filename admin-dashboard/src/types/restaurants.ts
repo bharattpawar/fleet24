@@ -14,6 +14,7 @@ export interface RestaurantOwner {
 
 export interface RestaurantSummary {
   id: string;
+  vertical?: 'restaurant' | 'grocery';
   name: string;
   slug: string;
   verificationStatus: 'pending' | 'approved' | 'rejected' | 'suspended';
@@ -70,6 +71,7 @@ export interface RestaurantOutlet {
 export interface RestaurantDetail {
   restaurant: {
     id: string;
+    vertical?: 'restaurant' | 'grocery';
     name: string;
     slug: string;
     description: string | null;
@@ -109,6 +111,7 @@ export interface RestaurantApplicationsQuery {
   limit?: number;
   search?: string;
   verificationStatus?: RestaurantVerificationStatus;
+  vertical?: 'restaurant' | 'grocery';
   from?: string;
   to?: string;
 }
