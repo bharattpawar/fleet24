@@ -1,16 +1,18 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { restaurantsApi } from '@/lib/api/restaurants';
+import { VerticalBadge, VerticalFilter, verticalParam, partnerLabel, type VerticalFilterValue } from '@/components/vertical/Vertical';
 import { OutletManagementTable } from './components/OutletManagementTable';
 import { RestaurantDetailsDrawer } from './components/RestaurantDetailsDrawer';
 
 export function OutletsScreen() {
   const [page, setPage] = useState(1);
+  const [vertical, setVertical] = useState<VerticalFilterValue>('all');
   const [restaurantId, setRestaurantId] = useState('');
   const [drawerId, setDrawerId] = useState<string | null>(null);
   const directory = useQuery({
-    queryKey: ['admin', 'restaurants', 'outlet-directory', page],
-    queryFn: () => restaurantsApi.listRestaurants({ page, limit: 25 }),
+    queryKey: ['admin', 'restaurants', 'outlet-directory', page, vertical],
+    queryFn: () => restaurantsApi.listRestaurants({ page, limit: 25, vertical: verticalParam(vertical) }),
   });
   const restaurants = directory.data?.data ?? [];
   const restaurant = restaurants.find(({ id }) => id === restaurantId) ?? restaurants[0];
@@ -23,11 +25,13 @@ export function OutletsScreen() {
   return (
     <div className="mx-auto max-w-7xl space-y-4">
       <div className="admin-panel flex flex-wrap items-center gap-3 p-4">
-        <label htmlFor="outlet-restaurant" className="text-sm font-semibold">Restaurant</label>
+        <VerticalFilter value={vertical} onChange={(v) => { setVertical(v); setPage(1); setRestaurantId(''); }} />
+        <label htmlFor="outlet-restaurant" className="text-sm font-semibold">{partnerLabel(vertical)}</label>
         <select id="outlet-restaurant" className="admin-control max-w-full" value={restaurant?.id ?? ''} onChange={(event) => setRestaurantId(event.target.value)}>
-          {restaurants.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+          {restaurants.map(({ id, name, vertical: v }) => <option key={id} value={id}>{name}{vertical === 'all' && v === 'grocery' ? ' (Grocery)' : ''}</option>)}
         </select>
-        {restaurant && <button className="admin-control cursor-pointer" onClick={() => setDrawerId(restaurant.id)}>Restaurant details</button>}
+        {restaurant && <VerticalBadge vertical={restaurant.vertical} />}
+        {restaurant && <button className="admin-control cursor-pointer" onClick={() => setDrawerId(restaurant.id)}>{partnerLabel(restaurant.vertical ?? 'restaurant')} details</button>}
         {(directory.data?.totalPages ?? 0) > 1 && (
           <div className="ml-auto flex items-center gap-2 text-sm">
             <button className="admin-control" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
@@ -43,7 +47,7 @@ export function OutletsScreen() {
       ) : restaurant ? (
         <OutletManagementTable restaurantId={restaurant.id} isRestaurantSuspended={restaurant.verificationStatus === 'suspended'} outlets={outlets.data ?? []} />
       ) : (
-        <p className="admin-panel p-4 text-sm">No restaurants with outlets to manage.</p>
+        <p className="admin-panel p-4 text-sm">{`No ${partnerLabel(vertical, true).toLowerCase()} with outlets to manage.`}</p>
       )}
       {drawerId && <RestaurantDetailsDrawer restaurantId={drawerId} onClose={() => setDrawerId(null)} initialTab="outlets" />}
     </div>

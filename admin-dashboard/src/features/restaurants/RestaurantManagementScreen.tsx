@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { restaurantsApi } from '@/lib/api/restaurants';
 import type { RestaurantVerificationStatus } from '@/types/restaurants';
+import { VerticalBadge, VerticalFilter, verticalParam, partnerLabel, type VerticalFilterValue } from '@/components/vertical/Vertical';
 import { RestaurantDetailsDrawer } from './components/RestaurantDetailsDrawer';
 import { AddRestaurantModal } from './components/AddRestaurantModal';
 import { 
@@ -21,6 +22,7 @@ import {
 
 export const RestaurantManagementScreen: React.FC = () => {
   const [selectedStatus, setSelectedStatus] = useState<RestaurantVerificationStatus>('all');
+  const [vertical, setVertical] = useState<VerticalFilterValue>('all');
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [page, setPage] = useState<number>(1);
   const [params, setParams] = useSearchParams();
@@ -34,10 +36,11 @@ export const RestaurantManagementScreen: React.FC = () => {
   const [addModalOpen, setAddModalOpen] = useState<boolean>(false);
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ['admin', 'restaurants', { status: selectedStatus, search: searchTerm, page }],
+    queryKey: ['admin', 'restaurants', { status: selectedStatus, vertical, search: searchTerm, page }],
     queryFn: () =>
       restaurantsApi.listRestaurants({
         verificationStatus: selectedStatus,
+        vertical: verticalParam(vertical),
         search: searchTerm.trim() || undefined,
         page,
         limit: 15,
@@ -74,7 +77,7 @@ export const RestaurantManagementScreen: React.FC = () => {
   };
 
   const tabs: Array<{ label: string; value: RestaurantVerificationStatus }> = [
-    { label: 'All Partners', value: 'all' },
+    { label: 'All Statuses', value: 'all' },
     { label: 'Pending Verification', value: 'pending' },
     { label: 'Approved & Active', value: 'approved' },
     { label: 'Suspended', value: 'suspended' },
@@ -97,7 +100,7 @@ export const RestaurantManagementScreen: React.FC = () => {
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#24533F] text-white text-xs font-bold hover:bg-[#24533F]/80 transition-colors shadow-xs cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Add Restaurant</span>
+            <span>{vertical === 'grocery' ? 'Add Grocery Shop' : 'Add Restaurant'}</span>
           </button>
 
           <button
@@ -113,6 +116,7 @@ export const RestaurantManagementScreen: React.FC = () => {
 
       {/* Filter Tabs & Search Bar */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <VerticalFilter value={vertical} onChange={(v) => { setVertical(v); setPage(1); }} />
         {/* Status Tabs */}
         <div className="flex flex-wrap items-center bg-[#FFFFFF] border border-[#E0E9E2] rounded-lg p-1">
           {tabs.map((tab) => (
@@ -143,7 +147,7 @@ export const RestaurantManagementScreen: React.FC = () => {
               setSearchTerm(e.target.value);
               setPage(1);
             }}
-            placeholder="Search restaurant or slug..."
+            placeholder="Search restaurant, shop or slug..."
             className="w-full bg-[#FFFFFF] border border-[#E0E9E2] rounded-lg pl-9 pr-3 py-1.5 text-xs text-[#17211B] placeholder-slate-600 focus:outline-none focus:border-[#24533F]"
           />
         </div>
@@ -195,7 +199,7 @@ export const RestaurantManagementScreen: React.FC = () => {
                 <tr>
                   <td colSpan={7} className="px-5 py-12 text-center text-slate-600">
                     <Store className="w-6 h-6 text-slate-600 mx-auto mb-2" />
-                    <span>No restaurant partners found matching this status or filter.</span>
+                    <span>{`No ${partnerLabel(vertical, true).toLowerCase()} found matching this status or filter.`}</span>
                   </td>
                 </tr>
               ) : (
@@ -212,6 +216,7 @@ export const RestaurantManagementScreen: React.FC = () => {
                       <td className="px-5 py-3.5 space-y-0.5">
                         <div className="font-bold text-[#17211B] group-hover:text-[#24533F] transition-colors flex items-center gap-1.5">
                           <span>{r.name}</span>
+                          <VerticalBadge vertical={r.vertical} />
                         </div>
                         <div className="text-[11px] tabular-nums text-[#24533F]/70">/{r.slug}</div>
                       </td>

@@ -1,3 +1,4 @@
+import { VerticalBadge } from '@/components/vertical/Vertical';
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { restaurantsApi } from '@/lib/api/restaurants';
@@ -109,6 +110,7 @@ export const RestaurantDetailsDrawer: React.FC<RestaurantDetailsDrawerProps> = (
             <div>
               <h2 className="text-base font-bold text-[#17211B]">
                 {isLoading ? 'Loading Partner...' : restaurant?.name}
+                {restaurant && <span className="ml-2 align-middle"><VerticalBadge vertical={restaurant.vertical} /></span>}
               </h2>
               <div className="flex items-center gap-2 mt-0.5">
                 <span className="text-[11px] tabular-nums text-slate-600">
@@ -283,6 +285,10 @@ export const RestaurantDetailsDrawer: React.FC<RestaurantDetailsDrawerProps> = (
                       <div>
                         <span className="text-slate-600 text-[11px]">Brand Name</span>
                         <div className="font-bold text-[#17211B] text-sm mt-0.5">{restaurant?.name}</div>
+                      </div>
+                      <div>
+                        <span className="text-slate-600 text-[11px]">Section</span>
+                        <div className="mt-0.5"><VerticalBadge vertical={restaurant?.vertical} /></div>
                       </div>
                       <div>
                         <span className="text-slate-600 text-[11px]">Unique Slug</span>

@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ordersApi } from '@/lib/api/orders';
+import { VerticalBadge } from '@/components/vertical/Vertical';
 import { OrderStatusBadge } from './OrderStatusBadge';
 import { 
   X, 
@@ -96,6 +97,7 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
                   {isLoading ? 'Loading Order...' : `#${order?.orderNumber}`}
                 </h2>
                 {order && <OrderStatusBadge type="order" status={order.status} />}
+                {order && <VerticalBadge vertical={order.vertical} />}
               </div>
               <div className="text-[11px] tabular-nums text-slate-600 mt-0.5">
                 {order && new Date(order.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}

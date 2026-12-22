@@ -1,3 +1,4 @@
+import { VerticalBadge, VerticalFilter, verticalParam, type VerticalFilterValue } from '@/components/vertical/Vertical';
 import { ridersApi } from '@/lib/api/riders';
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -43,14 +44,15 @@ export const LiveDispatchScreen: React.FC = () => {
   const queryClient = useQueryClient();
   const [view, setView] = useState<'active' | 'unassigned'>('active');
   const [page, setPage] = useState(1);
+  const [vertical, setVertical] = useState<VerticalFilterValue>('all');
   const [selectedDelivery, setSelectedDelivery] = useState<ActiveDeliverySummary | null>(null);
   const [manualAssignOrderId, setManualAssignOrderId] = useState<string | null>(null);
   const [targetRiderId, setTargetRiderId] = useState<string>('');
   const [actionError, setActionError] = useState<string | null>(null);
 
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
-    queryKey: ['admin', 'deliveries', 'active', view, page],
-    queryFn: () => dispatchApi.getActiveDeliveries({ page, status: view === 'unassigned' ? 'unassigned' : undefined }),
+    queryKey: ['admin', 'deliveries', 'active', view, page, vertical],
+    queryFn: () => dispatchApi.getActiveDeliveries({ page, vertical: verticalParam(vertical), status: view === 'unassigned' ? 'unassigned' : undefined }),
     refetchInterval: 10000, // Poll active deliveries every 10s as real-time fallback
   });
 
@@ -143,6 +145,7 @@ export const LiveDispatchScreen: React.FC = () => {
               </button>
             ))}
           </div>
+          <VerticalFilter value={vertical} onChange={(v) => { setVertical(v); setPage(1); setSelectedDelivery(null); }} />
           <div className="flex items-center justify-between gap-2 text-xs">
             <button className="admin-control" disabled={page === 1} onClick={() => { setPage(page - 1); setSelectedDelivery(null); }}>Previous</button>
             <span>Page {page}{data?.totalPages ? ` of ${data.totalPages}` : ''}</span>
@@ -186,7 +189,7 @@ export const LiveDispatchScreen: React.FC = () => {
                   >
                     <div className="flex items-center justify-between">
                       <div className="tabular-nums font-bold text-xs text-[#17211B]">
-                        #{del.orderNumber}
+                        #{del.orderNumber} <VerticalBadge vertical={del.vertical} />
                       </div>
                       <OrderStatusBadge type="delivery" status={del.deliveryStatus} />
                     </div>
@@ -194,7 +197,7 @@ export const LiveDispatchScreen: React.FC = () => {
                     <div className="space-y-1 text-xs">
                       <div className="flex items-center gap-1.5 text-slate-600">
                         <Store className="w-3.5 h-3.5 text-[#24533F] shrink-0" />
-                        <span className="font-semibold truncate">{del.restaurant?.name || 'Restaurant'}</span>
+                        <span className="font-semibold truncate">{del.restaurant?.name || (del.vertical === 'grocery' ? 'Grocery shop' : 'Restaurant')}</span>
                         <span className="text-slate-600 text-[10px]">({del.restaurant?.outletName || 'Outlet'})</span>
                       </div>
 

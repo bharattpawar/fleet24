@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ordersApi } from '@/lib/api/orders';
 import { OrderStatusBadge } from './components/OrderStatusBadge';
+import { VerticalBadge, VerticalFilter, verticalParam, type VerticalFilterValue } from '@/components/vertical/Vertical';
 import { OrderDetailDrawer } from './components/OrderDetailDrawer';
 import { 
   ShoppingBag, 
@@ -23,12 +24,13 @@ export const OrdersManagementScreen: React.FC = () => {
 
 function OrdersList({ customerId, initialSearch = '' }: { customerId?: string; initialSearch?: string }) {
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
+  const [vertical, setVertical] = useState<VerticalFilterValue>('all');
   const [searchTerm, setSearchTerm] = useState<string>(initialSearch);
   const [page, setPage] = useState<number>(1);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
 
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
-    queryKey: ['admin', 'orders', { status: selectedStatus, search: searchTerm, page, customerId }],
+    queryKey: ['admin', 'orders', { status: selectedStatus, vertical, search: searchTerm, page, customerId }],
     // Order statuses change every few minutes: keep the list current without manual refresh.
     refetchInterval: 20000,
     refetchOnWindowFocus: true,
@@ -37,6 +39,7 @@ function OrdersList({ customerId, initialSearch = '' }: { customerId?: string; i
         orderStatus: selectedStatus === 'all' ? undefined : selectedStatus,
         search: searchTerm.trim() || undefined,
         customerId,
+        vertical: verticalParam(vertical),
         page,
         limit: 15,
       }),
@@ -82,6 +85,7 @@ function OrdersList({ customerId, initialSearch = '' }: { customerId?: string; i
       {customerId && <p className="text-sm">Showing orders for the selected customer · <Link className="underline" to={`/customers?record=${customerId}`}>Customer profile</Link> · <Link className="underline" to="/orders">All customers</Link></p>}
       {/* Filter Tabs & Search Bar */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <VerticalFilter value={vertical} onChange={(v) => { setVertical(v); setPage(1); }} />
         {/* Status Tabs */}
         <div className="flex flex-wrap items-center bg-[#FFFFFF] border border-[#E0E9E2] rounded-lg p-1">
           {statusTabs.map((tab) => (
@@ -139,7 +143,7 @@ function OrdersList({ customerId, initialSearch = '' }: { customerId?: string; i
               <tr>
                 <th className="px-5 py-3.5">Order Ref</th>
                 <th className="px-5 py-3.5">Customer</th>
-                <th className="px-5 py-3.5">Kitchen Outlet</th>
+                <th className="px-5 py-3.5">Outlet / Shop</th>
                 <th className="px-5 py-3.5">Amount</th>
                 <th className="px-5 py-3.5">Payment</th>
                 <th className="px-5 py-3.5">Lifecycle Status</th>
@@ -174,7 +178,7 @@ function OrdersList({ customerId, initialSearch = '' }: { customerId?: string; i
                   const orderStatus = ord.orderStatus || ord.status;
                   const customerName = ord.customer?.fullName || ord.customer?.name || 'Customer';
                   const customerPhone = ord.customer?.phone || 'N/A';
-                  const restaurantName = ord.restaurant?.name || 'Restaurant';
+                  const restaurantName = ord.restaurant?.name || (ord.vertical === 'grocery' ? 'Grocery shop' : 'Restaurant');
                   const outletName = ord.restaurant?.outletName || 'Main Outlet';
 
                   return (
@@ -187,6 +191,7 @@ function OrdersList({ customerId, initialSearch = '' }: { customerId?: string; i
                         <div className="font-bold text-[#17211B] group-hover:text-[#24533F] transition-colors tabular-nums">
                           #{ord.orderNumber}
                         </div>
+                        <VerticalBadge vertical={ord.vertical} />
                         <div className="text-[10px] text-slate-600 tabular-nums">
                           {ord.itemCount || 1} items
                         </div>

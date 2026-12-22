@@ -31,6 +31,7 @@ export type DeliveryStatus =
 
 export interface AdminOrderSummary {
   id: string;
+  vertical?: 'restaurant' | 'grocery';
   orderNumber: string;
   orderStatus: OrderStatus;
   totalPayable: number;
@@ -92,6 +93,7 @@ export interface OrderTimelineEvent {
 
 export interface AdminOrderDetail {
   id: string;
+  vertical?: 'restaurant' | 'grocery';
   orderNumber: string;
   status: OrderStatus;
   totalPayable: number;
@@ -170,6 +172,7 @@ export interface AdminOrderQuery {
   paymentStatus?: string;
   customerId?: string;
   deliveryStatus?: string;
+  vertical?: 'restaurant' | 'grocery';
 }
 
 export interface CancelOrderPayload {
