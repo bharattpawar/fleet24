@@ -4,16 +4,14 @@ import {
   Optional,
   BadRequestException,
   NotFoundException,
-  ConflictException,
   UnauthorizedException,
   InternalServerErrorException,
   ServiceUnavailableException,
-  HttpStatus,
   Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { eq, ne, and, inArray, sql } from 'drizzle-orm';
+import { eq, ne, and, sql } from 'drizzle-orm';
 import * as crypto from 'crypto';
 import * as https from 'https';
 // eslint-disable-next-line @typescript-eslint/no-var-requires

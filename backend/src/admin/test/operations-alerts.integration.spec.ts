@@ -55,7 +55,7 @@ describe('Operations alerts and auto-cancel (database)', () => {
       "INSERT INTO restaurant_outlets(id, restaurant_id, name, phone, address, latitude, longitude) VALUES ($1, $2, 'Ops QA Outlet', '9000000001', 'QA address', 28.47, 77.5)",
       [outlet, restaurant],
     );
-    // Only one active order per customer is allowed, so the other three belong to extra QA users.
+    // The other three belong to extra QA users.
     await insertOrder(ids.placedLong, 'placed', 20);
     for (const [key, status, mins] of [
       ['placedFresh', 'placed', 2],

@@ -253,11 +253,11 @@ export class CartService {
       try {
         const cfg = activeSettings.customerDeliveryFee;
 
-        // Count prior eligible orders for this customer (Delivered or actively confirmed/preparing orders)
+        // Count prior eligible orders for this customer (delivered, or paid and still active, including not yet accepted)
         // Orders with pending_payment do NOT permanently consume quota; however active checkouts are guarded during atomic checkout creation.
         const eligibleStatuses = cfg.cancelledOrdersConsumeFreeQuota
-          ? ['delivered', 'confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery', 'cancelled']
-          : ['delivered', 'confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery'];
+          ? ['delivered', 'placed', 'confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery', 'cancelled']
+          : ['delivered', 'placed', 'confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery'];
 
         const [orderCountResult] = await client
           .select({ count: sql<number>`count(*)::int` })

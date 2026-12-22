@@ -10,7 +10,7 @@ import {
   uniqueIndex,
   index,
 } from 'drizzle-orm/pg-core';
-import { relations, sql } from 'drizzle-orm';
+import { relations } from 'drizzle-orm';
 import { orderStatusEnum, verticalEnum } from './enums';
 import { users } from './users';
 import { restaurantOutlets } from './restaurants';

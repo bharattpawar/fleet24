@@ -364,6 +364,19 @@ describe('Partner grocery shop (database)', () => {
       expect(line).toMatchObject({ itemName: `Onion ${tag} (500 g)`, menuItemId: shop.grocery.itemId });
     });
 
+    it('counts orders the shop has not accepted yet towards the free deliveries', async () => {
+      // Three free deliveries by default; all three orders are still waiting for the shop.
+      for (const vertical of ['restaurant', 'grocery', 'restaurant'] as const) {
+        await addTo(vertical);
+        const order = await checkout(vertical);
+        expect(Number(order.deliveryFee)).toBe(0);
+        await pay(order.id);
+      }
+
+      expect(Number((await addTo('grocery'))!.deliveryFee)).toBeGreaterThan(0);
+      expect(Number((await checkout('grocery')).deliveryFee)).toBeGreaterThan(0);
+    });
+
     it('does not answer a grocery checkout with a food order that used the same key', async () => {
       const idempotencyKey = `key-${tag}`;
       await addTo('restaurant');

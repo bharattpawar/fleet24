@@ -374,30 +374,6 @@ describe('Customer App Checkout & Payment Safety (Stage 2D-B)', () => {
       expect(mockOnTrackOrder).toHaveBeenCalledWith('ord-track-777');
     });
 
-    it('12. Cart items and restaurant context are preserved when active order modal is dismissed', () => {
-      let cartState = {
-        restaurantId: 'rest-keep-1',
-        restaurantName: 'Burger Craft',
-        items: [{ id: 'item-1', name: 'Smash Burger', quantity: 2, price: 299 }],
-      };
-
-      const clearCart = jest.fn(() => {
-        cartState = { restaurantId: '', restaurantName: '', items: [] };
-      });
-
-      // User encounters ACTIVE_ORDER_IN_PROGRESS or dismisses modal:
-      // In CartScreen: "Keep Cart for Later" simply closes modal (setIsActiveOrderModalOpen(false))
-      const onDismissModal = () => {
-        // Does NOT call clearCart()
-      };
-
-      onDismissModal();
-
-      expect(clearCart).not.toHaveBeenCalled();
-      expect(cartState.items.length).toBe(1);
-      expect(cartState.restaurantName).toBe('Burger Craft');
-    });
-
     it('13. Proactive active-order banner renders with correct order reference and track action', () => {
       const activeOrder = {
         id: 'ord-banner-123',
@@ -428,30 +404,6 @@ describe('Customer App Checkout & Payment Safety (Stage 2D-B)', () => {
       // Inactive/background does not re-fetch
       handleAppStateChange('background');
       expect(fetchActiveOrder).toHaveBeenCalledTimes(1);
-    });
-
-    it('15. Race condition safety: order creation 409 triggers ActiveOrderWarningModal without payment session initiation', () => {
-      const initiatePaymentSession = jest.fn();
-      const openActiveOrderModal = jest.fn();
-
-      const handleCheckoutError = (err: any) => {
-        if (err.code === 'ACTIVE_ORDER_IN_PROGRESS') {
-          openActiveOrderModal(err.activeOrder);
-          return;
-        }
-        initiatePaymentSession();
-      };
-
-      const conflictErr = new ApiError('Active order exists', 409, 'ACTIVE_ORDER_IN_PROGRESS', {
-        id: 'ord-racing-555',
-        orderNumber: 'FL-20261115-555',
-        status: 'preparing',
-      });
-
-      handleCheckoutError(conflictErr);
-
-      expect(openActiveOrderModal).toHaveBeenCalledWith(conflictErr.activeOrder);
-      expect(initiatePaymentSession).not.toHaveBeenCalled();
     });
   });
 });

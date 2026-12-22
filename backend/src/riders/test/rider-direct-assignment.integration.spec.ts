@@ -130,7 +130,7 @@ describe('Direct rider assignment (database)', () => {
   });
 
   it('never gives one free slot to two different orders dispatched at the same moment', async () => {
-    // Only one active order per customer is allowed, so the second order needs its own customer.
+    // The second order belongs to a different customer.
     const [other] = await db.insert(schema.users).values({ fullName: 'Second Customer', phone: `+9194${unique}2` }).returning();
     try {
       await db.update(schema.riders).set({ maxActiveOrders: 1 }).where(eq(schema.riders.id, riderIds[0]));

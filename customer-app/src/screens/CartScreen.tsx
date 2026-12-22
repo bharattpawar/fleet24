@@ -21,7 +21,7 @@ import {
 import { colors, spacing, typography, borderRadius } from '../theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
 import { useCart } from '../context/CartContext';
-import { sectionOf, withSection } from '../api/section';
+import { withSection } from '../api/section';
 import { useSection } from '../context/SectionContext';
 import { sectionWording } from '../utils/sectionWording';
 import { useAuth } from '../context/AuthContext';
@@ -43,7 +43,7 @@ import {
   PaymentConflictDetails,
   PaymentConflictModal,
 } from '../components/PaymentConflictModal';
-import { ActiveOrderSummary } from '../components/ActiveOrderWarningModal';
+import type { ActiveOrderSummary } from '../utils/activeOrder';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { taxLabel } from '../utils/taxes';
 import { CouponSection } from '../components/CouponSection';
@@ -103,7 +103,6 @@ export const CartScreen: React.FC<CartScreenProps> = ({
   const [conflictDetails, setConflictDetails] = useState<PaymentConflictDetails | null>(null);
   const [isConflictModalOpen, setIsConflictModalOpen] = useState(false);
 
-  // Proactive active order detection & warning sheet state
   // A customer may have several active orders at once (food and grocery): show the latest and a count.
   const [activeOrders, setActiveOrders] = useState<ActiveOrderSummary[]>([]);
   const activeOrder = activeOrders[0] ?? null;

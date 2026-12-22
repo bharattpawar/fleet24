@@ -5,7 +5,6 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
-  HttpStatus,
   Logger,
 } from '@nestjs/common';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
@@ -461,10 +460,10 @@ export class OrdersService {
         // 5E. Recalculate authoritative delivery fee using effective settings under customer row lock
         const cfg = effectiveSettings.settings.customerDeliveryFee;
 
-        // Count prior eligible orders under lock (including active placed/confirmed orders)
+        // Count prior eligible orders under lock (including paid orders the shop has not accepted yet)
         const eligibleStatuses = cfg.cancelledOrdersConsumeFreeQuota
-          ? ['delivered', 'confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery', 'cancelled']
-          : ['delivered', 'confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery'];
+          ? ['delivered', 'placed', 'confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery', 'cancelled']
+          : ['delivered', 'placed', 'confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery'];
 
         const [orderCountResult] = await tx
           .select({ count: sql<number>`count(*)::int` })
@@ -811,8 +810,8 @@ export class OrdersService {
 
   /**
    * Auto-cancels (and refunds) paid orders the restaurant has not accepted within the timeout.
-   * Without this, a customer whose restaurant never responds keeps an active order forever and,
-   * the stale order would clutter their active orders forever.
+   * Without this, a customer whose restaurant never responds would wait
+   * forever on an order that never moves.
    */
   async autoCancelUnacceptedOrders(
     timeoutMinutes: number,

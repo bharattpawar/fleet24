@@ -43,7 +43,6 @@ jest.mock('../components/Button', () => ({ Button: 'Button' }));
 jest.mock('../components/AddressSelectionModal', () => ({ AddressSelectionModal: 'AddressSelectionModal' }));
 jest.mock('../components/OrderConfirmationModal', () => ({ OrderConfirmationModal: 'OrderConfirmationModal' }));
 jest.mock('../components/PaymentConflictModal', () => ({ PaymentConflictModal: 'PaymentConflictModal' }));
-jest.mock('../components/ActiveOrderWarningModal', () => ({ ActiveOrderWarningModal: 'ActiveOrderWarningModal' }));
 jest.mock('../components/CouponSection', () => ({ CouponSection: 'CouponSection' }));
 jest.mock('expo-web-browser', () => ({ maybeCompleteAuthSession: () => undefined, openAuthSessionAsync: async () => ({ type: 'cancel' }) }));
 jest.mock('expo-linking', () => ({ createURL: () => 'fleet24://payment-callback', parse: () => ({ queryParams: {} }) }));
