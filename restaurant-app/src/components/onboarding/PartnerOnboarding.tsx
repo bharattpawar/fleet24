@@ -9,7 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/tokens';
 
 type Icon = React.ComponentProps<typeof Ionicons>['name'];
-type Role = 'restaurant' | 'rider';
+type Role = 'restaurant' | 'grocery' | 'rider';
 
 /** Local to each Expo app so Metro never resolves a second copy of React. */
 export function PartnerOnboarding({ role, title, description, children, onExit, exitLabel = 'Log out',
@@ -24,8 +24,8 @@ export function PartnerOnboarding({ role, title, description, children, onExit, 
       <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={[ui.page, wide && ui.pageWide]}>
         <View style={ui.topbar}>
           <View style={ui.brandRow}>
-            <View style={ui.brandIcon}><Ionicons name={role === 'rider' ? 'bicycle' : 'restaurant'} size={22} color={colors.limeAccent} /></View>
-            <View><Text style={ui.wordmark}>Fleet24</Text><Text style={ui.brandCaption}>{role === 'rider' ? 'DELIVERY PARTNER' : 'RESTAURANT PARTNER'}</Text></View>
+            <View style={ui.brandIcon}><Ionicons name={role === 'rider' ? 'bicycle' : role === 'grocery' ? 'basket' : 'restaurant'} size={22} color={colors.limeAccent} /></View>
+            <View><Text style={ui.wordmark}>Fleet24</Text><Text style={ui.brandCaption}>{role === 'rider' ? 'DELIVERY PARTNER' : role === 'grocery' ? 'GROCERY PARTNER' : 'RESTAURANT PARTNER'}</Text></View>
           </View>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel={exitLabel} disabled={disabled} onPress={onExit} style={ui.exitButton}>
             <Ionicons name={exitLabel === 'Back' ? 'arrow-back' : 'log-out-outline'} size={18} color={colors.primary} />
@@ -44,7 +44,7 @@ export function PartnerOnboarding({ role, title, description, children, onExit, 
             <View style={[ui.artwork, !wide && ui.artworkCompact]}>
               <View style={[ui.artHalo, !wide && ui.artHaloCompact]} />
               <Image source={require('../../../assets/illustrations/startup/character-poster.webp')} resizeMode="contain" style={[ui.character, !wide && ui.characterCompact]} accessible={false} />
-              {wide ? <View style={ui.artPill}><Ionicons name={role === 'rider' ? 'navigate-outline' : 'heart-outline'} size={14} color={colors.primary} /><Text style={ui.artPillText}>{role === 'rider' ? 'Good rides. Great deliveries.' : 'Made with care. Served with joy.'}</Text></View> : null}
+              {wide ? <View style={ui.artPill}><Ionicons name={role === 'rider' ? 'navigate-outline' : 'heart-outline'} size={14} color={colors.primary} /><Text style={ui.artPillText}>{role === 'rider' ? 'Good rides. Great deliveries.' : role === 'grocery' ? 'Packed with care. Close to home.' : 'Made with care. Served with joy.'}</Text></View> : null}
             </View>
             </View>
             <View style={ui.journey}>

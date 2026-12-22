@@ -1,3 +1,5 @@
+import type { PartnerVertical } from '../utils/partnerWording';
+
 export interface StaffUser {
   id: string;
   phone: string;
@@ -21,6 +23,8 @@ export interface OperatingHour {
 
 export interface OperatingOutlet {
   id: string;
+  /** Missing on older servers, which only have restaurants. */
+  vertical?: PartnerVertical;
   restaurantId: string;
   restaurantName: string;
   restaurantSlug: string;
@@ -130,6 +134,8 @@ export interface MenuItem {
   categoryName?: string;
   name: string;
   description?: string | null;
+  /** Grocery items only, e.g. "500 g". */
+  packSize?: string | null;
   basePrice?: string | number;
   effectivePrice?: string | number;
   /** Price the customer pays after the dish discount. */

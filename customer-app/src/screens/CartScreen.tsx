@@ -21,6 +21,9 @@ import {
 import { colors, spacing, typography, borderRadius } from '../theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
 import { useCart } from '../context/CartContext';
+import { sectionOf, withSection } from '../api/section';
+import { useSection } from '../context/SectionContext';
+import { sectionWording } from '../utils/sectionWording';
 import { useAuth } from '../context/AuthContext';
 import { Button } from '../components/Button';
 import { QuantityStepper } from '../components/QuantityStepper';
@@ -52,6 +55,8 @@ import { PAYMENTS_UNAVAILABLE_LABEL, usePaymentsAvailable } from '../api/usePaym
 // Ensures in-app browser handles complete auth/checkout sessions properly
 WebBrowser.maybeCompleteAuthSession();
 
+const GROCERY_EYEBROW = 'FLEET24 · GROCERY';
+
 interface CartScreenProps {
   onBack: () => void;
   onViewOrders: () => void;
@@ -65,10 +70,16 @@ export const CartScreen: React.FC<CartScreenProps> = ({
   onTrackOrder,
   onRequireAuth,
 }) => {
+  const section = useSection();
+  const isGrocery = section === 'grocery';
+  const words = sectionWording(section);
+  // Grocery orders cannot be placed yet, so its checkout only explains that.
+  const [isComingSoonOpen, setIsComingSoonOpen] = useState(false);
   const serviceAreas = useServiceAreas();
   const insets = useSafeAreaInsets();
   const { cart, updateQuantity, removeItem, clearCart, fetchCart, applyPromo, removePromo, isSyncing, flushCart, addItem, hasUnresolvedAdds, retryConfirmation } = useCart();
-  const paymentsAvailable = usePaymentsAvailable();
+  const canPay = usePaymentsAvailable();
+  const paymentsAvailable = isGrocery || canPay;
   const { isAuthenticated } = useAuth();
 
   const delivery = useDeliveryLocation();
@@ -106,8 +117,9 @@ export const CartScreen: React.FC<CartScreenProps> = ({
       const res = await apiRequest<{
         hasActiveOrder: boolean;
         activeOrder: ActiveOrderSummary | null;
-      }>('/orders/active');
-      if (res && res.hasActiveOrder && res.activeOrder) {
+      }>(withSection('/orders/active', section));
+      // One active order per section: an active grocery order does not hold up a food order.
+      if (res && res.hasActiveOrder && res.activeOrder && sectionOf(res.activeOrder) === section) {
         setActiveOrder(res.activeOrder);
       } else {
         setActiveOrder(null);
@@ -127,7 +139,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
     return () => {
       subscription.remove();
     };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, section]);
 
   // Delivery time from the cart's outlet to the selected address (prep + pickup + road travel).
   const cartOutletId = cart?.outletId;
@@ -138,14 +150,14 @@ export const CartScreen: React.FC<CartScreenProps> = ({
     if (USE_MOCK_DATA || !isAuthenticated || !selectedAddress?.id || !cartOutletId || cartItemCount === 0) return;
     if (selectedAddress.needsLocationConfirmation || selectedAddress.isServiceable === false) return;
     apiRequest<{ deliveryEta: DeliveryEta | null }>(
-      `/cart/delivery-estimate?addressId=${encodeURIComponent(selectedAddress.id)}`,
+      withSection(`/cart/delivery-estimate?addressId=${encodeURIComponent(selectedAddress.id)}`, section),
     )
       .then((res) => active && setEta(res.deliveryEta))
       .catch(() => active && setEta(null));
     return () => {
       active = false;
     };
-  }, [isAuthenticated, selectedAddress?.id, selectedAddress?.needsLocationConfirmation, selectedAddress?.isServiceable, cartOutletId, cartItemCount]);
+  }, [isAuthenticated, selectedAddress?.id, selectedAddress?.needsLocationConfirmation, selectedAddress?.isServiceable, cartOutletId, cartItemCount, section]);
   const etaText = formatEta(eta);
 
   const handleAddNewAddress = async (newAddressDto: Omit<Address, 'id'>) => {
@@ -221,16 +233,30 @@ export const CartScreen: React.FC<CartScreenProps> = ({
   if (!cart || cart.items.length === 0) {
     return (
       <View style={[styles.emptyContainer, { paddingTop: Math.max(insets.top, 14) }]}>
-        <View style={styles.pageHeader}><ScreenHeader title="Your cart" subtitle="A good meal starts here" onBack={onBack} /></View>
+        <View style={styles.pageHeader}><ScreenHeader title={words.cartTitle} subtitle={words.cartEmptyHeader} onBack={onBack} /></View>
         <GuestSyncBanner />
         <UnconfirmedAddsBanner />
-        <ScreenEmptyState icon="cart-outline" title="Your cart is empty" subtitle={`Find your next favourite meal from neighbourhood kitchens in ${serviceAreas}.`} action="Browse Restaurants" onPress={onBack} />
+        <ScreenEmptyState eyebrow={isGrocery ? GROCERY_EYEBROW : undefined} icon="cart-outline" title={words.cartEmpty} subtitle={words.cartEmptyHint(serviceAreas)} action={words.cartEmptyAction} onPress={onBack} />
         {checkoutFeedback}
       </View>
     );
   }
 
+  if (isComingSoonOpen) {
+    return (
+      <View style={[styles.emptyContainer, { paddingTop: Math.max(insets.top, 14) }]}>
+        <View style={styles.pageHeader}><ScreenHeader title="Checkout" subtitle="Grocery" onBack={() => setIsComingSoonOpen(false)} /></View>
+        <ScreenEmptyState eyebrow={GROCERY_EYEBROW} icon="time-outline" title="Grocery checkout coming soon" subtitle="You can’t place grocery orders yet. No order was placed and nothing was charged. Your cart is saved." action="Back to grocery cart" onPress={() => setIsComingSoonOpen(false)} />
+      </View>
+    );
+  }
+
   const handleCheckout = async () => {
+    if (isGrocery) {
+      setIsComingSoonOpen(true);
+      return;
+    }
+
     if (!isAuthenticated && !USE_MOCK_DATA) {
       if (onRequireAuth) {
         onRequireAuth();
@@ -535,14 +561,14 @@ export const CartScreen: React.FC<CartScreenProps> = ({
     <View style={styles.container}>
       {/* Top Bar */}
       <View style={[styles.pageHeader, { paddingTop: Math.max(insets.top, 14) }]}>
-        <ScreenHeader title={`Your cart (${cart.itemCount})`} subtitle="Your favourites, ready for checkout" onBack={onBack} action={<TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear cart" onPress={clearCart} style={styles.clearBtn}><Text style={styles.clearHeaderText}>Clear</Text></TouchableOpacity>} />
+        <ScreenHeader title={`${words.cartTitle} (${cart.itemCount})`} subtitle={words.cartHeader} onBack={onBack} action={<TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear cart" onPress={clearCart} style={styles.clearBtn}><Text style={styles.clearHeaderText}>Clear</Text></TouchableOpacity>} />
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <GuestSyncBanner />
         <UnconfirmedAddsBanner />
         <View style={styles.checkoutOverview}>
-          <Text style={styles.checkoutEyebrow}>YOUR NEXT MEAL</Text>
+          <Text style={styles.checkoutEyebrow}>{words.cartEyebrow}</Text>
           <Text style={styles.checkoutHeading}>Review your order</Text>
           <Text style={styles.checkoutSubtitle}>{cart.itemCount} {cart.itemCount === 1 ? 'item' : 'items'} from {cart.restaurantName}</Text>
           <View style={styles.checkoutSteps}>
@@ -583,7 +609,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
         {/* Restaurant Header */}
         <View style={styles.outletBox}>
           <View style={styles.outletIconCircle}>
-            <Ionicons name="restaurant" size={17} color={colors.primary} />
+            <Ionicons name={words.icon} size={17} color={colors.primary} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.outletName}>{cart.restaurantName}</Text>
@@ -667,6 +693,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
                 <Text style={styles.itemName} numberOfLines={1}>
                   {item.name}
                 </Text>
+                {item.packSize ? <Text style={styles.itemPackSize}>{item.packSize}</Text> : null}
                 <Text style={styles.itemPrice}>
                   ₹{item.unitPrice.toFixed(0)} each
                   {item.originalUnitPrice != null && item.originalUnitPrice > item.unitPrice && (
@@ -707,11 +734,11 @@ export const CartScreen: React.FC<CartScreenProps> = ({
         <View style={styles.sectionCard}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 }}>
             <Ionicons name="create-outline" size={15} color={colors.primary} />
-            <Text style={styles.sectionHeader}>COOKING / DELIVERY NOTES</Text>
+            <Text style={styles.sectionHeader}>{words.notes}</Text>
           </View>
           <TextInput
             style={styles.instructionsInput}
-            placeholder="e.g. Call upon arrival, leave at hostel reception, less spicy"
+            placeholder={words.notesHint}
             placeholderTextColor={colors.textMuted}
             value={customerInstructions}
             onChangeText={setCustomerInstructions}
@@ -771,7 +798,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
         <View style={styles.noticeBox}>
           <Ionicons name="shield-checkmark" size={16} color={colors.accent} />
           <Text style={styles.noticeText}>
-            Review your final amount before continuing to payment. UPI, cards and netbanking are available at checkout.
+            {isGrocery ? 'Grocery checkout is coming soon. Your cart stays saved until then.' : 'Review your final amount before continuing to payment. UPI, cards and netbanking are available at checkout.'}
           </Text>
         </View>
       </ScrollView>
@@ -796,7 +823,9 @@ export const CartScreen: React.FC<CartScreenProps> = ({
           ) : (
             <>
               <Text style={styles.checkoutBtnText}>
-                {!paymentsAvailable
+                {isGrocery
+                  ? 'Checkout'
+                  : !paymentsAvailable
                   ? PAYMENTS_UNAVAILABLE_LABEL
                   : !isAuthenticated
                   ? 'Sign In to Order'
@@ -838,6 +867,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
 };
 
 const styles = appStyles({
+  itemPackSize: { fontSize: 12, lineHeight: 17, color: colors.textSecondary },
   checkoutOverview: { backgroundColor: colors.primaryDark, borderRadius: 26, padding: 22, marginBottom: 18 },
   checkoutEyebrow: { color: colors.citrusLime, fontSize: 11, fontWeight: '800', letterSpacing: 1.5 },
   checkoutHeading: { color: '#FFFFFF', fontSize: 28, fontWeight: '800', marginTop: 7, letterSpacing: -0.7 },

@@ -17,6 +17,7 @@ export function TrackingMap({
   dropoff,
   rider,
   restaurantName,
+  pickupKind = 'restaurant',
   deliveryStatus,
   isStaleLocation,
 }: TrackingMapProps) {
@@ -84,7 +85,7 @@ export function TrackingMap({
         markers.current[key] = new maps.Marker({ map: mapRef.current, position: toLatLng(point), ...options });
       }
     };
-    sync('restaurant', restaurant, { title: restaurantName, label: { text: 'R', color: '#FFFFFF', fontWeight: '700' } });
+    sync('restaurant', restaurant, { title: restaurantName, label: { text: pickupKind === 'shop' ? 'S' : 'R', color: '#FFFFFF', fontWeight: '700' } });
     sync('dropoff', dropoff, { title: 'Your delivery location', label: { text: 'You', color: '#FFFFFF', fontWeight: '700', fontSize: '10px' } });
     sync('rider', rider, {
       title: 'Your rider',
@@ -98,7 +99,7 @@ export function TrackingMap({
         strokeWeight: 3,
       },
     });
-  }, [ready, restaurant, dropoff, rider, restaurantName, isStaleLocation]);
+  }, [ready, restaurant, dropoff, rider, restaurantName, pickupKind, isStaleLocation]);
 
   // Re-frame on pickup or when the rider first appears, not on every GPS tick.
   const phase = isAfterPickup(deliveryStatus);
@@ -123,7 +124,7 @@ export function TrackingMap({
 
   return (
     <View style={styles.wrap}>
-      <View ref={hostRef} style={StyleSheet.absoluteFill} accessibilityLabel="Map showing the restaurant, your delivery location and the rider" />
+      <View ref={hostRef} style={StyleSheet.absoluteFill} accessibilityLabel={`Map showing the ${pickupKind}, your delivery location and the rider`} />
 
       <View style={styles.statusPill} pointerEvents="none">
         <View style={[styles.statusDot, { backgroundColor: !rider || isStaleLocation ? colors.accent : '#2ECC71' }]} />

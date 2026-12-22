@@ -1,8 +1,11 @@
 import { apiRequest } from './client';
 import type { ApplicationStatus } from '../utils/restaurantOnboarding';
+import type { PartnerVertical } from '../utils/partnerWording';
 
 export interface MyApplication {
   status: ApplicationStatus;
+  /** Missing on older servers, which only have restaurants. */
+  vertical?: PartnerVertical;
   restaurantId?: string;
   restaurantName?: string;
   rejectionReason?: string | null;

@@ -36,6 +36,8 @@ export interface AddItemDetails {
   imageUrl?: string | null;
   outletName?: string;
   restaurantName?: string;
+  /** Grocery items only, e.g. "500 g". */
+  packSize?: string | null;
 }
 
 export type CartMutation =
@@ -123,6 +125,7 @@ function applyMutation(cart: CartData | null, mutation: CartMutation): CartData 
                 totalPrice: 0,
                 isAvailable: true,
                 imageUrl: mutation.details?.imageUrl ?? null,
+                packSize: mutation.details?.packSize,
               },
               Math.min(MAX_QUANTITY_PER_ITEM, mutation.quantity),
             ),

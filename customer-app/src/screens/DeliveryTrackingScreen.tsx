@@ -30,6 +30,7 @@ import {
 import { TrackingMap } from '../components/tracking/TrackingMap';
 import { TrackingSubscriptionRecovery, TrackingSnapshotStatus } from '../api/trackingRecovery';
 import { toMapPoint } from '../utils/trackingMap';
+import { orderWording, waitingForRider, type OrderVertical } from '../utils/orderWording';
 import { ConfirmDeliveryCard } from '../components/ConfirmDeliveryCard';
 import { confirmDeliveryReceived } from '../api/deliveryConfirmation';
 
@@ -37,6 +38,7 @@ export interface CustomerDeliveryResponse {
   orderId: string;
   orderNumber: string;
   orderStatus: string;
+  vertical?: OrderVertical;
   paymentStatus?: string;
   deliveryStatus: string;
   /** True once the rider has picked up the order; the customer can then confirm receipt. */
@@ -99,15 +101,18 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
 
   const socketRef = useRef<any>(null);
   const isSubscribedRef = useRef(false);
+  const verticalRef = useRef<OrderVertical | undefined>(undefined);
 
   // 1. Initial REST Snapshot fetch
   const fetchDeliverySnapshot = useCallback(async (options?: { silent?: boolean }): Promise<TrackingSnapshotStatus | null> => {
     try {
       const [res, order] = await Promise.all([
         apiRequest<CustomerDeliveryResponse>(`/orders/${orderId}/delivery`),
-        apiRequest<{ status: string; payment?: { status: string } }>(`/orders/${orderId}`),
+        apiRequest<{ status: string; vertical?: OrderVertical; payment?: { status: string } }>(`/orders/${orderId}`),
       ]);
       res.orderStatus = order.status;
+      res.vertical = order.vertical;
+      verticalRef.current = order.vertical;
       res.paymentStatus = order.payment?.status;
       setData(res);
 
@@ -262,7 +267,7 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
               }
             : prev,
         );
-        Alert.alert('Delivered!', evt.message || 'Your order has been delivered. Enjoy your meal!');
+        Alert.alert('Delivered!', verticalRef.current === 'grocery' ? 'Your groceries have been delivered.' : evt.message || 'Your order has been delivered. Enjoy your meal!');
       }
 
       function onCancelled(evt: DeliveryCancelledEvent) {
@@ -382,6 +387,8 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
   }
 
   const { deliveryStatus, orderNumber, restaurant, rider } = data;
+  const words = orderWording(data.vertical);
+  const waiting = waitingForRider(data.vertical, data.orderStatus);
 
   // Determine active step index
   const getStepIndex = () => {
@@ -410,9 +417,9 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
   const isCancelled = deliveryStatus === 'cancelled' || ['cancelled', 'rejected'].includes(data.orderStatus);
   const canConfirm =
     data.canConfirmDelivery ?? (deliveryStatus === 'picked_up' || deliveryStatus === 'arrived_customer');
-  const deliveryHeadline = isCancelled ? 'This order was cancelled' : isFinished ? 'Enjoy your meal' :
-    deliveryStatus === 'arrived_customer' ? 'Your rider is at the doorstep' : deliveryStatus === 'picked_up' ? 'Your food is on its way' :
-    deliveryStatus === 'at_restaurant' ? 'Your rider is at the kitchen' : rider ? 'Your rider is heading to pickup' : 'Finding your delivery partner';
+  const deliveryHeadline = isCancelled ? 'This order was cancelled' : isFinished ? words.finished :
+    deliveryStatus === 'arrived_customer' ? 'Your rider is at the doorstep' : deliveryStatus === 'picked_up' ? words.onTheWay :
+    deliveryStatus === 'at_restaurant' ? words.atPickup : rider ? 'Your rider is heading to pickup' : waiting.headline;
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -437,9 +444,9 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
             </Text>
           </View>
           <View style={styles.trackingActions}>
-            {restaurant.phone ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Call restaurant" style={styles.trackingAction}
-              onPress={() => { void Linking.openURL(`tel:${restaurant.phone}`).catch(() => Alert.alert('Unable to call', 'Please try calling the restaurant from your phone.')); }}>
-              <Ionicons name="call-outline" size={17} color={colors.primary} /><Text style={styles.trackingActionText}>Call restaurant</Text>
+            {restaurant.phone ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={words.call} style={styles.trackingAction}
+              onPress={() => { void Linking.openURL(`tel:${restaurant.phone}`).catch(() => Alert.alert('Unable to call', data.vertical === 'grocery' ? 'Please try calling from your phone.' : 'Please try calling the restaurant from your phone.')); }}>
+              <Ionicons name="call-outline" size={17} color={colors.primary} /><Text style={styles.trackingActionText}>{words.call}</Text>
             </TouchableOpacity> : null}
             <TouchableOpacity accessibilityRole="button" onPress={onViewOrders} style={styles.trackingAction}>
               <Ionicons name="receipt-outline" size={17} color={colors.primary} /><Text style={styles.trackingActionText}>Order details</Text>
@@ -455,6 +462,7 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
           dropoff={dropoffPoint}
           rider={riderCoords}
           restaurantName={restaurant.name}
+          pickupKind={data.vertical === 'grocery' ? 'shop' : 'restaurant'}
           deliveryStatus={deliveryStatus}
           isStaleLocation={isStaleLocation}
         />
@@ -489,7 +497,7 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
         ) : !isCancelled && (
           <View style={styles.riderWaitingCard}>
             <ActivityIndicator size="small" color={colors.primary} />
-            <Text style={styles.riderWaitingText}>Assigning nearby delivery partner...</Text>
+            <Text style={styles.riderWaitingText}>{waiting.note}</Text>
           </View>
         )}
 
@@ -499,9 +507,7 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
 
           {[
             { label: 'Rider Assigned', desc: 'A delivery partner has been assigned' },
-            { label: 'Heading to Kitchen', desc: 'Your partner accepted the pickup' },
-            { label: 'At Restaurant', desc: 'Partner arrived at food counter' },
-            { label: 'Order Picked Up', desc: 'Food is out for doorstep delivery' },
+            ...words.pickupSteps,
             { label: 'Arrived at Doorstep', desc: 'Rider is at your delivery address' },
             { label: 'Delivered', desc: 'Order handoff successfully completed' },
           ].map((step, idx) => {

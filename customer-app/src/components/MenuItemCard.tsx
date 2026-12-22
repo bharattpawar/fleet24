@@ -18,6 +18,8 @@ export interface MenuItemData {
   finalPrice?: string;
   discountLabel?: string | null;
   isVeg: boolean;
+  /** Grocery items only, e.g. "500 g". */
+  packSize?: string | null;
   imageUrl: string | null;
   effectiveIsAvailable: boolean;
   categoryName?: string;
@@ -31,7 +33,7 @@ export function menuItemPrices(item: Pick<MenuItemData, 'basePrice' | 'effective
   return { price, strikePrice: before > price ? before : null };
 }
 
-interface MenuItemCardProps {
+export interface MenuItemCardProps {
   outletId?: string;
   restaurantName?: string;
   item: MenuItemData;

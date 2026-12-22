@@ -10,12 +10,16 @@ import { restaurantNotificationService } from '../services/restaurantNotificatio
 import { StaffUser, OperatingOutlet } from '../types';
 import { resolvePermissions, RestaurantPermissions } from '../utils/permissions';
 
+import type { PartnerVertical } from '../utils/partnerWording';
+
 interface RestaurantAuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   staffUser: StaffUser | null;
   outlets: OperatingOutlet[];
   activeOutlet: OperatingOutlet | null;
+  /** Restaurant or grocery shop; decides the wording, known even before an outlet is chosen. */
+  vertical: PartnerVertical;
   permissions: RestaurantPermissions;
   setActiveOutlet: (outlet: OperatingOutlet) => Promise<void>;
   requestOtp: (phone: string) => Promise<{ cooldownSeconds: number; expiresInSeconds: number }>;
@@ -89,6 +93,7 @@ export const RestaurantAuthProvider: React.FC<{ children: React.ReactNode }> = (
 
       const formattedOutlets: OperatingOutlet[] = rawOutlets.map((o: any) => ({
         id: o.id || o.outletId,
+        vertical: o.vertical === 'grocery' ? 'grocery' : 'restaurant',
         restaurantId: o.restaurantId || o.restaurant?.id,
         restaurantName: o.restaurantName || o.restaurant?.name || rawStaff?.restaurantName || 'Fleet24 Kitchen',
         restaurantSlug: o.restaurantSlug || o.restaurant?.slug || '',
@@ -265,6 +270,7 @@ export const RestaurantAuthProvider: React.FC<{ children: React.ReactNode }> = (
   };
 
   const permissions = resolvePermissions(staffUser, activeOutlet);
+  const vertical = activeOutlet?.vertical ?? outlets[0]?.vertical ?? myApplication?.vertical ?? 'restaurant';
 
   return (
     <RestaurantAuthContext.Provider
@@ -274,6 +280,7 @@ export const RestaurantAuthProvider: React.FC<{ children: React.ReactNode }> = (
         staffUser,
         outlets,
         activeOutlet,
+        vertical,
         permissions,
         setActiveOutlet,
         requestOtp,

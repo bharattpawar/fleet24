@@ -8,6 +8,8 @@ interface QuantityStepperProps {
   onIncrement: () => void;
   onDecrement: () => void;
   disabled?: boolean;
+  /** Names the item for screen readers. */
+  itemName?: string;
 }
 
 export const QuantityStepper: React.FC<QuantityStepperProps> = ({
@@ -15,12 +17,15 @@ export const QuantityStepper: React.FC<QuantityStepperProps> = ({
   onIncrement,
   onDecrement,
   disabled = false,
+  itemName,
 }) => {
   return (
     <View style={styles.container}>
       <TouchableOpacity
         style={styles.btn}
         onPress={onDecrement}
+        accessibilityRole={itemName ? 'button' : undefined}
+        accessibilityLabel={itemName ? `Remove one ${itemName}` : undefined}
         disabled={disabled}
         activeOpacity={0.7}
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 4 }}
@@ -31,6 +36,8 @@ export const QuantityStepper: React.FC<QuantityStepperProps> = ({
       <TouchableOpacity
         style={styles.btn}
         onPress={onIncrement}
+        accessibilityRole={itemName ? 'button' : undefined}
+        accessibilityLabel={itemName ? `Add one more ${itemName}` : undefined}
         disabled={disabled}
         activeOpacity={0.7}
         hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}

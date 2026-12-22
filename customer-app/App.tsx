@@ -54,6 +54,10 @@ import { OrdersScreen } from './src/screens/OrdersScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
 import { AuthModalScreen } from './src/screens/AuthModalScreen';
 import { DeliveryTrackingScreen } from './src/screens/DeliveryTrackingScreen';
+import { SectionProvider } from './src/context/SectionContext';
+import { sectionOf, type Section } from './src/api/section';
+import { useHomeVertical } from './src/hooks/useHomeVertical';
+import { VerticalSwitch } from './src/components/home/VerticalSwitch';
 import { ScreenTransition } from './src/components/motion/ScreenTransition';
 
 type Tab = 'home' | 'eatlist' | 'orders' | 'profile';
@@ -70,9 +74,15 @@ const tabs: {
   { id: 'cart', label: 'Cart', icon: 'cart-outline', activeIcon: 'cart' },
 ];
 
+/** The first tab while the Grocery section is chosen. */
+const groceryTab: (typeof tabs)[number] = { id: 'home', label: 'Grocery', icon: 'basket-outline', activeIcon: 'basket' };
+
 function MainApp({ fontsReady }: { fontsReady: boolean }) {
   const { isLoading: isAuthLoading, user } = useAuth();
-  const { cart } = useCart();
+  const carts = { food: useCart('food').cart, grocery: useCart('grocery').cart };
+  const { vertical, chooseVertical, isReady: isVerticalReady } = useHomeVertical();
+  // Usually the active section's cart; a restaurant opened from Eat List always shows the food cart.
+  const [cartVertical, setCartVertical] = useState<Section>('food');
   const [activeTab, setActiveTab] = useState<Tab>('home');
   const [navigationRequest, setNavigationRequest] = useState<{action: 'favourites' | 'food'; sequence: number}>();
   const [selectedNav, setSelectedNav] = useState('home');
@@ -85,6 +95,11 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
   const [vegMode, setVegMode] = useState(false);
   const insets = useSafeAreaInsets();
 
+  const openCart = (next: Section) => {
+    setCartVertical(next);
+    setIsCartVisible(true);
+  };
+
   // Handle Tab Switch
   const handleTabChange = (tab: Tab) => {
     // If we're deep in an outlet screen or cart, reset to standard tab screen
@@ -93,6 +108,11 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
     setIsCartVisible(false);
     setActiveTab(tab);
     setSelectedNav(tab);
+  };
+
+  const exploreFood = () => {
+    chooseVertical('food');
+    handleTabChange('home');
   };
 
   // Render current primary view
@@ -113,6 +133,7 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
 
     if (isCartVisible) {
       return (
+        <SectionProvider key={cartVertical} section={cartVertical}>
         <CartScreen
           onBack={() => setIsCartVisible(false)}
           onRequireAuth={() => setIsAuthModalVisible(true)}
@@ -130,48 +151,53 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
             setTrackingOrderId(orderId);
           }}
         />
+        </SectionProvider>
       );
     }
 
     if (selectedOutlet) {
       return (
+        <SectionProvider section={sectionOf(selectedOutlet)}>
         <RestaurantDetailScreen
           key={selectedOutlet.id}
           featuredDishId={featuredDishId}
           outlet={selectedOutlet}
           onBack={() => setSelectedOutlet(null)}
-          onViewCart={() => setIsCartVisible(true)}
+          onViewCart={() => openCart(sectionOf(selectedOutlet))}
           onRequireAuth={() => setIsAuthModalVisible(true)}
-          vegOnly={vegMode}
+          vegOnly={vegMode && sectionOf(selectedOutlet) === 'food'}
           onToggleVegOnly={() => setVegMode(v => !v)}
         />
+        </SectionProvider>
       );
     }
 
     switch (activeTab) {
       case 'home': {
         return (
+          <SectionProvider key={vertical} section={vertical}>
           <HomeScreen
             navigationRequest={navigationRequest}
             onSelectOutlet={(outlet, dishId) => { setFeaturedDishId(dishId); setSelectedOutlet(outlet); }}
-            onViewCart={() => setIsCartVisible(true)}
+            onViewCart={() => openCart(vertical)}
             onRequireAuth={() => setIsAuthModalVisible(true)}
             onOpenProfile={() => handleTabChange('profile')}
             onOpenOrders={() => handleTabChange('orders')}
             onOpenFood={() => setSelectedNav('home')}
-            vegMode={vegMode}
+            vegMode={vegMode && vertical === 'food'}
             onToggleVeg={() => setVegMode(v => !v)}
           />
+          </SectionProvider>
         );
       }
       case 'eatlist':
-        return <EatListScreen key={user?.id || 'guest'} onRequireAuth={() => setIsAuthModalVisible(true)} onExploreFood={() => handleTabChange('home')}
+        return <EatListScreen key={user?.id || 'guest'} onRequireAuth={() => setIsAuthModalVisible(true)} onExploreFood={exploreFood}
           onSelectOutlet={(outlet, dishId) => { setFeaturedDishId(dishId); setSelectedOutlet(outlet); }} />;
       case 'orders':
         return (
           <OrdersScreen
             onRequireAuth={() => setIsAuthModalVisible(true)}
-            onExploreFood={() => handleTabChange('home')}
+            onExploreFood={exploreFood}
             onTrackOrder={(orderId) => setTrackingOrderId(orderId)}
           />
         );
@@ -185,6 +211,8 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
   };
 
   const onHome = activeTab === 'home' && !selectedOutlet && !isCartVisible && !trackingOrderId;
+  const homeKey = vertical === 'grocery' ? 'grocery' : 'home';
+  const cartCount = carts[isCartVisible ? cartVertical : vertical]?.itemCount ?? 0;
   const showNav = !selectedOutlet || isCartVisible;
 
   return (
@@ -192,13 +220,15 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
     <SafeAreaView edges={['top', 'left', 'right']} style={[styles.container, onHome && styles.homeTop]}>
       <StatusBar style={onHome ? 'light' : 'dark'} />
 
+      {onHome && <VerticalSwitch value={vertical} onChange={chooseVertical} />}
+
       {/* Screen Body */}
-      <View style={[styles.body, !showNav && { paddingBottom: insets.bottom }]}><ScreenTransition screenKey={trackingOrderId ? `track-${trackingOrderId}` : isCartVisible ? 'cart' : selectedOutlet ? `outlet-${selectedOutlet.id}` : activeTab}>{renderContent()}</ScreenTransition></View>
+      <View style={[styles.body, !showNav && { paddingBottom: insets.bottom }]}><ScreenTransition screenKey={trackingOrderId ? `track-${trackingOrderId}` : isCartVisible ? (cartVertical === 'grocery' ? 'grocery-cart' : 'cart') : selectedOutlet ? `outlet-${selectedOutlet.id}` : activeTab === 'home' ? homeKey : activeTab}>{renderContent()}</ScreenTransition></View>
 
       {/* The four customer destinations; checkout stays above the navigation. */}
       {showNav && (
         <View style={[styles.bottomNavBar, { paddingBottom: Math.max(insets.bottom, 6) }]} accessibilityRole="tablist" accessibilityLabel="Main navigation">
-          {tabs.map(({ id, label, icon, activeIcon }) => {
+          {tabs.map(tab => (tab.id === 'home' && vertical === 'grocery' ? groceryTab : tab)).map(({ id, label, icon, activeIcon }) => {
             const selected = isCartVisible ? id === 'cart' : selectedNav === id;
             return (
               <TouchableOpacity
@@ -207,7 +237,7 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
                 onPress={() => {
                   if (id === 'cart') {
                     if (isCartVisible) return;
-                    setTrackingOrderId(null); setSelectedOutlet(null); setIsCartVisible(true);
+                    setTrackingOrderId(null); setSelectedOutlet(null); openCart(vertical);
                     return;
                   }
                   if (id === 'home') {
@@ -224,7 +254,7 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
               >
                 <View style={[styles.navIcon, selected && styles.navIconActive]}>
                   <Ionicons name={selected ? activeIcon : icon} size={23} color={selected ? home.accent : colors.textSecondary} />
-                  {id === 'cart' && Boolean(cart?.itemCount) && <View style={styles.cartCount}><Text style={styles.cartCountText}>{Math.min(cart!.itemCount, 99)}</Text></View>}
+                  {id === 'cart' && cartCount > 0 && <View style={styles.cartCount}><Text style={styles.cartCountText}>{Math.min(cartCount, 99)}</Text></View>}
                 </View>
                 <Text style={[styles.navLabel, selected && styles.navLabelActive]}>{label}</Text>
               </TouchableOpacity>
@@ -245,7 +275,7 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
           onSuccess={() => setIsAuthModalVisible(false)}
         />
       </Modal>
-      <StartupSplash ready={fontsReady && !isAuthLoading} />
+      <StartupSplash ready={fontsReady && !isAuthLoading && isVerticalReady} />
     </SafeAreaView>
     </EatListProvider>
   );
@@ -261,9 +291,11 @@ export default function App() {
     <SafeAreaProvider style={{ backgroundColor: '#FFFFFF' }}>
       <AuthProvider>
         <CartProvider>
-          <DeliveryLocationProvider>
-            <MainApp fontsReady={fontsLoaded || Boolean(fontError)} />
-          </DeliveryLocationProvider>
+          <CartProvider section="grocery">
+            <DeliveryLocationProvider>
+              <MainApp fontsReady={fontsLoaded || Boolean(fontError)} />
+            </DeliveryLocationProvider>
+          </CartProvider>
         </CartProvider>
       </AuthProvider>
     </SafeAreaProvider>

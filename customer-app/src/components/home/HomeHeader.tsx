@@ -19,6 +19,8 @@ import { HomeImage } from './HomeImage';
 import { FeedAction, FeedSection, FeedShortcut, targetAction } from '../../utils/homeFeed';
 import { fallbackArt } from '../../utils/imageRef';
 import { home } from '../../theme/homeTheme';
+import { useSection } from '../../context/SectionContext';
+import { sectionWording } from '../../utils/sectionWording';
 
 const G = home.gutter;
 
@@ -120,8 +122,10 @@ export function SearchRow({ query, onQuery, onSubmit, hints, vegMode, onToggleVe
   onSubmit: () => void;
   hints: string[];
   vegMode: boolean;
-  onToggleVeg: () => void;
+  /** Left out in Grocery, which has no veg mode. */
+  onToggleVeg?: () => void;
 }) {
+  const words = sectionWording(useSection()).search;
   const [focused, setFocused] = useState(false);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const startVoiceSearch = () => {
@@ -129,7 +133,7 @@ export function SearchRow({ query, onQuery, onSubmit, hints, vegMode, onToggleVe
     const Recognition = Platform.OS === 'web' && (browser.SpeechRecognition || browser.webkitSpeechRecognition);
     if (!Recognition) {
       input.current?.focus();
-      Alert.alert('Voice search', 'Use the microphone on your keyboard to dictate a dish or restaurant.');
+      Alert.alert('Voice search', words.voice);
       return;
     }
     const recognition = new Recognition();
@@ -146,7 +150,7 @@ export function SearchRow({ query, onQuery, onSubmit, hints, vegMode, onToggleVe
           {!query && <RotatingHint hints={hints} />}
           <TextInput
             ref={input}
-            accessibilityLabel="Search restaurants, dishes and cuisines"
+            accessibilityLabel={words.label}
             value={query}
             onChangeText={onQuery}
             onSubmitEditing={onSubmit}
@@ -167,7 +171,7 @@ export function SearchRow({ query, onQuery, onSubmit, hints, vegMode, onToggleVe
           </TouchableOpacity>
         )}
       </View>
-      <TouchableOpacity
+      {onToggleVeg && <TouchableOpacity
         style={styles.vegCard}
         onPress={onToggleVeg}
         accessibilityRole="switch"
@@ -181,7 +185,7 @@ export function SearchRow({ query, onQuery, onSubmit, hints, vegMode, onToggleVe
             <View style={styles.vegMark}><View style={styles.vegDot} /></View>
           </View>
         </View>
-      </TouchableOpacity>
+      </TouchableOpacity>}
     </View>
   );
 }

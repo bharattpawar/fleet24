@@ -23,12 +23,18 @@ import {
   type RestaurantRegistrationForm,
 } from '../utils/restaurantOnboarding';
 import { appStyles } from '../theme/appStyles';
+import { partnerWording, type PartnerVertical } from '../utils/partnerWording';
 
 interface Props {
   /** Re-applying after a rejection: go back to the status screen without submitting. */
   onCancel?: () => void;
   onSubmitted?: () => void;
 }
+
+const PARTNER_TYPES: Array<{ id: PartnerVertical; label: string }> = [
+  { id: 'restaurant', label: 'Restaurant' },
+  { id: 'grocery', label: 'Grocery shop' },
+];
 
 const newSessionToken = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
@@ -41,8 +47,9 @@ export const RestaurantRegistrationScreen: React.FC<Props> = ({ onCancel, onSubm
     previous
       ? {
           ...emptyRestaurantForm(),
+          vertical: myApplication?.vertical ?? 'restaurant',
           restaurantName: previous.restaurantName,
-          cuisines: previous.cuisines,
+          cuisines: previous.cuisines ?? [],
           ownerName: previous.ownerName,
           ownerEmail: previous.ownerEmail ?? '',
           contactPhone: previous.contactPhone.replace(/^\+91/, ''),
@@ -59,6 +66,8 @@ export const RestaurantRegistrationScreen: React.FC<Props> = ({ onCancel, onSubm
         }
       : emptyRestaurantForm(),
   );
+  const isGrocery = form.vertical === 'grocery';
+  const words = partnerWording(form.vertical);
   const [errors, setErrors] = useState<RestaurantFormErrors>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -86,7 +95,7 @@ export const RestaurantRegistrationScreen: React.FC<Props> = ({ onCancel, onSubm
     setIsSubmitting(true);
     setServerError(null);
     try {
-      await submitApplication(toApplicationPayload(form));
+      await submitApplication(toApplicationPayload(form, myApplication?.vertical));
       onSubmitted?.();
     } catch (err: unknown) {
       setServerError(err instanceof Error && err.message ? err.message : 'Could not submit. Please try again.');
@@ -111,19 +120,40 @@ export const RestaurantRegistrationScreen: React.FC<Props> = ({ onCancel, onSubm
   );
 
   return (
-    <PartnerOnboarding role="restaurant" title={onCancel ? 'Let’s get the details right.' : 'Your kitchen.\nA new beginning.'}
-      description="Bring your food to more people. Tell us about your restaurant and we’ll help you get ready for your first order."
+    <PartnerOnboarding role={isGrocery ? 'grocery' : 'restaurant'} title={onCancel ? 'Let’s get the details right.' : words.heroTitle}
+      description={words.heroText}
       onExit={onCancel ?? logout} exitLabel={onCancel ? 'Back' : 'Log out'} disabled={isSubmitting} scrollRef={scrollRef}>
           <View style={styles.formIntro}>
-            <Text style={styles.formEyebrow}>LET’S BUILD YOUR RESTAURANT PROFILE</Text>
-            <Text style={styles.formTitle}>{onCancel ? 'Update your application' : 'Register your restaurant'}</Text>
-            <Text style={ui.body}>A few details now. Great food on the way.</Text>
+            <Text style={styles.formEyebrow}>{words.formEyebrow}</Text>
+            <Text style={styles.formTitle}>{onCancel ? 'Update your application' : words.formTitle}</Text>
+            <Text style={ui.body}>{words.formHint}</Text>
           </View>
-          <OnboardingNotice icon="document-text-outline">Keep your FSSAI licence, PAN and bank details handy. Our team reviews your application before your kitchen goes live.</OnboardingNotice>
+          <OnboardingNotice icon="document-text-outline">{words.documentsNotice}</OnboardingNotice>
           {serverError ? <OnboardingNotice error>{serverError}</OnboardingNotice> : null}
 
-          <OnboardingSection number="01" icon="storefront-outline" title="Meet your restaurant" description="The name and flavours your customers will discover.">
-            {field('restaurantName', 'Restaurant name', { placeholder: 'As customers will see it', autoCapitalize: 'words', maxLength: 100 })}
+          <OnboardingSection number="01" icon="storefront-outline" title={words.detailsTitle} description={words.detailsHint}>
+            <Text style={ui.label}>What do you run?</Text>
+            <View style={styles.chips} accessibilityRole="radiogroup">
+              {PARTNER_TYPES.map(({ id, label }) => {
+                const selected = form.vertical === id;
+                return (
+                  <TouchableOpacity
+                    key={id}
+                    accessibilityRole="radio"
+                    accessibilityLabel={label}
+                    accessibilityState={{ checked: selected }}
+                    style={[styles.chip, selected && styles.chipSelected]}
+                    disabled={isSubmitting}
+                    onPress={() => update({ vertical: id })}
+                    activeOpacity={0.85}
+                  >
+                    {selected ? <Ionicons name="checkmark" size={13} color={colors.primary} /> : null}<Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            {field('restaurantName', words.name, { placeholder: 'As customers will see it', autoCapitalize: 'words', maxLength: 100 })}
+            {!isGrocery && <>
             <View style={styles.cuisineLabel}><Text style={ui.label}>Cuisines</Text><Text style={styles.cuisineCount}>{form.cuisines.length}/{MAX_CUISINES} selected</Text></View>
             <View style={styles.chips}>
               {CUISINE_OPTIONS.map((cuisine) => {
@@ -145,10 +175,11 @@ export const RestaurantRegistrationScreen: React.FC<Props> = ({ onCancel, onSubm
               })}
             </View>
             {errors.cuisines ? <Text style={styles.errorText}>{errors.cuisines}</Text> : null}
+            </>}
             {field('contactPhone', 'Outlet phone number', { placeholder: '10-digit mobile', keyboardType: 'phone-pad', maxLength: 13 })}
           </OnboardingSection>
 
-          <OnboardingSection number="02" icon="location-outline" title="Put your kitchen on the map" description="Choose a search result to pin the exact pickup location.">
+          <OnboardingSection number="02" icon="location-outline" title={words.locationTitle} description="Choose a search result to pin the exact pickup location.">
             <OutletAddressSearch
               address={form.outletAddress}
               hasPin={form.latitude !== null && form.longitude !== null}
@@ -158,7 +189,7 @@ export const RestaurantRegistrationScreen: React.FC<Props> = ({ onCancel, onSubm
             />
           </OnboardingSection>
 
-          <OnboardingSection number="03" icon="person-outline" title="The person behind the food" description="Who should our team get in touch with?">
+          <OnboardingSection number="03" icon="person-outline" title={words.ownerTitle} description="Who should our team get in touch with?">
             {field('ownerName', 'Owner full name', { autoCapitalize: 'words', maxLength: 100 })}
             {field('ownerEmail', 'Email (optional)', { keyboardType: 'email-address', autoCapitalize: 'none', maxLength: 255 })}
           </OnboardingSection>

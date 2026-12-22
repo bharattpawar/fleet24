@@ -4,10 +4,13 @@ import { Text, TouchableOpacity, View } from 'react-native';
 import { exploreColors as c } from '../theme/tokens';
 import { HomeImage } from './home/HomeImage';
 import { fallbackArt } from '../utils/imageRef';
+import type { ServerVertical } from '../api/section';
 import { DeliveryEta, formatEta } from '../utils/deliveryEta';
 
 export interface OutletSummary {
   id: string;
+  /** Missing on older servers, which only have restaurants. */
+  vertical?: ServerVertical;
   restaurantName: string;
   outletName: string;
   slug: string;

@@ -22,6 +22,7 @@ import { useRestaurantAuth } from '../context/RestaurantAuthContext';
 import { OperatingOutlet, OperatingHour } from '../types';
 import { restaurantApi } from '../api/restaurantApi';
 import { appStyles } from '../theme/appStyles';
+import { partnerWording } from '../utils/partnerWording';
 
 const DAYS_OF_WEEK = [
   'Sunday',
@@ -391,7 +392,7 @@ export const RestaurantOutletsScreen: React.FC<RestaurantOutletsScreenProps> = (
                       {isSelected && (
                         <View style={styles.activeTag}>
                           <Ionicons name="checkmark-circle" size={13} color={colors.primary} />
-                          <Text style={styles.activeTagText}>CURRENT KITCHEN</Text>
+                          <Text style={styles.activeTagText}>{partnerWording(item.vertical).currentOutlet}</Text>
                         </View>
                       )}
                       {!item.isActive && (
@@ -512,8 +513,8 @@ export const RestaurantOutletsScreen: React.FC<RestaurantOutletsScreenProps> = (
                         onPress={onNavigateToKitchen}
                         activeOpacity={0.8}
                       >
-                        <Ionicons name="restaurant-outline" size={14} color={colors.primary} />
-                        <Text style={styles.shortcutText}>Go to Kitchen Terminal</Text>
+                        <Ionicons name={item.vertical === 'grocery' ? 'basket-outline' : 'restaurant-outline'} size={14} color={colors.primary} />
+                        <Text style={styles.shortcutText}>{partnerWording(item.vertical).goToOrders}</Text>
                       </TouchableOpacity>
                     )}
 
@@ -523,8 +524,8 @@ export const RestaurantOutletsScreen: React.FC<RestaurantOutletsScreenProps> = (
                         onPress={onNavigateToMenu}
                         activeOpacity={0.8}
                       >
-                        <Ionicons name="fast-food-outline" size={14} color={colors.primary} />
-                        <Text style={styles.shortcutText}>Manage Menu</Text>
+                        <Ionicons name={item.vertical === 'grocery' ? 'pricetags-outline' : 'fast-food-outline'} size={14} color={colors.primary} />
+                        <Text style={styles.shortcutText}>{partnerWording(item.vertical).manageItems}</Text>
                       </TouchableOpacity>
                     )}
                   </View>
@@ -675,7 +676,7 @@ export const RestaurantOutletsScreen: React.FC<RestaurantOutletsScreenProps> = (
               <View>
                 <Text style={styles.modalTitle}>Weekly Operating Hours</Text>
                 <Text style={styles.modalSubtitle}>
-                  {hoursOutlet ? `${hoursOutlet.name} · Kitchen Schedule` : 'Schedule'}
+                  {hoursOutlet ? `${hoursOutlet.name} · ${partnerWording(hoursOutlet.vertical).schedule}` : 'Schedule'}
                 </Text>
               </View>
               <TouchableOpacity onPress={() => setHoursModalVisible(false)} style={styles.closeBtn}>
@@ -744,7 +745,7 @@ export const RestaurantOutletsScreen: React.FC<RestaurantOutletsScreenProps> = (
                       </View>
                     ) : (
                       <View style={styles.closedDayBanner}>
-                        <Text style={styles.closedDayText}>Kitchen Closed for Orders</Text>
+                        <Text style={styles.closedDayText}>{partnerWording(hoursOutlet?.vertical).closedDay}</Text>
                       </View>
                     )}
                   </View>

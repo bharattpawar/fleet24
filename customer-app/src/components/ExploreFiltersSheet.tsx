@@ -4,6 +4,8 @@ import { Modal, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { exploreColors as c } from '../theme/tokens';
+import { useSection } from '../context/SectionContext';
+import { sectionWording } from '../utils/sectionWording';
 
 interface ExploreFiltersSheetProps {
   openOnly: boolean;
@@ -14,6 +16,7 @@ interface ExploreFiltersSheetProps {
 export function ExploreFiltersSheet({ openOnly, onClose, onApply }: ExploreFiltersSheetProps) {
   const [draftOpenOnly, setDraftOpenOnly] = useState(openOnly);
   const { bottom } = useSafeAreaInsets();
+  const words = sectionWording(useSection());
 
   return (
     <Modal transparent animationType="slide" onRequestClose={onClose}>
@@ -30,7 +33,7 @@ export function ExploreFiltersSheet({ openOnly, onClose, onApply }: ExploreFilte
           <View style={[styles.row, styles.option]}>
             <View style={styles.description}>
               <Text style={styles.label}>Open now</Text>
-              <Text style={styles.caption}>Show kitchens currently accepting orders.</Text>
+              <Text style={styles.caption}>Show {words.shops} currently accepting orders.</Text>
             </View>
             <Switch
               accessibilityLabel="Open now"

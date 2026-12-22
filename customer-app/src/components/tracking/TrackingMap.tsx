@@ -18,6 +18,8 @@ export interface TrackingMapProps {
   dropoff: MapPoint | null;
   rider: MapPoint | null;
   restaurantName: string;
+  /** What the pickup pin is. */
+  pickupKind?: 'restaurant' | 'shop';
   deliveryStatus: string;
   isStaleLocation: boolean;
 }
@@ -34,6 +36,7 @@ export function TrackingMap({
   dropoff,
   rider,
   restaurantName,
+  pickupKind = 'restaurant',
   deliveryStatus,
   isStaleLocation,
 }: TrackingMapProps) {
@@ -87,7 +90,7 @@ export function TrackingMap({
         toolbarEnabled={false}
         rotateEnabled={false}
         pitchEnabled={false}
-        accessibilityLabel="Map showing the restaurant, your delivery location and the rider"
+        accessibilityLabel={`Map showing the ${pickupKind}, your delivery location and the rider`}
       >
         {restaurant && (
           <Marker

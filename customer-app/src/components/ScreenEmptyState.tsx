@@ -5,7 +5,8 @@ import { Button } from './Button';
 import { colors } from '../theme/tokens';
 import { appStyles } from '../theme/appStyles';
 
-export function ScreenEmptyState({ title, subtitle, icon, action, onPress }: {
+export function ScreenEmptyState({ eyebrow = 'FLEET24 · GOOD FOOD, CLOSE BY', title, subtitle, icon, action, onPress }: {
+  eyebrow?: string;
   title: string;
   subtitle: string;
   icon: keyof typeof Ionicons.glyphMap;
@@ -16,7 +17,7 @@ export function ScreenEmptyState({ title, subtitle, icon, action, onPress }: {
     <View style={styles.root}>
       <View style={styles.card}>
         <View style={styles.halo}><View style={styles.icon}><Ionicons name={icon} size={39} color={colors.primary} /></View></View>
-        <Text style={styles.eyebrow}>FLEET24 · GOOD FOOD, CLOSE BY</Text>
+        <Text style={styles.eyebrow}>{eyebrow}</Text>
         <Text accessibilityRole="header" style={styles.title}>{title}</Text>
         <Text style={styles.subtitle}>{subtitle}</Text>
         {action && onPress ? <Button title={action} onPress={onPress} size="lg" style={styles.button} icon={<Ionicons name="arrow-forward" size={17} color="#FFFFFF" />} /> : null}

@@ -1,4 +1,5 @@
 import { apiRequest } from './client';
+import { withPickupOutlet } from '../utils/activeDelivery';
 
 export interface RiderProfile {
   id: string;
@@ -26,6 +27,8 @@ export interface RiderProfile {
 
 export interface ActiveDeliveryDetails {
   orderId: string;
+  /** Missing on older servers, which only have restaurants. */
+  vertical?: 'restaurant' | 'grocery';
   deliveryId: string;
   orderNumber: string;
   status: string; // 'assigned' | 'accepted' | 'at_restaurant' | 'picked_up' | 'arrived_customer' | 'completed'
@@ -229,7 +232,8 @@ export const riderApi = {
    * Get active/in-flight deliveries
    */
   async getActiveOrders(): Promise<ActiveDeliveryDetails[]> {
-    return apiRequest<ActiveDeliveryDetails[]>('/riders/orders/active');
+    const deliveries = await apiRequest<ActiveDeliveryDetails[]>('/riders/orders/active');
+    return (deliveries ?? []).map(withPickupOutlet);
   },
 
   /**

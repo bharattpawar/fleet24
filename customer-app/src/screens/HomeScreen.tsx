@@ -5,6 +5,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { cuisineCategories, normalizeCategory } from '../utils/homeCategories';
 import { useDeliveryLocation, useServiceAreas } from '../context/DeliveryLocationContext';
 import { apiRequest } from '../api/client';
+import { onlySection, withSection } from '../api/section';
+import { useSection } from '../context/SectionContext';
+import { sectionWording } from '../utils/sectionWording';
 import type { OutletSummary } from '../components/RestaurantCard';
 import { USE_MOCK_DATA, MOCK_OUTLETS, MOCK_MENUS, DEFAULT_MOCK_MENU } from '../api/mockData';
 import { useAuth } from '../context/AuthContext';
@@ -66,6 +69,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   vegMode = false,
   onToggleVeg,
 }) => {
+  const section = useSection();
+  const isGrocery = section === 'grocery';
+  const words = sectionWording(section);
   const { width } = useWindowDimensions();
   const columns = restaurantColumns(width);
   const gridCardWidth = Math.floor((width - home.gutter * 2 - (columns - 1) * 16) / columns);
@@ -108,14 +114,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     try {
       const next: HomeFeed = USE_MOCK_DATA
         ? {
-            outlets: MOCK_OUTLETS,
+            outlets: onlySection(MOCK_OUTLETS, section),
             sections: [],
             categoriesByOutlet: Object.fromEntries(MOCK_OUTLETS.map(o => [o.id, (MOCK_MENUS[o.id] ?? DEFAULT_MOCK_MENU).flatMap(item => item.categoryName ? [item.categoryName] : [])])),
           }
-        : await apiRequest<HomeFeed>('/public/customer-home' + coordinates)
-            .catch(async () => ({ outlets: await apiRequest<OutletSummary[]>('/public/outlets' + coordinates), sections: [] }));
+        : await apiRequest<HomeFeed>(withSection('/public/customer-home' + coordinates, section))
+            .catch(async () => ({ outlets: await apiRequest<OutletSummary[]>(withSection('/public/outlets' + coordinates, section)), sections: [] }));
       if (version !== requestVersion.current) return;
-      setFeed(next);
+      // Banners, rails and cuisines are published for food; Grocery is the plain list of shops.
+      setFeed(isGrocery ? { ...next, outlets: onlySection(next.outlets, section), sections: [] } : next);
       setHasError(false);
     } catch {
       if (version !== requestVersion.current) return;
@@ -128,7 +135,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         setIsRefreshing(false);
       }
     }
-  }, [coordinates]);
+  }, [coordinates, section, isGrocery]);
 
   useEffect(() => {
     void Promise.resolve().then(() => fetchFeed());
@@ -143,7 +150,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   // ---- derived content
   const shortcuts = sections.find(s => s.kind === 'shortcuts')?.shortcuts ?? DEFAULT_SHORTCUTS;
-  const hints = searchHints(sections);
+  const hints = isGrocery ? ['items & shops'] : searchHints(sections);
   const banners = sections.filter(s => s.kind === 'banner');
   const tileSections = sections.filter(s => s.kind === 'tiles');
   const railSection = sections.find(s => s.kind === 'rail');
@@ -276,14 +283,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           avatarLetter={isAuthenticated ? (user?.fullName || 'U').charAt(0).toUpperCase() : undefined}
           onAvatar={() => (isAuthenticated ? onOpenProfile?.() : onRequireAuth?.())}
         />
-        <ShortcutRow shortcuts={shortcuts} selected={Math.min(selectedShortcut, shortcuts.length - 1)} onPress={handleShortcut} />
+        {!isGrocery && <ShortcutRow shortcuts={shortcuts} selected={Math.min(selectedShortcut, shortcuts.length - 1)} onPress={handleShortcut} />}
         <SearchRow
           query={searchQuery}
           onQuery={setSearchQuery}
           onSubmit={submitSearch}
           hints={hints}
           vegMode={vegMode}
-          onToggleVeg={() => onToggleVeg?.()}
+          onToggleVeg={isGrocery ? undefined : () => onToggleVeg?.()}
         />
         {!searching && (
           <>
@@ -317,7 +324,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </View>
           )}
 
-          <View style={styles.railBlock} onLayout={e => { railY.current = e.nativeEvent.layout.y; }}>
+          {!isGrocery && <View style={styles.railBlock} onLayout={e => { railY.current = e.nativeEvent.layout.y; }}>
             {railSection?.title ? <Text style={styles.blockTitle}>{railSection.title}</Text> : null}
             <OfferFilterPills tabs={railTabs} active={activeRailTab} onChange={index => {
               setRailTab(index);
@@ -330,9 +337,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               onSelectOutlet={outlet => onSelectOutlet(outlet)}
               emptyText={RAIL_EMPTY[railTabs[activeRailTab].filter]}
             />
-          </View>
+          </View>}
 
-          {isAuthenticated && favourites.length > 0 && (
+          {!isGrocery && isAuthenticated && favourites.length > 0 && (
             <View style={styles.block}>
               <Text style={styles.blockTitle}>Your favourites</Text>
               <DealRail outlets={favourites} facts={facts} onSelectOutlet={outlet => onSelectOutlet(outlet)} emptyText="" />
@@ -342,7 +349,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
           {categorySections.length > 0 ? (
             <CuisineCircles sections={categorySections} onAction={handleAction} />
-          ) : categories.length > 0 && (
+          ) : !isGrocery && categories.length > 0 && (
             <CuisineCircles
               sections={categories.slice(0, 12).map(category => ({
                 kind: 'category' as const,
@@ -367,7 +374,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           })}
 
           <View style={styles.listHeader} onLayout={e => { listY.current = e.nativeEvent.layout.y; }}>
-            <Text style={styles.listTitle}>All restaurants</Text>
+            <Text style={styles.listTitle}>{words.listTitle}</Text>
           </View>
           <View style={styles.chips}>
             <TouchableOpacity style={[styles.chip, openOnly && styles.chipOn]} onPress={() => setFiltersVisible(true)} accessibilityRole="button" accessibilityLabel={openOnly ? 'Filters, 1 active' : 'Filters'}>
@@ -387,7 +394,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               </TouchableOpacity>
             )}
           </View>
-          {!hasError && <Text style={styles.listCount}>{openCount} {openCount === 1 ? 'kitchen' : 'kitchens'} ready to deliver</Text>}
+          {!hasError && <Text style={styles.listCount}>{openCount} {openCount === 1 ? words.shop : words.shops} ready to deliver</Text>}
         </>
       )}
     </View>
@@ -395,16 +402,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const emptyList = hasError ? (
     <View style={styles.empty}>
-      <Text style={styles.emptyTitle}>Couldn’t load kitchens</Text>
+      <Text style={styles.emptyTitle}>Couldn’t load {words.shops}</Text>
       <TouchableOpacity accessibilityRole="button" onPress={onRefresh} style={styles.retry}>
         <Text style={styles.retryText}>{isRefreshing ? 'Retrying…' : 'Try again'}</Text>
       </TouchableOpacity>
     </View>
   ) : (
     <View style={styles.empty}>
-      <Text style={styles.emptyTitle}>{favouritesOnly ? 'No favourites here yet' : filterActive || openOnly || vegMode ? 'No matching kitchens' : 'No kitchens at this address'}</Text>
+      <Text style={styles.emptyTitle}>{favouritesOnly ? 'No favourites here yet' : filterActive || openOnly || vegMode ? `No matching ${words.shops}` : `No ${words.shops} at this address`}</Text>
       <Text style={styles.emptySubtitle}>
-        {favouritesOnly ? 'Tap the heart on a restaurant to save it.' : vegMode ? 'Veg mode is on. Turn it off to see every kitchen.' : filterActive || openOnly ? 'Clear your filters to explore more kitchens.' : 'Try another delivery address to find kitchens serving your area.'}
+        {favouritesOnly ? words.favouritesHint : vegMode ? 'Veg mode is on. Turn it off to see every kitchen.' : filterActive || openOnly ? `Clear your filters to explore more ${words.shops}.` : `Try another delivery address to find ${words.shops} serving your area.`}
       </Text>
       {filterActive || openOnly ? (
         <TouchableOpacity accessibilityRole="button" onPress={() => { clearFilters(); setOpenOnly(false); }} style={styles.retry}>
@@ -423,7 +430,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       {isLoading || loadedCoordinates !== coordinates ? (
         <View style={styles.loading}>
           <ActivityIndicator color={home.accent} size="large" />
-          <Text style={styles.loadingText}>Finding kitchens near you…</Text>
+          <Text style={styles.loadingText}>{words.loading}</Text>
           <View style={{ alignSelf: 'stretch', gap: 18, padding: 22 }} accessibilityElementsHidden>
             {[0, 1, 2].map(index => <View key={index} style={{ flexDirection: 'row', gap: 14, backgroundColor: '#FFFFFF', padding: 14, borderRadius: 20 }}>
               <View style={{ width: 86, height: 86, borderRadius: 16, backgroundColor: '#E7EEE8' }} />

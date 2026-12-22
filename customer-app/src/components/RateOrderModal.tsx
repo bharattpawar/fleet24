@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius } from '../theme/tokens';
+import { orderWording, type OrderVertical } from '../utils/orderWording';
 import { FEEDBACK_ISSUES, FeedbackIssue, OrderFeedback, getOrderFeedback, submitOrderFeedback } from '../api/feedback';
 
 interface Props {
@@ -10,6 +11,7 @@ interface Props {
   orderId: string | null;
   orderNumber?: string;
   restaurantName?: string;
+  vertical?: OrderVertical;
   onClose: () => void;
 }
 
@@ -19,7 +21,9 @@ export function RateOrderModal(props: Props) {
   return <RateOrderForm key={props.orderId} {...props} />;
 }
 
-function RateOrderForm({ visible, orderId, orderNumber, restaurantName, onClose }: Props) {
+function RateOrderForm({ visible, orderId, orderNumber, restaurantName, vertical, onClose }: Props) {
+  const words = orderWording(vertical);
+  const issueLabel = (issueType: FeedbackIssue) => issueType === 'food_quality' ? words.quality : FEEDBACK_ISSUES.find((i) => i.value === issueType)?.label;
   const [loading, setLoading] = useState(true);
   const [existing, setExisting] = useState<OrderFeedback | null>(null);
   const [food, setFood] = useState(0);
@@ -86,7 +90,7 @@ function RateOrderForm({ visible, orderId, orderNumber, restaurantName, onClose 
           ) : existing ? (
             <ScrollView contentContainerStyle={styles.body}>
               {done && <Text style={styles.thanks}>Thanks! Your feedback helps us improve.</Text>}
-              <Text style={styles.label}>Food</Text>
+              <Text style={styles.label}>{words.rated}</Text>
               <Stars value={existing.foodRating} />
               {existing.deliveryRating !== null && (
                 <>
@@ -100,15 +104,15 @@ function RateOrderForm({ visible, orderId, orderNumber, restaurantName, onClose 
                   <Text style={styles.issueTitle}>
                     {existing.issueStatus === 'resolved' ? 'Problem resolved' : 'Problem reported · our team will contact you'}
                   </Text>
-                  <Text style={styles.issueText}>{FEEDBACK_ISSUES.find((i) => i.value === existing.issueType)?.label}</Text>
+                  <Text style={styles.issueText}>{issueLabel(existing.issueType)}</Text>
                   {existing.resolutionNote ? <Text style={styles.issueText}>{existing.resolutionNote}</Text> : null}
                 </View>
               )}
             </ScrollView>
           ) : (
             <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-              <Text style={styles.label}>How was the food?</Text>
-              <Stars value={food} onChange={setFood} label="Food rating" />
+              <Text style={styles.label}>{words.ratingQuestion}</Text>
+              <Stars value={food} onChange={setFood} label={words.ratingLabel} />
               <Text style={styles.label}>How was the delivery?</Text>
               <Stars value={delivery} onChange={setDelivery} label="Delivery rating" />
               <TextInput
@@ -134,7 +138,7 @@ function RateOrderForm({ visible, orderId, orderNumber, restaurantName, onClose 
                       accessibilityRole="radio"
                       accessibilityState={{ selected: issue === i.value }}
                     >
-                      <Text style={[styles.chipText, issue === i.value && styles.chipTextSelected]}>{i.label}</Text>
+                      <Text style={[styles.chipText, issue === i.value && styles.chipTextSelected]}>{issueLabel(i.value)}</Text>
                     </TouchableOpacity>
                   ))}
                 </View>
@@ -148,7 +152,7 @@ function RateOrderForm({ visible, orderId, orderNumber, restaurantName, onClose 
               >
                 {submitting ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.submitText}>Submit</Text>}
               </TouchableOpacity>
-              {food === 0 && <Text style={styles.hint}>Tap a star to rate the food.</Text>}
+              {food === 0 && <Text style={styles.hint}>{words.ratingHint}</Text>}
             </ScrollView>
           )}
         </View>

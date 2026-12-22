@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
   Alert,
   TextInput,
+  useWindowDimensions,
 } from 'react-native';
 import { colors, spacing } from '../theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,12 +18,18 @@ import { MenuItemCard, MenuItemData } from '../components/MenuItemCard';
 import { HomeImage } from '../components/home/HomeImage';
 import { fallbackArt } from '../utils/imageRef';
 import { OutletSummary } from '../components/RestaurantCard';
+import { ItemGridCard } from '../components/ItemGridCard';
+import { useSection } from '../context/SectionContext';
+import { sectionWording } from '../utils/sectionWording';
 import { CartSummaryBar } from '../components/CartSummaryBar';
 import { useCart } from '../context/CartContext';
 import { useMenuCartActions } from '../hooks/useMenuCartActions';
 import { USE_MOCK_DATA, MOCK_MENUS, DEFAULT_MOCK_MENU } from '../api/mockData';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatEta } from '../utils/deliveryEta';
+
+const GRID_GAP = spacing.md;
+const MAX_WIDTH = 720;
 
 interface RestaurantDetailScreenProps {
   outlet: OutletSummary;
@@ -44,6 +51,14 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
   onToggleVegOnly,
 }) => {
   const insets = useSafeAreaInsets();
+  const section = useSection();
+  const isGrocery = section === 'grocery';
+  const words = sectionWording(section);
+  const { width } = useWindowDimensions();
+  const listWidth = Math.min(width, MAX_WIDTH) - spacing.lg * 2;
+  // Dishes are read one by one; packs are compared side by side.
+  const columns = isGrocery ? Math.max(2, Math.floor(listWidth / 210)) : 1;
+  const itemWidth = Math.floor((listWidth - GRID_GAP * (columns - 1)) / columns);
   const { cart, addItem, updateQuantity, removeItem, clearCart, retryConfirmation } = useCart();
   const [items, setItems] = useState<MenuItemData[]>([]);
   const [categories, setCategories] = useState<string[]>(['All']);
@@ -91,7 +106,7 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
     };
     void fetchMenu();
     return () => { active = false; };
-  }, [outlet.id, reload]);
+  }, [outlet.id, reload, section]);
 
   const { handleAddItem, getQuantityForMenu, handleIncrement, handleDecrement } = useMenuCartActions(outlet, {
     cart,
@@ -119,7 +134,7 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
       {/* Restaurant Hero Card */}
       <View style={styles.heroCard}>
         <View style={styles.imageBox}>
-          <HomeImage source={outlet.coverImageUrl || outlet.logoUrl} fallback={fallbackArt(outlet.restaurantName)} alt={`${outlet.restaurantName} food`} />
+          <HomeImage source={outlet.coverImageUrl || outlet.logoUrl} fallback={fallbackArt(outlet.restaurantName)} alt={`${outlet.restaurantName} ${words.photo}`} />
           <View style={styles.imageGradientOverlay} />
 
           {/* Floating Status Pill */}
@@ -179,7 +194,7 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
       <View style={styles.searchRow}>
         <Ionicons name="search" size={16} color={colors.textMuted} style={styles.searchIcon} />
         <TextInput
-          placeholder="Search items in this menu..."
+          placeholder={words.menuSearch}
           placeholderTextColor={colors.textMuted}
           value={searchQuery}
           onChangeText={setSearchQuery}
@@ -236,7 +251,7 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
       {/* Section Headline */}
       <View style={styles.sectionHeaderRow}>
         <Text style={styles.sectionTitle}>
-          {selectedCategory === 'All' ? 'Explore the menu' : selectedCategory}
+          {selectedCategory === 'All' ? words.menuTitle : selectedCategory}
         </Text>
         <Text style={styles.sectionCount}>
           {filteredItems.length} {filteredItems.length === 1 ? 'item' : 'items'}
@@ -253,7 +268,7 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
           onPress={onBack}
           style={styles.navIconButton}
           accessibilityRole="button"
-          accessibilityLabel="Back to restaurants"
+          accessibilityLabel={words.back}
           activeOpacity={0.7}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
@@ -284,15 +299,28 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
       {isLoading ? (
         <View style={styles.centerContainer}>
           <ActivityIndicator color={colors.primary} size="large" />
-          <Text style={styles.loadingText}>Loading delicious menu...</Text>
+          <Text style={styles.loadingText}>{words.menuLoading}</Text>
         </View>
       ) : (
         <FlatList
+          key={columns}
+          numColumns={columns}
+          columnWrapperStyle={columns > 1 ? styles.gridRow : undefined}
           data={featuredDishId ? [...filteredItems].sort((a, b) => Number(b.id === featuredDishId) - Number(a.id === featuredDishId)) : filteredItems}
           keyExtractor={(item) => item.id}
           ListHeaderComponent={renderHeader}
           contentContainerStyle={styles.listContent}
-          renderItem={({ item }) => (
+          renderItem={({ item }) => isGrocery ? (
+            <ItemGridCard
+              width={itemWidth}
+              item={item}
+              isOutletOpen={outlet.isAcceptingOrders}
+              quantityInCart={getQuantityForMenu(item.id)}
+              onAdd={() => handleAddItem(item)}
+              onIncrement={() => handleIncrement(item.id)}
+              onDecrement={() => handleDecrement(item.id)}
+            />
+          ) : (
             <MenuItemCard
               outletId={outlet.id}
               restaurantName={outlet.restaurantName}
@@ -306,10 +334,10 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
           )}
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
-              <Ionicons name="fast-food-outline" size={44} color={colors.textMuted} />
-              <Text style={styles.emptyTitle}>{hasError ? 'Couldn’t load the menu' : 'No matching dishes'}</Text>
+              <Ionicons name={words.emptyIcon} size={44} color={colors.textMuted} />
+              <Text style={styles.emptyTitle}>{hasError ? words.menuFailed : words.noItems}</Text>
               <Text style={styles.emptySub}>
-                {hasError ? 'Please try again in a moment.' : 'Try another dish name or category.'}
+                {hasError ? 'Please try again in a moment.' : words.noItemsHint}
               </Text>
               {hasError && <TouchableOpacity accessibilityRole="button" onPress={() => setReload(value => value + 1)} style={styles.catChipActive}><Text style={{ color: '#FFFFFF', padding: 14, fontWeight: '700' }}>Try again</Text></TouchableOpacity>}
             </View>
@@ -327,6 +355,7 @@ const styles = appStyles({
   vegNotice: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginHorizontal: 16, marginBottom: 10, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, backgroundColor: '#EAF7EF' },
   vegNoticeText: { flex: 1, color: '#16472A', fontSize: 13, fontWeight: '600' },
   vegNoticeAction: { color: colors.primary, fontSize: 13, fontWeight: '800' },
+  gridRow: { gap: GRID_GAP, marginBottom: GRID_GAP },
   container: {
     flex: 1,
     backgroundColor: colors.background,
@@ -386,7 +415,7 @@ const styles = appStyles({
     paddingHorizontal: spacing.lg,
     paddingBottom: 110,
     width: '100%',
-    maxWidth: 720,
+    maxWidth: MAX_WIDTH,
     alignSelf: 'center',
   },
   headerWrapper: {

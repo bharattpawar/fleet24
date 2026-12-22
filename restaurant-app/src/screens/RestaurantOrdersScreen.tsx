@@ -36,22 +36,14 @@ import {
 } from '../api/restaurantSocket';
 import { Socket } from 'socket.io-client';
 import { appStyles } from '../theme/appStyles';
+import { boardLabel, partnerWording } from '../utils/partnerWording';
 
 type FilterTab = 'placed' | 'preparing' | 'ready_for_pickup' | 'history';
 
-const EMPTY_QUEUE: Record<FilterTab, string> = {
+const EMPTY_QUEUE = {
   placed: 'Orders waiting for acceptance will appear here.',
-  preparing: 'Accepted orders and orders being prepared will appear here.',
   ready_for_pickup: 'Orders waiting for rider pickup will appear here.',
-  history: 'Orders that have left the kitchen will appear here.',
 };
-
-const QUICK_REJECTION_REASONS = [
-  'Kitchen overload',
-  'Item out of stock',
-  'Kitchen closing soon',
-  'Power / equipment issue',
-];
 
 export const RestaurantOrdersScreen: React.FC<{ onNavigateToOutlets?: () => void }> = ({
   onNavigateToOutlets,
@@ -61,7 +53,9 @@ export const RestaurantOrdersScreen: React.FC<{ onNavigateToOutlets?: () => void
   // Kitchen display: New / Preparing / Ready side by side on large tablets and screens.
   const isBoard = width >= BOARD_MIN_WIDTH;
 
-  const { activeOutlet, permissions } = useRestaurantAuth();
+  const { activeOutlet, permissions, vertical } = useRestaurantAuth();
+  const words = partnerWording(vertical);
+  const emptyQueue: Record<FilterTab, string> = { ...EMPTY_QUEUE, preparing: words.preparingEmpty, history: words.historyEmpty };
   const [selectedTab, setSelectedTab] = useState<FilterTab>('placed');
   const [selection, setSelection] = useState<{ outletId: string; orderId: string | null }>();
   const [loadedOutletId, setLoadedOutletId] = useState<string>();
@@ -328,7 +322,7 @@ export const RestaurantOrdersScreen: React.FC<{ onNavigateToOutlets?: () => void
 
   const openRejectModal = (orderId: string) => {
     setOrderToReject(orderId);
-    setRejectionReason('Kitchen overload');
+    setRejectionReason(words.rejectionReasons[0]);
     setRejectModalVisible(true);
   };
 
@@ -336,7 +330,7 @@ export const RestaurantOrdersScreen: React.FC<{ onNavigateToOutlets?: () => void
     if (!orderToReject) return;
     const targetId = orderToReject;
     setRejectModalVisible(false);
-    await handleUpdateStatus(targetId, 'rejected', rejectionReason || 'Kitchen overload');
+    await handleUpdateStatus(targetId, 'rejected', rejectionReason || words.rejectionReasons[0]);
     setOrderToReject(null);
   };
 
@@ -361,8 +355,8 @@ export const RestaurantOrdersScreen: React.FC<{ onNavigateToOutlets?: () => void
 
   const tabs: Array<{ key: FilterTab; label: string; count?: number; tone?: string }> = [
     { key: 'placed', label: 'New', count: overview?.counts.newOrders, tone: colors.pendingLight },
-    { key: 'preparing', label: 'Preparing', count: (overview?.counts.confirmed ?? 0) + (overview?.counts.preparing ?? 0), tone: colors.confirmedLight },
-    { key: 'ready_for_pickup', label: 'Ready', count: overview?.counts.readyForPickup, tone: colors.readyLight },
+    { key: 'preparing', label: words.preparing, count: (overview?.counts.confirmed ?? 0) + (overview?.counts.preparing ?? 0), tone: colors.confirmedLight },
+    { key: 'ready_for_pickup', label: words.ready, count: overview?.counts.readyForPickup, tone: colors.readyLight },
     { key: 'history', label: 'History' },
   ];
 
@@ -379,7 +373,7 @@ export const RestaurantOrdersScreen: React.FC<{ onNavigateToOutlets?: () => void
     : tabs;
 
   const renderBoardOrder = (item: RestaurantOrder) => (
-    <KitchenOrderCard now={clock}
+    <KitchenOrderCard now={clock} vertical={vertical}
       order={item}
       mode="accordion"
       selected={selection?.outletId === outletId && selection?.orderId === item.id}
@@ -394,7 +388,7 @@ export const RestaurantOrdersScreen: React.FC<{ onNavigateToOutlets?: () => void
   );
 
   const renderOrder = (item: RestaurantOrder, detail = false) => (
-    <KitchenOrderCard now={clock}
+    <KitchenOrderCard now={clock} vertical={vertical}
       order={item}
       mode={detail ? 'detail' : isWide ? 'queue' : 'accordion'}
       selected={selectedOrder?.id === item.id}
@@ -414,7 +408,7 @@ export const RestaurantOrdersScreen: React.FC<{ onNavigateToOutlets?: () => void
   return (
     <View style={styles.container}>
       <KitchenHeader kitchen onOutletPress={onNavigateToOutlets}>
-        <View style={styles.telemetryInner} accessibilityLabel={`Kitchen connection ${connectionStatus}`}>
+        <View style={styles.telemetryInner} accessibilityLabel={`${words.connection} ${connectionStatus}`}>
           <View style={styles.chip}>
             <View
               style={[
@@ -439,7 +433,7 @@ export const RestaurantOrdersScreen: React.FC<{ onNavigateToOutlets?: () => void
               onPress={() => fetchOrdersAndOverview(false)}
               activeOpacity={0.7}
               accessibilityRole="button"
-              accessibilityLabel="Sync kitchen orders"
+              accessibilityLabel={words.sync}
             >
               <Ionicons name="refresh-outline" size={16} color="#FFFFFF" />
               <Text style={styles.chipText}>Sync</Text>
@@ -531,7 +525,7 @@ export const RestaurantOrdersScreen: React.FC<{ onNavigateToOutlets?: () => void
       {!activeOutlet ? (
         <StateView
           icon="storefront-outline"
-          title="Choose a kitchen"
+          title={words.chooseOutlet}
           message="Select the outlet you are running to see its live orders."
           actionLabel={onNavigateToOutlets ? 'Select outlet' : undefined}
           onAction={onNavigateToOutlets}
@@ -553,9 +547,9 @@ export const RestaurantOrdersScreen: React.FC<{ onNavigateToOutlets?: () => void
             const columnOrders = boardOrders[column.key];
             const [tone, toneLight] = boardTone[column.key];
             return (
-              <View key={column.key} style={styles.boardColumn} accessibilityLabel={`${column.label}, ${columnOrders.length} orders`}>
+              <View key={column.key} style={styles.boardColumn} accessibilityLabel={`${boardLabel(column.key, vertical)}, ${columnOrders.length} orders`}>
                 <View style={[styles.boardHeader, { borderTopColor: tone }]}>
-                  <Text style={styles.boardTitle}>{column.label}</Text>
+                  <Text style={styles.boardTitle}>{boardLabel(column.key, vertical)}</Text>
                   <View style={[styles.boardCount, { backgroundColor: toneLight }]}>
                     <Text style={[styles.boardCountText, { color: tone }]}>{columnOrders.length}</Text>
                   </View>
@@ -574,7 +568,7 @@ export const RestaurantOrdersScreen: React.FC<{ onNavigateToOutlets?: () => void
           })}
         </ScrollView>
       ) : visibleOrders.length === 0 ? (
-        <StateView compact icon="receipt-outline" title={selectedTab === 'history' ? 'No past orders yet' : 'Queue is clear'} message={EMPTY_QUEUE[selectedTab]} />
+        <StateView compact icon="receipt-outline" title={selectedTab === 'history' ? 'No past orders yet' : 'Queue is clear'} message={emptyQueue[selectedTab]} />
       ) : (
         <View style={[styles.queueLayout, isWide && styles.queueLayoutWide]}>
           <FlatList
@@ -605,13 +599,13 @@ export const RestaurantOrdersScreen: React.FC<{ onNavigateToOutlets?: () => void
               <View style={{ flex: 1 }}>
                 <Text style={styles.modalTitle}>Reject Order</Text>
                 <Text style={styles.modalSubtitle}>
-                  Select a kitchen reason. Fleet24 will automatically initiate a refund.
+                  {words.rejectionHint}
                 </Text>
               </View>
             </View>
 
             <View style={styles.quickChipsContainer}>
-              {QUICK_REJECTION_REASONS.map((r) => (
+              {words.rejectionReasons.map((r) => (
                 <TouchableOpacity
                   key={r}
                   style={[
@@ -637,7 +631,7 @@ export const RestaurantOrdersScreen: React.FC<{ onNavigateToOutlets?: () => void
               style={styles.modalInput}
               value={rejectionReason}
               onChangeText={setRejectionReason}
-              placeholder="e.g. Kitchen overload / Item out of stock"
+              placeholder={words.rejectionPlaceholder}
               placeholderTextColor={colors.textMuted}
             />
 

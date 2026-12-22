@@ -20,6 +20,8 @@ import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
 import { apiRequest, API_BASE_URL } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { mergeSections, onlySection, withSection } from '../api/section';
+import { orderWording, type OrderVertical } from '../utils/orderWording';
 import { USE_MOCK_DATA, MOCK_ORDERS } from '../api/mockData';
 import { PAYMENTS_UNAVAILABLE_LABEL, usePaymentsAvailable } from '../api/usePaymentsAvailable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -36,6 +38,8 @@ export interface OrderRefundSummary {
 
 export interface OrderItemSummary {
   id: string;
+  /** Missing on older servers, which only have restaurant orders. */
+  vertical?: OrderVertical;
   orderNumber: string;
   restaurantName: string;
   outletName: string;
@@ -66,7 +70,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [payingOrderId, setPayingOrderId] = useState<string | null>(null);
   const paymentsAvailable = usePaymentsAvailable();
-  const [ratingOrder, setRatingOrder] = useState<{ id: string; orderNumber: string; restaurantName: string } | null>(null);
+  const [ratingOrder, setRatingOrder] = useState<{ id: string; orderNumber: string; restaurantName: string; vertical?: OrderVertical } | null>(null);
 
   const requestVersion = useRef(0);
   const retryLock = useRef(false);
@@ -86,8 +90,14 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
       return;
     }
     try {
-      const res = await apiRequest<{ orders: OrderItemSummary[] }>('/orders');
-      if (version === requestVersion.current) setOrders(res.orders || []);
+      // The server lists one section per call. A grocery failure must not hide food orders.
+      const [food, grocery] = await Promise.all([
+        apiRequest<{ orders: OrderItemSummary[] }>('/orders'),
+        apiRequest<{ orders: OrderItemSummary[] }>(withSection('/orders', 'grocery')).catch(() => null),
+      ]);
+      if (version === requestVersion.current) {
+        setOrders(previous => mergeSections(food.orders || [], onlySection(grocery ? grocery.orders || [] : previous, 'grocery')));
+      }
     } catch {
       // Keep the last snapshot if a background refresh fails.
     } finally {
@@ -277,7 +287,8 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
     );
   }
 
-  const renderStatusBadge = (status: string, paymentStatus?: string, verifying = false, refund?: OrderRefundSummary | null) => {
+  const renderStatusBadge = (status: string, paymentStatus?: string, verifying = false, refund?: OrderRefundSummary | null, vertical?: OrderVertical) => {
+    const words = orderWording(vertical);
     switch (status) {
       case 'placed':
         return (
@@ -290,14 +301,14 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
         return (
           <View style={[styles.statusBadge, styles.statusPlaced]}>
             <View style={[styles.statusDot, { backgroundColor: colors.primary }]} />
-            <Text style={[styles.statusBadgeText, { color: colors.primaryDark }]}>ACCEPTED BY RESTAURANT</Text>
+            <Text style={[styles.statusBadgeText, { color: colors.primaryDark }]}>{words.accepted.toUpperCase()}</Text>
           </View>
         );
       case 'preparing':
         return (
           <View style={[styles.statusBadge, styles.statusPlaced]}>
-            <Ionicons name="restaurant-outline" size={12} color={colors.primary} />
-            <Text style={[styles.statusBadgeText, { color: colors.primaryDark }]}>PREPARING FOOD</Text>
+            <Ionicons name={words.icon} size={12} color={colors.primary} />
+            <Text style={[styles.statusBadgeText, { color: colors.primaryDark }]}>{words.preparingBadge.toUpperCase()}</Text>
           </View>
         );
       case 'ready_for_pickup':
@@ -383,7 +394,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
   };
 
   const renderHeader = () => (
-    <ScreenHeader title="My orders" subtitle={`${orders.length} orders · Your latest deliveries and favourite meals`} icon="receipt-outline">
+    <ScreenHeader title="My orders" subtitle={`${orders.length} orders · ${orders.some(order => order.vertical === 'grocery') ? 'Your latest food and grocery deliveries' : 'Your latest deliveries and favourite meals'}`} icon="receipt-outline">
       {paymentNotice && <Text accessibilityRole="alert" style={styles.paymentHeaderNotice}>{paymentNotice}</Text>}
     </ScreenHeader>
   );
@@ -419,7 +430,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
                 {/* Top: Restaurant Header & Status */}
                 <View style={styles.cardHeader}>
                   <View style={styles.outletIconCircle}>
-                    <Ionicons name="restaurant-outline" size={18} color={colors.primary} />
+                    <Ionicons name={orderWording(item.vertical).icon} size={18} color={colors.primary} />
                   </View>
                   <View style={styles.headerTextCol}>
                     <Text style={styles.restName} numberOfLines={2}>
@@ -436,6 +447,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
                     item.paymentStatus,
                     verifyingOrderId === item.id,
                     item.refund,
+                    item.vertical,
                   )}
                 </View>
 
@@ -589,7 +601,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
                         style={styles.rateOrderBtn}
                         activeOpacity={0.85}
                         accessibilityRole="button"
-                        onPress={() => setRatingOrder({ id: item.id, orderNumber: item.orderNumber, restaurantName: item.restaurantName })}
+                        onPress={() => setRatingOrder({ id: item.id, orderNumber: item.orderNumber, restaurantName: item.restaurantName, vertical: item.vertical })}
                       >
                         <Ionicons name="star-outline" size={16} color={colors.primary} />
                         <Text style={styles.rateOrderBtnText}>Rate order / Report a problem</Text>
@@ -638,6 +650,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
         orderId={ratingOrder?.id ?? null}
         orderNumber={ratingOrder?.orderNumber}
         restaurantName={ratingOrder?.restaurantName}
+        vertical={ratingOrder?.vertical}
         onClose={() => setRatingOrder(null)}
       />
     </View>
