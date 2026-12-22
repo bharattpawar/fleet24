@@ -26,6 +26,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     let errorMessage = 'Internal server error';
     let errorDetails: unknown = null;
+    let errorCode: string | null = null;
 
     if (typeof exceptionResponse === 'string') {
       errorMessage = exceptionResponse;
@@ -36,6 +37,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const respObj = exceptionResponse as Record<string, unknown>;
       errorMessage = (respObj.message as string) || errorMessage;
       errorDetails = respObj.error || null;
+      // Stable machine-readable code, such as CART_OUTLET_CONFLICT, for the apps to act on.
+      if (typeof respObj.code === 'string') errorCode = respObj.code;
     } else if (process.env.NODE_ENV !== 'production' && exception instanceof Error) {
       errorMessage = exception.message;
     }
@@ -59,6 +62,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       timestamp: new Date().toISOString(),
       path: request.url,
       message: errorMessage,
+      ...(errorCode ? { code: errorCode } : {}),
       ...(errorDetails !== null && errorDetails !== undefined ? { details: errorDetails } : {}),
     });
   }

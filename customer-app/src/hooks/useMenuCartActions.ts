@@ -61,7 +61,7 @@ export function useMenuCartActions(outlet: MenuOutlet, { cart, addItem, updateQu
         return;
       }
       const msg = err instanceof Error ? err.message : '';
-      if (msg.includes('another outlet')) {
+      if ((err as { code?: string })?.code === 'CART_OUTLET_CONFLICT' || msg.includes('another outlet')) {
         Alert.alert(
           'Replace Cart?',
           'Your cart has items from another outlet. Do you want to clear your cart and add this item?',
