@@ -326,6 +326,13 @@ export const CartProvider: React.FC<{ children: React.ReactNode; section?: Secti
   const { isAuthenticated, user } = useAuth();
   const accountId: string | null = isAuthenticated ? (user?.id ?? null) : null;
   const [cart, setCart] = useState<CartData | null>(USE_MOCK_DATA && section === 'food' ? MOCK_CART : null);
+  // The signed-out cart as of now. `cart` is only as new as the last render, so a change made right
+  // after another one (clear, then add) would otherwise still see the old cart.
+  const guestCartRef = useRef<CartData | null>(null);
+  const showGuestCart = (next: CartData | null) => {
+    guestCartRef.current = next;
+    setCart(next);
+  };
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -406,7 +413,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode; section?: Secti
 
     if (!isAuthenticated) {
       const stored = await getGuestCartFromStorage(section);
-      setCart(stored);
+      showGuestCart(stored);
       return;
     }
 
@@ -446,6 +453,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode; section?: Secti
   useEffect(() => {
     // A different account (or none) must never inherit the previous cart's confirmed state.
     queue.reset(null);
+    guestCartRef.current = null;
     showUnconfirmed([]);
     setGuestSync(GUEST_SYNC_IDLE);
     void reloadUnconfirmed(accountId);
@@ -508,15 +516,16 @@ export const CartProvider: React.FC<{ children: React.ReactNode; section?: Secti
 
     if (!isAuthenticated) {
       // Guest Cart Mode: allows adding and adjusting food items before login
-      if (cart && cart.outletId && cart.outletId !== outletId && cart.items.length > 0) {
+      const guestCart = guestCartRef.current;
+      if (guestCart && guestCart.outletId && guestCart.outletId !== outletId && guestCart.items.length > 0) {
         const err = new Error('Cart already contains items from another outlet');
         setError(err.message);
         throw err;
       }
 
       const activeCart: CartData =
-        cart && cart.outletId === outletId
-          ? cart
+        guestCart && guestCart.outletId === outletId
+          ? guestCart
           : {
               cartId: `guest-cart-${Date.now()}`,
               outletId,
@@ -565,7 +574,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode; section?: Secti
       }
 
       const updated = recalculateCart(activeCart, newItems);
-      setCart(updated);
+      showGuestCart(updated);
       await saveGuestCartToStorage(section, updated);
       return;
     }
@@ -585,17 +594,18 @@ export const CartProvider: React.FC<{ children: React.ReactNode; section?: Secti
   };
 
   const updateQuantity = async (cartItemId: string, quantity: number) => {
-    if ((USE_MOCK_DATA || !isAuthenticated) && cart) {
+    const localCart = USE_MOCK_DATA ? cart : guestCartRef.current;
+    if ((USE_MOCK_DATA || !isAuthenticated) && localCart) {
       if (quantity <= 0) {
         return removeItem(cartItemId);
       }
-      const newItems = cart.items.map((i) =>
+      const newItems = localCart.items.map((i) =>
         i.id === cartItemId
           ? { ...i, quantity, totalPrice: quantity * i.unitPrice }
           : i,
       );
-      const updated = recalculateCart(cart, newItems);
-      setCart(updated);
+      const updated = recalculateCart(localCart, newItems);
+      showGuestCart(updated);
       if (!isAuthenticated && !USE_MOCK_DATA) {
         await saveGuestCartToStorage(section, updated);
       }
@@ -620,16 +630,17 @@ export const CartProvider: React.FC<{ children: React.ReactNode; section?: Secti
   };
 
   const removeItem = async (cartItemId: string) => {
-    if ((USE_MOCK_DATA || !isAuthenticated) && cart) {
-      const newItems = cart.items.filter((i) => i.id !== cartItemId);
+    const localCart = USE_MOCK_DATA ? cart : guestCartRef.current;
+    if ((USE_MOCK_DATA || !isAuthenticated) && localCart) {
+      const newItems = localCart.items.filter((i) => i.id !== cartItemId);
       if (newItems.length === 0) {
-        setCart(null);
+        showGuestCart(null);
         if (!isAuthenticated && !USE_MOCK_DATA) {
           await saveGuestCartToStorage(section, null);
         }
       } else {
-        const updated = recalculateCart(cart, newItems);
-        setCart(updated);
+        const updated = recalculateCart(localCart, newItems);
+        showGuestCart(updated);
         if (!isAuthenticated && !USE_MOCK_DATA) {
           await saveGuestCartToStorage(section, updated);
         }
@@ -651,7 +662,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode; section?: Secti
 
   const clearCart = async () => {
     if (USE_MOCK_DATA || !isAuthenticated) {
-      setCart(null);
+      showGuestCart(null);
       if (!isAuthenticated && !USE_MOCK_DATA) {
         await saveGuestCartToStorage(section, null);
       }

@@ -954,6 +954,59 @@ describe('unconfirmed adds: retry with the same id, across restarts, per account
   });
 });
 
+describe('signed-out cart', () => {
+  const guestKey = 'fleet24_guest_cart';
+  const line = (menuItemId: string, quantity = 1) => ({ id: `g-${menuItemId}`, menuItemId, name: menuItemId, quantity, unitPrice: 100, totalPrice: 100 * quantity, isAvailable: true, imageUrl: null });
+  const saveGuest = (outletId: string, ...items: ReturnType<typeof line>[]) =>
+    mockStore.set(guestKey, JSON.stringify({ cartId: 'g', outletId, restaurantName: 'K', outletName: 'A', isOutletOperational: true, deliveryFeePending: true, items, itemCount: items.length, itemTotal: 0, deliveryFee: 0, taxAmount: 0, discountAmount: 0, totalPayable: 0 }));
+  const lines = (cart: any) => cart?.items.map((i: any) => [i.menuItemId, i.quantity]) ?? null;
+  const saved = () => (mockStore.has(guestKey) ? JSON.parse(mockStore.get(guestKey)!) : null);
+  beforeEach(() => { mockAuth.isAuthenticated = false; });
+
+  it('"Clear & Add" replaces the old cart with the new item, on screen and on the device', async () => {
+    saveGuest('outlet-other', line('old'));
+    await mountCart();
+    await pressByLabel('Add kulcha to cart');
+    await settle();
+    const buttons = alertMock.mock.calls.find((c) => c[0] === 'Replace Cart?')![2] as Array<{ text: string; onPress?: () => Promise<void> }>;
+
+    await act(async () => { await buttons.find((b) => b.text === 'Clear & Add')!.onPress!(); await flush(); });
+    await settle();
+
+    expect(lines(cartApi.cart)).toEqual([['kulcha', 1]]);
+    expect(saved()).toMatchObject({ outletId: 'outlet-1', items: [{ menuItemId: 'kulcha', quantity: 1 }] });
+    expect(alertMock).toHaveBeenCalledTimes(1); // only the question, no failure after it
+    expect(mockServer.calls.filter((c) => !c.startsWith('GET'))).toEqual([]);
+  });
+
+  it('changes made before the screen has redrawn all count', async () => {
+    await mountCart();
+    const { addItem } = cartApi;
+    await act(async () => { await Promise.all([addItem('outlet-1', 'kulcha'), addItem('outlet-1', 'kulcha'), addItem('outlet-1', 'naan')]); });
+    expect(lines(cartApi.cart)).toEqual([['kulcha', 2], ['naan', 1]]);
+    expect(lines(saved())).toEqual([['kulcha', 2], ['naan', 1]]);
+  });
+
+  it('a cart already moved into an account does not come back after signing out', async () => {
+    saveGuest('outlet-1', line('kulcha', 2));
+    await mountCart();
+    const rerender = async () => {
+      await act(async () => { renderer.update(<CartProvider><Harness dishes={[dish('kulcha')]} /></CartProvider>); await flush(); });
+      await settle();
+    };
+    mockAuth.isAuthenticated = true;
+    await rerender();
+    expect(mockServer.items.map((i) => [i.menuItemId, i.quantity])).toEqual([['kulcha', 2]]);
+
+    mockAuth.isAuthenticated = false;
+    await rerender();
+    expect(cartApi.cart).toBeNull();
+    await pressByLabel('Add kulcha to cart');
+    await settle();
+    expect(lines(cartApi.cart)).toEqual([['kulcha', 1]]);
+  });
+});
+
 describe('Grocery section: the same cart code, kept apart from food', () => {
   const rice: MenuItemData = { ...dish('rice'), packSize: '5 kg' };
   const shop = { id: 'shop-1', outletName: 'Alpha', restaurantName: 'Sharma Store', isAcceptingOrders: true };
