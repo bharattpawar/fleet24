@@ -457,7 +457,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         />
       )}
 
-      {onViewCart && <CartSummaryBar onPress={onViewCart} bottomOffset={8} />}
+      {onViewCart && <CartSummaryBar onPress={onViewCart} />}
 
       {filtersVisible && (
         <ExploreFiltersSheet
