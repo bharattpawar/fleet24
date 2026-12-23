@@ -8,6 +8,7 @@ import {
   Modal,
   Alert,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
 
 // Polyfill Alert.alert on Web for cross-platform prompt/confirm consistency
@@ -66,6 +67,8 @@ import { ToastHost } from './src/components/ui/Toast';
 /** Tab bar plus cart bar, so a toast covers neither. */
 const TAB_BAR_HEIGHT = 64;
 const CART_BAR_SPACE = 84;
+/** Height of the two text lines in the cart bar: it grows by this much per step of text size. */
+const CART_BAR_TEXT = 41;
 
 type Tab = 'home' | 'eatlist' | 'orders' | 'profile';
 
@@ -101,6 +104,7 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
   // Veg mode is shared by Home and restaurant menus for the whole session.
   const [vegMode, setVegMode] = useState(false);
   const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
 
   const openCart = (next: Section) => {
     setCartVertical(next);
@@ -283,7 +287,7 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
           onSuccess={() => setIsAuthModalVisible(false)}
         />
       </Modal>
-      <ToastHost bottom={insets.bottom + CART_BAR_SPACE + (showNav ? TAB_BAR_HEIGHT : 0)} />
+      <ToastHost bottom={insets.bottom + CART_BAR_SPACE + Math.max(0, fontScale - 1) * CART_BAR_TEXT + (showNav ? TAB_BAR_HEIGHT : 0)} />
       <ConfirmSheetHost />
       <StartupSplash ready={fontsReady && !isAuthLoading && isVerticalReady} />
     </SafeAreaView>

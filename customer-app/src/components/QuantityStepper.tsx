@@ -1,7 +1,7 @@
 import { appStyles } from '../theme/appStyles';
 import React, { useEffect, useState } from 'react';
 import { Animated, StyleSheet, Text, View } from 'react-native';
-import { colors, borderRadius, elevation } from '../theme/tokens';
+import { colors, borderRadius, elevation, spacing } from '../theme/tokens';
 import { motion, useReducedMotion } from '../theme/motion';
 import { PressableScale } from './ui/PressableScale';
 
@@ -10,6 +10,8 @@ const HEIGHT = 44;
 const ADD_OUT = 80;
 /** The box never changes size, so its text may only grow this much. */
 const MAX_TEXT_SCALE = 1.3;
+/** "Out of stock" already fills the box, so it can grow only a little. */
+const MAX_LABEL_SCALE = 1.1;
 
 interface QuantityStepperProps {
   quantity: number;
@@ -41,7 +43,7 @@ export const QuantityStepper: React.FC<QuantityStepperProps> = ({
   if (unavailableLabel) {
     return (
       <View style={[box, styles.unavailable]}>
-        <Text style={styles.unavailableText} numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT_SCALE}>{unavailableLabel}</Text>
+        <Text style={styles.unavailableText} numberOfLines={1} maxFontSizeMultiplier={MAX_LABEL_SCALE}>{unavailableLabel}</Text>
       </View>
     );
   }
@@ -194,6 +196,6 @@ const styles = appStyles({
   // Its own width, so two digits are never squeezed between the buttons.
   numberText: { minWidth: 24, flexShrink: 0, textAlign: 'center', fontSize: 16, lineHeight: 21, fontWeight: '800', color: colors.surface, fontVariant: ['tabular-nums'] },
   numberLeaving: { position: 'absolute' },
-  unavailable: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, backgroundColor: colors.surfaceMuted },
+  unavailable: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xs, backgroundColor: colors.surfaceMuted },
   unavailableText: { fontSize: 14, lineHeight: 20, fontWeight: '600', color: colors.textSecondary },
 });

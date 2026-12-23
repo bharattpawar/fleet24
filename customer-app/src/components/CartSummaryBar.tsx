@@ -108,11 +108,11 @@ function Bar({ content, onPress, reduced, isNew }: {
 
   return (
     <Animated.View style={{ transform: [{ scale: pulse }] }}>
-      <PressableScale style={styles.bar} onPress={onPress} accessibilityLabel={`View cart, ${count.toLowerCase()}, ${dimmed ? 'total updating' : total}`}>
+      <PressableScale style={styles.bar} onPress={onPress} accessibilityLabel={`View cart, ${count.toLowerCase()}, ${dimmed ? 'total updating' : total}${place ? `, ${place}` : ''}`}>
         <View style={styles.leftCol}>
           <View style={styles.countRow}>
             <Text style={styles.countText}>{count}</Text>
-            {place ? <Text style={styles.placeText} numberOfLines={1}>{place}</Text> : null}
+            {place ? <Text style={styles.placeText} numberOfLines={1} maxFontSizeMultiplier={1.3}>{place}</Text> : null}
           </View>
           <Text style={[styles.totalText, dimmed && styles.dimmed]} numberOfLines={1}>{total}</Text>
         </View>
