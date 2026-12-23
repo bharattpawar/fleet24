@@ -25,14 +25,14 @@ export function OverviewHeader({ selectedPeriod, onPeriodChange, lastUpdated, is
         <select id="overview-period" className="admin-control" value={selectedPeriod} onChange={(event) => onPeriodChange(event.target.value as DashboardPeriod)}>
           {periods.map(({ label, value }) => <option key={value} value={value}>{label}</option>)}
         </select>
-        <span className="text-xs text-slate-600">Asia/Kolkata (IST)</span>
+        <span className="text-xs text-[#5F6E66]">Asia/Kolkata (IST)</span>
       </div>
       <div className="flex items-center gap-3">
-        <span className="text-xs text-slate-600">
-          {lastUpdated ? `Last refreshed ${lastUpdated.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}` : 'Awaiting data'}
+        <span className="text-xs text-[#5F6E66]">
+          {lastUpdated ? `Updated ${lastUpdated.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}` : 'Loading…'}
         </span>
-        <button className="admin-primary" title="Refresh All Overview Data" onClick={onRefresh} disabled={isRefreshing}>
-          <RefreshCw size={15} className={isRefreshing ? 'animate-spin' : ''} /> Sync
+        <button className="admin-control" title="Refresh All Overview Data" onClick={onRefresh} disabled={isRefreshing}>
+          <RefreshCw size={15} className={isRefreshing ? 'animate-spin' : ''} /> Refresh
         </button>
       </div>
     </div>

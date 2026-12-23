@@ -15,7 +15,7 @@ describe('operational alert actions', () => {
     expect(screen.getByRole('link', { name: /Open dispatch/ })).toHaveAttribute('href', '/dispatch');
     expect(screen.getByRole('link', { name: /Review refunds/ })).toHaveAttribute('href', '/finance/refunds');
     expect(screen.getByRole('link', { name: /Review riders/ })).toHaveAttribute('href', '/riders');
-    expect(screen.queryByText(/Orders Awaiting Rider/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/waiting for a rider/)).not.toBeInTheDocument();
   });
 
   it('does not invent alerts while overview data is unavailable', () => {

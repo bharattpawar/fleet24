@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Clock, ShieldAlert } from 'lucide-react';
+import { money } from '@/lib/format';
 import type { OverviewMetricsResponse } from '@/types/dashboard';
 
 interface CriticalAlertsProps {
@@ -25,8 +25,8 @@ export const CriticalAlerts: React.FC<CriticalAlertsProps> = ({ overview }) => {
       id: 'unassigned_deliveries',
       href: '/dispatch', action: 'Open dispatch',
       level: 'urgent',
-      title: `${overview.deliveries.unassignedDeliveries} Unassigned Deliveries`,
-      description: 'Active customer orders currently have no rider assigned. Dispatch matching required.',
+      title: `${overview.deliveries.unassignedDeliveries} ${overview.deliveries.unassignedDeliveries === 1 ? 'delivery has' : 'deliveries have'} no rider`,
+      description: 'Customers are waiting. Assign a rider.',
     });
   }
 
@@ -36,8 +36,8 @@ export const CriticalAlerts: React.FC<CriticalAlertsProps> = ({ overview }) => {
       id: 'awaiting_assignment',
       href: '/dispatch', action: 'Assign a rider',
       level: 'warning',
-      title: `${overview.orders.awaitingRiderAssignment} Orders Awaiting Rider`,
-      description: 'Orders are confirmed/preparing in kitchens without active rider offers.',
+      title: `${overview.orders.awaitingRiderAssignment} ${overview.orders.awaitingRiderAssignment === 1 ? 'order is' : 'orders are'} waiting for a rider`,
+      description: 'The kitchen has accepted, but no rider is found yet.',
     });
   }
 
@@ -47,8 +47,8 @@ export const CriticalAlerts: React.FC<CriticalAlertsProps> = ({ overview }) => {
       id: 'pending_refunds',
       href: '/finance/refunds', action: 'Review refunds',
       level: 'warning',
-      title: `₹ ${overview.financials.pendingRefundAmount.toFixed(2)} In Pending Refunds`,
-      description: 'Customer refunds awaiting gateway reconciliation or banking gateway approval.',
+      title: `${money(overview.financials.pendingRefundAmount)} in pending refunds`,
+      description: 'Waiting for the payment gateway.',
     });
   }
 
@@ -58,19 +58,8 @@ export const CriticalAlerts: React.FC<CriticalAlertsProps> = ({ overview }) => {
       id: 'pending_kyc',
       href: '/riders', action: 'Review riders',
       level: 'warning',
-      title: `${overview.riders.pendingVerification} Rider KYC Applications Pending`,
-      description: 'New delivery fleet partners awaiting driving license and vehicle document verification.',
-    });
-  }
-
-  // Check suspended riders
-  if (overview.riders.suspendedRiders > 0) {
-    alerts.push({
-      id: 'suspended_riders',
-      href: '/riders', action: 'View fleet',
-      level: 'warning',
-      title: `${overview.riders.suspendedRiders} Suspended Riders in Fleet`,
-      description: 'Rider accounts blocked from receiving dispatch assignment due to policy violations.',
+      title: `${overview.riders.pendingVerification} rider ${overview.riders.pendingVerification === 1 ? 'application' : 'applications'} to check`,
+      description: 'Check the licence and vehicle details.',
     });
   }
 
@@ -80,8 +69,8 @@ export const CriticalAlerts: React.FC<CriticalAlertsProps> = ({ overview }) => {
       id: 'expired_offers',
       href: '/dispatch', action: 'Review dispatch',
       level: 'warning',
-      title: `${overview.deliveries.expiredOffers} Delivery Offers Expired Unaccepted`,
-      description: 'Dispatched broadcast offers expired without rider acceptance during this period.',
+      title: `${overview.deliveries.expiredOffers} delivery ${overview.deliveries.expiredOffers === 1 ? 'offer' : 'offers'} expired`,
+      description: 'No rider accepted in time, in the selected period.',
     });
   }
 
@@ -90,43 +79,19 @@ export const CriticalAlerts: React.FC<CriticalAlertsProps> = ({ overview }) => {
   }
 
   return (
-    <section className="space-y-4 rounded-3xl border border-[#E0E9E2] bg-[#EDF4ED] p-5" aria-label="Operations needing attention">
-      <div className="flex items-center gap-2">
-        <ShieldAlert className="w-4 h-4 text-[#9A431F]" />
-        <h2 className="text-xs font-bold  text-[#17211B]">
-          Needs attention ({alerts.length})
-        </h2>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+    <section className="admin-panel overflow-hidden" aria-label="Operations needing attention">
+      <h2 className="px-4 py-3 text-sm font-bold">Needs attention ({alerts.length})</h2>
+      <ul className="divide-y divide-[#E0E9E2] border-t border-[#E0E9E2]">
         {alerts.map((alert) => (
-          <Link
-            key={alert.id}
-            to={alert.href}
-            className={`p-4 rounded-xl border flex items-start gap-3 ${
-              alert.level === 'urgent'
-                ? 'bg-[#9A431F]/15 border-[#9A431F]/40 text-[#17211B]'
-                : 'bg-[#F5F8F5] border-[#E0E9E2] text-[#17211B]'
-            }`}
-          >
-            <div className="p-1.5 rounded-lg bg-[#F5F8F5] text-[#9A431F] shrink-0 mt-0.5">
-              {alert.level === 'urgent' ? (
-                <AlertTriangle className="w-4 h-4" />
-              ) : (
-                <Clock className="w-4 h-4" />
-              )}
+          <li key={alert.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 text-sm">
+            <div>
+              <span className={`font-semibold ${alert.level === 'urgent' ? 'text-[#8A2318]' : ''}`}>{alert.title}</span>
+              <span className="block text-xs text-[#5F6E66]">{alert.description}</span>
             </div>
-
-            <div className="space-y-1">
-              <h3 className="text-xs font-bold text-[#17211B]">{alert.title}</h3>
-              <p className="text-[11px] text-slate-600 leading-relaxed">
-                {alert.description}
-              </p>
-              <span className="inline-flex min-h-9 items-center text-xs font-bold text-[#24533F] underline underline-offset-4">{alert.action} →</span>
-            </div>
-          </Link>
+            <Link to={alert.href} className="admin-control admin-small">{alert.action}</Link>
+          </li>
         ))}
-      </div>
+      </ul>
     </section>
   );
 };
