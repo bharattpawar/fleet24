@@ -20,6 +20,7 @@ import { riderApi, RiderEarningsSummary, RiderEarningRecord } from '../api/rider
 import { useRiderAuth } from '../context/RiderAuthContext';
 import { mockRiderData } from '../api/mockData';
 import { appStyles } from '../theme/appStyles';
+import { earningDetails } from '../utils/riderDisplay';
 
 export const RiderEarningsScreen: React.FC = () => {
   const { isMockSession } = useRiderAuth();
@@ -175,10 +176,13 @@ export const RiderEarningsScreen: React.FC = () => {
             <Text style={styles.gridLabel}>Pending Payouts</Text>
             <Text style={styles.gridValue}>₹{reservedPending}</Text>
           </View>
-          <View style={styles.gridCard}>
-            <Text style={styles.gridLabel}>Completed Trips</Text>
-            <Text style={styles.gridValue}>{summary?.lifetimeCompletedDeliveries || 0}</Text>
-          </View>
+          {/* The API layer turns a missing count into 0, so only a real count is shown. */}
+          {!!summary?.lifetimeCompletedDeliveries && (
+            <View style={styles.gridCard}>
+              <Text style={styles.gridLabel}>Completed Trips</Text>
+              <Text style={styles.gridValue}>{summary.lifetimeCompletedDeliveries}</Text>
+            </View>
+          )}
         </View>
 
         {/* Trips History Section */}
@@ -192,14 +196,12 @@ export const RiderEarningsScreen: React.FC = () => {
               <Ionicons name="receipt-outline" size={32} color={colors.textSecondary} />
               <Text style={styles.emptyTitle}>No delivery records yet</Text>
               <Text style={styles.emptySub}>
-                Accept and complete delivery orders to build up your earnings history.
+                Your pay for each delivery shows here.
               </Text>
             </View>
           ) : (
             earningsList.map((item) => {
-              const distanceKm = item.distanceMeters
-                ? (item.distanceMeters / 1000).toFixed(1)
-                : '1.5';
+              const { amount, orderNumber, distance, parts } = earningDetails(item);
               const dateStr = item.createdAt
                 ? new Date(item.createdAt).toLocaleDateString('en-IN', {
                     day: 'numeric',
@@ -207,35 +209,29 @@ export const RiderEarningsScreen: React.FC = () => {
                     hour: '2-digit',
                     minute: '2-digit',
                   })
-                : 'Recent';
-              const amountVal = item.earningAmount || item.amount || '0.00';
-              const orderNum = item.orderNumber || (item.metadata?.orderNumber ? String(item.metadata.orderNumber) : item.orderId ? item.orderId.slice(0, 8) : 'Delivery');
-
+                : null;
               return (
                 <View key={item.id} style={styles.earningItemCard}>
                   <View style={styles.itemHeaderRow}>
                     <View>
-                      <Text style={styles.itemOrderNumber}>Order #{orderNum}</Text>
+                      <Text style={styles.itemOrderNumber}>{orderNumber ? `Order #${orderNumber}` : 'Delivery'}</Text>
                       <Text style={styles.itemDate}>{dateStr}</Text>
                     </View>
-                    <Text style={styles.itemAmount}>+₹{amountVal}</Text>
+                    {amount && <Text style={styles.itemAmount}>+₹{amount}</Text>}
                   </View>
 
                   <View style={styles.itemDetailsRow}>
-                    <View style={styles.chip}>
-                      <Ionicons name="navigate-outline" size={12} color={colors.textSecondary} />
-                      <Text style={styles.chipText}>{distanceKm} km</Text>
-                    </View>
-                    <View style={styles.chip}>
-                      <Ionicons name="cash-outline" size={12} color={colors.textSecondary} />
-                      <Text style={styles.chipText}>Base ₹{item.baseFare || '30'}</Text>
-                    </View>
-                    {item.distancePay && (
+                    {distance && (
                       <View style={styles.chip}>
-                        <Ionicons name="speedometer-outline" size={12} color={colors.textSecondary} />
-                        <Text style={styles.chipText}>Dist ₹{item.distancePay}</Text>
+                        <Ionicons name="navigate-outline" size={12} color={colors.textSecondary} />
+                        <Text style={styles.chipText}>{distance}</Text>
                       </View>
                     )}
+                    {parts.map((part) => (
+                      <View key={part.label} style={styles.chip}>
+                        <Text style={styles.chipText}>{part.label} ₹{part.amount}</Text>
+                      </View>
+                    ))}
                   </View>
                 </View>
               );
@@ -473,6 +469,7 @@ const styles = appStyles({
   },
   itemDetailsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: spacing.sm,
     marginTop: spacing.sm,
   },

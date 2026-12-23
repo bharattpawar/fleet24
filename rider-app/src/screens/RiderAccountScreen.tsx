@@ -16,6 +16,7 @@ import { colors, spacing, borderRadius } from '../theme/tokens';
 import { useRiderAuth } from '../context/RiderAuthContext';
 import { riderApi } from '../api/riderApi';
 import { appStyles } from '../theme/appStyles';
+import { orNotAdded } from '../utils/riderDisplay';
 
 export const RiderAccountScreen: React.FC = () => {
   const { profile, isMockSession, refreshProfile, logout } = useRiderAuth();
@@ -102,7 +103,7 @@ export const RiderAccountScreen: React.FC = () => {
             </Text>
             <Text style={styles.statusBannerDesc}>
               {isApproved
-                ? 'Your documents & vehicle are verified for delivery operations in Greater Noida.'
+                ? 'Your documents and vehicle are verified.'
                 : 'Your profile documents are undergoing administrative review.'}
             </Text>
           </View>
@@ -129,18 +130,18 @@ export const RiderAccountScreen: React.FC = () => {
                 placeholder="Enter full name"
               />
             ) : (
-              <Text style={styles.fieldValue}>{profile?.fullName || 'Delivery Partner'}</Text>
+              <Text style={styles.fieldValue}>{orNotAdded(profile?.fullName)}</Text>
             )}
           </View>
 
           <View style={styles.fieldGroup}>
             <Text style={styles.fieldLabel}>PHONE NUMBER</Text>
-            <Text style={styles.fieldValue}>{profile?.user?.phone || 'Not provided'}</Text>
+            <Text style={styles.fieldValue}>{orNotAdded(profile?.user?.phone)}</Text>
           </View>
 
           <View style={styles.fieldGroup}>
             <Text style={styles.fieldLabel}>EMAIL ADDRESS</Text>
-            <Text style={styles.fieldValue}>{profile?.user?.email || 'rider@fleet24.app'}</Text>
+            <Text style={styles.fieldValue}>{orNotAdded(profile?.user?.email)}</Text>
           </View>
         </View>
 
@@ -174,7 +175,7 @@ export const RiderAccountScreen: React.FC = () => {
               </View>
             ) : (
               <Text style={styles.fieldValue}>
-                {profile?.vehicleType ? profile.vehicleType.toUpperCase().replace('_', ' ') : 'MOTORCYCLE'}
+                {orNotAdded(profile?.vehicleType?.toUpperCase().replace('_', ' '))}
               </Text>
             )}
           </View>
@@ -190,7 +191,7 @@ export const RiderAccountScreen: React.FC = () => {
                 autoCapitalize="characters"
               />
             ) : (
-              <Text style={styles.fieldValue}>{profile?.vehicleNumber || 'UP16 GN 2026'}</Text>
+              <Text style={styles.fieldValue}>{orNotAdded(profile?.vehicleNumber)}</Text>
             )}
           </View>
 
@@ -205,7 +206,7 @@ export const RiderAccountScreen: React.FC = () => {
                 autoCapitalize="characters"
               />
             ) : (
-              <Text style={styles.fieldValue}>{profile?.licenseNumber || 'DL14202600123'}</Text>
+              <Text style={styles.fieldValue}>{orNotAdded(profile?.licenseNumber)}</Text>
             )}
           </View>
 
@@ -232,18 +233,6 @@ export const RiderAccountScreen: React.FC = () => {
               </TouchableOpacity>
             </View>
           )}
-        </View>
-
-        {/* Operating Hub Info */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Assigned Operational Zone</Text>
-          <View style={styles.hubRow}>
-            <Ionicons name="map" size={20} color={colors.primary} />
-            <View>
-              <Text style={styles.hubTitle}>Greater Noida Central</Text>
-              <Text style={styles.hubSub}>Sectors Alpha 1 & 2, Beta 1, Delta 1</Text>
-            </View>
-          </View>
         </View>
 
         {/* Logout Button */}
@@ -423,22 +412,6 @@ const styles = appStyles({
     fontSize: 13,
     fontWeight: '700',
     color: colors.textWhite,
-  },
-  hubRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    marginTop: spacing.xs,
-  },
-  hubTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  hubSub: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 1,
   },
   logoutButton: {
     flexDirection: 'row',

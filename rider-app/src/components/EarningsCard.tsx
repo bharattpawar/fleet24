@@ -13,13 +13,12 @@ interface EarningsCardProps {
 export const EarningsCard: React.FC<EarningsCardProps> = ({ summary, onViewDetails }) => {
   const availableBal = summary?.availableBalance ? Number(summary.availableBalance).toFixed(2) : '0.00';
   const totalEarned = summary?.totalEarned ? Number(summary.totalEarned).toFixed(2) : '0.00';
-  const lifetimeCompleted = summary?.lifetimeCompletedDeliveries || 0;
 
   return (
     <View style={styles.container}>
       <View style={styles.headerRow}>
         <View>
-          <Text style={styles.label}>TODAY & AVAILABLE BALANCE</Text>
+          <Text style={styles.label}>AVAILABLE BALANCE</Text>
           <View style={styles.amountRow}>
             <Text style={styles.currencySymbol}>₹</Text>
             <Text style={styles.amountText}>{availableBal}</Text>
@@ -39,23 +38,19 @@ export const EarningsCard: React.FC<EarningsCardProps> = ({ summary, onViewDetai
       <View style={styles.divider} />
 
       <View style={styles.statsRow}>
-        <View style={styles.statItem}>
-          <Text style={styles.statValue}>{lifetimeCompleted}</Text>
-          <Text style={styles.statLabel}>Completed Trips</Text>
-        </View>
-
-        <View style={styles.statSeparator} />
+        {!!summary?.lifetimeCompletedDeliveries && (
+          <>
+            <View style={styles.statItem}>
+              <Text style={styles.statValue}>{summary.lifetimeCompletedDeliveries}</Text>
+              <Text style={styles.statLabel}>Completed Trips</Text>
+            </View>
+            <View style={styles.statSeparator} />
+          </>
+        )}
 
         <View style={styles.statItem}>
           <Text style={styles.statValue}>₹{totalEarned}</Text>
           <Text style={styles.statLabel}>Lifetime Earned</Text>
-        </View>
-
-        <View style={styles.statSeparator} />
-
-        <View style={styles.statItem}>
-          <Text style={[styles.statValue, { color: colors.online }]}>100%</Text>
-          <Text style={styles.statLabel}>Pay Guaranteed</Text>
         </View>
       </View>
     </View>
