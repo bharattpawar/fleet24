@@ -47,7 +47,7 @@ function TransactionDetail({ mode, id, close, openOrder }: {
           ['Provider order reference', p.providerOrderId], ['Provider payment reference', p.providerPaymentId],
         ]} />
         <h3 className="font-bold">Related refunds</h3>
-        {p.refunds.length === 0 && <p className="text-sm text-slate-600">No related refunds.</p>}
+        {p.refunds.length === 0 && <p className="text-sm text-[#5F6E66]">No related refunds.</p>}
         {p.refunds.map((item) => (
           <Link key={item.id} to={refundLink(item.id)} className="admin-panel flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
             <span>{money(item.amount, item.currency)} · {ist(item.createdAt)} IST</span><RefundBadge status={item.status} />
@@ -109,9 +109,8 @@ export function TransactionsScreen({ mode }: { mode: 'payments' | 'refunds' }) {
   };
 
   return (
-    <div className="mx-auto max-w-7xl space-y-4">
-      <div className="admin-panel p-4">
-        <p className="mb-3 text-xs text-slate-600">Date filters use {payments ? 'payment' : 'refund'} creation time in IST.</p>
+    <div className="space-y-3">
+      <div className="admin-panel p-3">
         <div className="flex flex-wrap items-end gap-3">
           <label className="grid min-w-48 flex-1 gap-1 text-xs font-semibold">Search
             <input className="admin-control" value={search} maxLength={120} onChange={updateFilter(setSearch)}
@@ -140,31 +139,32 @@ export function TransactionsScreen({ mode }: { mode: 'payments' | 'refunds' }) {
             <button className={needsReview ? 'admin-primary' : 'admin-control'} aria-pressed={needsReview} onClick={() => { setNeedsReview(!needsReview); setPage(1); }}>Needs review</button>
           )}
         </div>
+        <p className="mt-2 text-xs text-[#5F6E66]">Dates are when the {payments ? 'payment' : 'refund'} was created, in IST.</p>
         {outlets.isError && <p role="alert" className="mt-2 text-sm">Could not load outlets. <button className="admin-control" onClick={() => outlets.refetch()}>Retry outlets</button></p>}
       </div>
       {invalidDates ? <p className="admin-panel p-4" role="alert">The start date must be on or before the end date.</p>
         : query.isPending ? <div className="admin-panel"><LoadingNote>Loading {mode}…</LoadingNote></div>
         : query.isError ? <div className="admin-panel"><ErrorNote onRetry={() => query.refetch()}>Could not load {mode}.</ErrorNote></div>
-        : <div className="admin-panel">
+        : <div className="admin-panel overflow-hidden">
           {query.data.data.length === 0 ? <EmptyNote title={`No ${mode} match these filters`}>Try another status or a wider date range.</EmptyNote> : (
             <div className="overflow-x-auto">
               <table className="w-full text-left">
-                <thead className="border-b border-[#E0E9E2] bg-[#F5F8F5]"><tr>{headings.map((heading) => <th key={heading} scope="col" className={heading.endsWith('mount') ? 'num' : undefined}>{heading || <span className="sr-only">Details</span>}</th>)}</tr></thead>
-                <tbody className="divide-y divide-[#E0E9E2]">
+                <thead><tr>{headings.map((heading) => <th key={heading} scope="col" className={heading.endsWith('mount') ? 'num' : undefined}>{heading || <span className="sr-only">Details</span>}</th>)}</tr></thead>
+                <tbody>
                   {payments ? paymentQuery.data?.data.map((row) => (
                     <tr key={row.id}>
-                      <td>{row.orderNumber}</td><td>{row.customer || row.customerPhone}</td>
-                      <td>{row.restaurant}<br /><span className="text-slate-600">{row.outlet}</span></td>
+                      <td className="font-semibold">{row.orderNumber}</td><td>{row.customer || row.customerPhone}</td>
+                      <td>{row.restaurant}<br /><span className="text-[#5F6E66]">{row.outlet}</span></td>
                       <td className="num font-semibold">{money(row.amount, row.currency)}</td>
                       <td><OrderStatusBadge type="payment" status={row.status} /></td><td>{ist(row.paidAt)}</td>
-                      <td><Link className="text-[#24533F] underline" to={paymentLink(row.id)}>Details</Link></td>
+                      <td><Link className="admin-control admin-small" to={paymentLink(row.id)}>Details</Link></td>
                     </tr>
                   )) : refundQuery.data?.data.map((row) => (
                     <tr key={row.id}>
-                      <td>{row.orderNumber}</td><td className="num font-semibold">{money(row.amount, row.currency)}</td><td><RefundBadge status={row.status} /></td>
+                      <td className="font-semibold">{row.orderNumber}</td><td className="num font-semibold">{money(row.amount, row.currency)}</td><td><RefundBadge status={row.status} /></td>
                       <td className="max-w-64 break-words">{row.reason}</td><td>{ist(row.createdAt)}</td>
                       <td className="break-all">{row.providerRefundId || '—'}</td><td>{row.isManualReviewRequired ? <Badge tone="wait">Needs review</Badge> : '—'}</td>
-                      <td><Link className="text-[#24533F] underline" to={refundLink(row.id)}>Details</Link></td>
+                      <td><Link className="admin-control admin-small" to={refundLink(row.id)}>Details</Link></td>
                     </tr>
                   ))}
                 </tbody>
