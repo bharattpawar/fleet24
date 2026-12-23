@@ -13,6 +13,7 @@ import {
 import { OrdersService } from './orders.service';
 import { PaymentsService } from '../payments/payments.service';
 import { RiderOffersService } from '../riders/rider-offers.service';
+import { DeliveryRouteService } from './delivery-route.service';
 import { VerticalPipe } from '../common/vertical';
 import type { Vertical } from '../database/schema/enums';
 import { CheckoutDto, CancelOrderDto, OrderPaginationDto } from './dto/order.dto';
@@ -28,6 +29,7 @@ export class OrdersController {
     private readonly ordersService: OrdersService,
     private readonly paymentsService: PaymentsService,
     private readonly riderOffersService: RiderOffersService,
+    private readonly deliveryRouteService: DeliveryRouteService,
   ) {}
 
   @Post()
@@ -98,6 +100,18 @@ export class OrdersController {
     @Param('orderId') orderId: string,
   ) {
     return this.riderOffersService.getDeliveryForCustomer(user.userId, orderId);
+  }
+
+  /**
+   * GET /api/v1/orders/:orderId/delivery/route
+   * Road route and travel time to the customer, for the tracking map
+   */
+  @Get(':orderId/delivery/route')
+  async getDeliveryRoute(
+    @CurrentUser() user: AuthenticatedUserPayload,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+  ) {
+    return this.deliveryRouteService.getForCustomer(user.userId, orderId);
   }
 
   /**

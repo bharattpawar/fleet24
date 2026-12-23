@@ -1,5 +1,4 @@
 import { appStyles } from '../theme/appStyles';
-import { ScreenHeader } from '../components/ScreenHeader';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   View,
@@ -11,7 +10,9 @@ import {
   AppState,
   AppStateStatus,
   Linking,
+  useWindowDimensions,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, spacing, typography, borderRadius } from '../theme/tokens';
@@ -29,7 +30,9 @@ import {
 } from '../api/trackingSocket';
 import { TrackingMap } from '../components/tracking/TrackingMap';
 import { TrackingSubscriptionRecovery, TrackingSnapshotStatus } from '../api/trackingRecovery';
-import { toMapPoint } from '../utils/trackingMap';
+import { LOCATION_STALE_MS, toMapPoint, trackingStatusLabel } from '../utils/trackingMap';
+import { etaMinutes } from '../utils/route';
+import { useDeliveryRoute } from '../hooks/useDeliveryRoute';
 import { orderWording, waitingForRider, type OrderVertical } from '../utils/orderWording';
 import { ConfirmDeliveryCard } from '../components/ConfirmDeliveryCard';
 import { confirmDeliveryReceived } from '../api/deliveryConfirmation';
@@ -89,6 +92,9 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
   onBack,
 }) => {
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const [isMapExpanded, setIsMapExpanded] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [data, setData] = useState<CustomerDeliveryResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isWsConnected, setIsWsConnected] = useState(false);
@@ -97,6 +103,8 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
     null,
   );
   const [isStaleLocation, setIsStaleLocation] = useState(false);
+  /** When the rider's position was last known, on this phone's clock. */
+  const locationAt = useRef<number | null>(null);
   const [lastLocationTime, setLastLocationTime] = useState<string | null>(null);
 
   const socketRef = useRef<any>(null);
@@ -121,7 +129,8 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
           latitude: res.rider.location.latitude,
           longitude: res.rider.location.longitude,
         });
-        setIsStaleLocation(res.rider.location.freshness === 'stale');
+        locationAt.current = Date.now() - res.rider.location.ageSeconds * 1000;
+        setIsStaleLocation(res.rider.location.ageSeconds * 1000 > LOCATION_STALE_MS);
         setLastLocationTime(res.rider.location.updatedAt);
       }
       return { deliveryStatus: res.deliveryStatus, orderStatus: res.orderStatus };
@@ -158,6 +167,22 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
   const dropoffLng = data?.deliveryAddress?.longitude;
   const restaurantPoint = useMemo(() => toMapPoint(restaurantLat, restaurantLng), [restaurantLat, restaurantLng]);
   const dropoffPoint = useMemo(() => toMapPoint(dropoffLat, dropoffLng), [dropoffLat, dropoffLng]);
+
+  const { route, refreshRoute } = useDeliveryRoute(orderId, data?.deliveryStatus, riderCoords);
+
+  // Updates simply stop when the rider's phone goes quiet, so the age has to be checked here.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (locationAt.current !== null) setIsStaleLocation(Date.now() - locationAt.current > LOCATION_STALE_MS);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    await Promise.all([fetchDeliverySnapshot(), refreshRoute()]);
+    setIsRefreshing(false);
+  };
 
   // 2. Setup WebSocket Connection & Event Subscriptions
   useEffect(() => {
@@ -217,6 +242,7 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
           latitude: evt.latitude,
           longitude: evt.longitude,
         });
+        locationAt.current = Date.now();
         setIsStaleLocation(false);
         setLastLocationTime(evt.updatedAt);
       }
@@ -421,52 +447,64 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
     deliveryStatus === 'arrived_customer' ? 'Your rider is at the doorstep' : deliveryStatus === 'picked_up' ? words.onTheWay :
     deliveryStatus === 'at_restaurant' ? words.atPickup : rider ? 'Your rider is heading to pickup' : waiting.headline;
 
+  const isLive = !isFinished && !isCancelled;
+  const eta = deliveryStatus === 'picked_up' && !isStaleLocation ? etaMinutes(route, riderCoords) : null;
+  const liveLabel = !isWsConnected
+    ? isReconnecting ? 'Reconnecting…' : 'Checking for updates'
+    : rider ? trackingStatusLabel(!!riderCoords, isStaleLocation) : 'Live updates on';
+
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
+    <View style={styles.container}>
+      <StatusBar style="light" />
       {/* 1. Header */}
-      <View style={styles.pageHeader}>
-        <ScreenHeader title={deliveryHeadline} subtitle={`#${orderNumber} / ${restaurant.name}`} onBack={onBack}>
-          <View style={styles.wsStatusRow}>
-            <View
-              style={[
-                styles.wsStatusDot,
-                {
-                  backgroundColor: isWsConnected
-                    ? '#2ECC71'
-                    : isReconnecting
-                    ? colors.accent
-                    : colors.textSecondary,
-                },
-              ]}
-            />
-            <Text style={styles.wsStatusText}>
-              {isWsConnected ? 'Live delivery updates' : isReconnecting ? 'Reconnecting to live updates…' : 'Checking for delivery updates'}
-            </Text>
-          </View>
-          <View style={styles.trackingActions}>
-            {restaurant.phone ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={words.call} style={styles.trackingAction}
-              onPress={() => { void Linking.openURL(`tel:${restaurant.phone}`).catch(() => Alert.alert('Unable to call', data.vertical === 'grocery' ? 'Please try calling from your phone.' : 'Please try calling the restaurant from your phone.')); }}>
-              <Ionicons name="call-outline" size={17} color={colors.primary} /><Text style={styles.trackingActionText}>{words.call}</Text>
-            </TouchableOpacity> : null}
-            <TouchableOpacity accessibilityRole="button" onPress={onViewOrders} style={styles.trackingAction}>
-              <Ionicons name="receipt-outline" size={17} color={colors.primary} /><Text style={styles.trackingActionText}>Order details</Text>
+      <View style={[styles.hero, { paddingTop: insets.top + 8 }]}>
+        <View style={styles.heroRow}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={onBack} style={styles.heroIcon}>
+            <Ionicons name="arrow-back" size={22} color="#FFFFFF" />
+          </TouchableOpacity>
+          <Text accessibilityRole="header" style={styles.heroTitle}>{deliveryHeadline}</Text>
+          <View style={styles.heroSpacer} />
+        </View>
+        {isLive && (
+          <View style={styles.heroChips}>
+            <View style={styles.heroChip} accessibilityLiveRegion="polite">
+              {eta !== null && <Text style={styles.heroEta}>{`${eta} ${eta === 1 ? 'min' : 'mins'}  •  `}</Text>}
+              <Text style={styles.heroChipText}>{eta !== null && isWsConnected ? 'Live' : liveLabel}</Text>
+            </View>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Refresh tracking"
+              accessibilityState={{ busy: isRefreshing, disabled: isRefreshing }}
+              disabled={isRefreshing}
+              onPress={() => { void handleRefresh(); }}
+              style={styles.heroRefresh}
+            >
+              {isRefreshing ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Ionicons name="refresh" size={20} color="#FFFFFF" />}
             </TouchableOpacity>
           </View>
-        </ScreenHeader>
+        )}
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* 2. Map View */}
-        <TrackingMap
-          restaurant={restaurantPoint}
-          dropoff={dropoffPoint}
-          rider={riderCoords}
-          restaurantName={restaurant.name}
-          pickupKind={data.vertical === 'grocery' ? 'shop' : 'restaurant'}
-          deliveryStatus={deliveryStatus}
-          isStaleLocation={isStaleLocation}
-        />
+      {/* 2. Map */}
+      <TrackingMap
+        restaurant={restaurantPoint}
+        dropoff={dropoffPoint}
+        rider={isLive ? riderCoords : null}
+        route={isLive ? route : null}
+        restaurantName={restaurant.name}
+        pickupKind={data.vertical === 'grocery' ? 'shop' : 'restaurant'}
+        deliveryStatus={deliveryStatus}
+        isStaleLocation={isStaleLocation}
+        expanded={isMapExpanded}
+        onToggleExpanded={() => setIsMapExpanded((value) => !value)}
+        style={isMapExpanded ? styles.mapExpanded : { height: Math.round(windowHeight * 0.45) }}
+      />
 
+      <ScrollView
+        style={isMapExpanded ? styles.hidden : styles.details}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
         {/* 3. "I got my order": completes the delivery once the rider has picked it up */}
         {canConfirm && !isFinished && !isCancelled && (
           <ConfirmDeliveryCard onConfirm={handleConfirmDelivery} />
@@ -483,7 +521,7 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
               <Text style={styles.riderVehicle}>
                 {rider.vehicleType.toUpperCase()} {rider.vehicleNumber ? `• ${rider.vehicleNumber}` : ''}
               </Text>
-              {lastLocationTime && (
+              {lastLocationTime && isLive && (
                 <Text style={styles.locationFreshnessText}>
                   {`${isStaleLocation ? 'Last known location' : 'GPS updated'} · ${new Date(lastLocationTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`}
                 </Text>
@@ -500,6 +538,21 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
             <Text style={styles.riderWaitingText}>{waiting.note}</Text>
           </View>
         )}
+
+        {/* Order and pickup contact */}
+        <View style={styles.orderCard}>
+          <Text style={styles.orderPlace}>{restaurant.name}</Text>
+          <Text style={styles.orderNumber}>{`Order #${orderNumber}`}</Text>
+          <View style={styles.trackingActions}>
+            {restaurant.phone ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={words.call} style={styles.trackingAction}
+              onPress={() => { void Linking.openURL(`tel:${restaurant.phone}`).catch(() => Alert.alert('Unable to call', data.vertical === 'grocery' ? 'Please try calling from your phone.' : 'Please try calling the restaurant from your phone.')); }}>
+              <Ionicons name="call-outline" size={17} color={colors.primary} /><Text style={styles.trackingActionText}>{words.call}</Text>
+            </TouchableOpacity> : null}
+            <TouchableOpacity accessibilityRole="button" onPress={onViewOrders} style={styles.trackingAction}>
+              <Ionicons name="receipt-outline" size={17} color={colors.primary} /><Text style={styles.trackingActionText}>Order details</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
 
         {/* 5. Delivery Progress Timeline */}
         <View style={styles.timelineCard}>
@@ -562,10 +615,25 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
 };
 
 const styles = appStyles({
-  trackingActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 18 },
+  trackingActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
   trackingAction: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 44, backgroundColor: '#F2F7EC', paddingHorizontal: 13, borderRadius: 14 },
   trackingActionText: { color: colors.primary, fontSize: 12, fontWeight: '700' },
-  pageHeader: { padding: 16, paddingBottom: 0 },
+  hero: { backgroundColor: colors.primary, paddingHorizontal: 12, paddingBottom: 16 },
+  heroRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  heroIcon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  heroSpacer: { width: 44 },
+  heroTitle: { flex: 1, color: '#FFFFFF', fontSize: 21, lineHeight: 27, fontWeight: '800', letterSpacing: -0.4, textAlign: 'center' },
+  heroChips: { flexDirection: 'row', justifyContent: 'center', gap: 10, marginTop: 8 },
+  heroChip: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingHorizontal: 16, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.14)' },
+  heroEta: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
+  heroChipText: { color: '#FFFFFF', fontSize: 15, fontWeight: '600' },
+  heroRefresh: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.14)' },
+  mapExpanded: { flex: 1 },
+  details: { flex: 1 },
+  hidden: { display: 'none' },
+  orderCard: { marginHorizontal: spacing.lg, marginBottom: spacing.md, padding: spacing.lg, backgroundColor: colors.surface, borderRadius: borderRadius.md, borderWidth: 1, borderColor: colors.border },
+  orderPlace: { fontSize: 16, fontWeight: '700', color: colors.textPrimary },
+  orderNumber: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
   container: {
     flex: 1,
     backgroundColor: colors.background,
@@ -625,23 +693,8 @@ const styles = appStyles({
     fontWeight: '700',
     color: colors.textPrimary,
   },
-  wsStatusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 12,
-    gap: 5,
-  },
-  wsStatusDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-  },
-  wsStatusText: {
-    fontSize: 11,
-    color: '#D9E8DF',
-    fontWeight: '500',
-  },
   scrollContent: {
+    paddingTop: spacing.lg,
     paddingBottom: 40,
   },
   riderCard: {
@@ -684,7 +737,7 @@ const styles = appStyles({
   },
   locationFreshnessText: {
     fontSize: 11,
-    color: colors.accent,
+    color: colors.textSecondary,
     marginTop: 3,
     fontWeight: '500',
   },

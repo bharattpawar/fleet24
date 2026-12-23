@@ -1,76 +1,98 @@
 import { appStyles } from '../../theme/appStyles';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import MapView, { Marker } from 'react-native-maps';
+import { StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
+import MapView, { Marker, Polyline } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/tokens';
-import {
-  isAfterPickup,
-  pointsToFit,
-  regionForPoints,
-  trackingStatusLabel,
-  type MapPoint,
-} from '../../utils/trackingMap';
+import { isAfterPickup, pointsToFit, regionForPoints, type MapPoint } from '../../utils/trackingMap';
+import { projectOnRoute, remainingRoute, type Route } from '../../utils/route';
 import { mapsUnavailable } from '../../utils/mapsAvailability';
+import { useRiderMotion } from '../../hooks/useRiderMotion';
+import { LIGHT_MAP_STYLE, PIN_COLOR, ROUTE_COLOR } from './mapStyle';
 
 export interface TrackingMapProps {
   restaurant: MapPoint | null;
   dropoff: MapPoint | null;
   rider: MapPoint | null;
+  /** Road route to the customer; the map works without it. */
+  route?: Route | null;
   restaurantName: string;
   /** What the pickup pin is. */
   pickupKind?: 'restaurant' | 'shop';
   deliveryStatus: string;
   isStaleLocation: boolean;
+  expanded?: boolean;
+  onToggleExpanded?: () => void;
+  style?: StyleProp<ViewStyle>;
 }
 
-export const TRACKING_MAP_HEIGHT = 320;
-const EDGE_PADDING = { top: 70, right: 50, bottom: 50, left: 50 };
+/** While the customer has not moved the map, it closes in on the rest of the trip this often. */
+const REFRAME_MS = 15_000;
 
 /**
- * Live tracking map: restaurant pin, drop-off pin and the rider's real GPS position.
+ * Live tracking map: pickup pin, home pin, the road between them and the rider's real GPS position.
  * Google Maps on Android (needs the Maps SDK key in the build), Apple Maps on iOS.
  */
 export function TrackingMap({
   restaurant,
   dropoff,
   rider,
+  route = null,
   restaurantName,
   pickupKind = 'restaurant',
   deliveryStatus,
   isStaleLocation,
+  expanded = false,
+  onToggleExpanded,
+  style,
 }: TrackingMapProps) {
   const mapRef = useRef<MapView>(null);
   const isReady = useRef(false);
-  const fitPoints = useMemo(
-    () => pointsToFit({ restaurant, dropoff, rider }, deliveryStatus),
-    [restaurant, dropoff, rider, deliveryStatus],
-  );
+  const movedByCustomer = useRef(false);
+  const framedAt = useRef(0);
+  const phase = isAfterPickup(deliveryStatus);
+  // Before pickup the rider is on the way to the pickup point, not on the route to the customer.
+  const position = useRiderMotion(rider, phase ? route : null);
+
+  const fitPoints = useMemo(() => {
+    const points = pointsToFit({ restaurant, dropoff, rider }, deliveryStatus);
+    if (!route) return points;
+    return [...points, ...(phase && rider ? remainingRoute(route, projectOnRoute(route, rider).along) : route.points)];
+  }, [restaurant, dropoff, rider, route, deliveryStatus, phase]);
   // MapView only reads initialRegion on mount; later framing goes through fit().
   const initialRegion = useMemo(() => regionForPoints(fitPoints), [fitPoints]);
 
   const fit = (animated: boolean) => {
-    if (!mapRef.current || fitPoints.length === 0) return;
-    if (fitPoints.length === 1) {
-      const region = regionForPoints(fitPoints);
-      if (region) mapRef.current.animateToRegion(region, animated ? 400 : 0);
-      return;
-    }
-    mapRef.current.fitToCoordinates(fitPoints, { edgePadding: EDGE_PADDING, animated });
+    if (!mapRef.current || !initialRegion) return;
+    framedAt.current = Date.now();
+    mapRef.current.animateToRegion(initialRegion, animated ? 500 : 0);
   };
 
-  // Re-frame when the phase changes (pickup) or the rider first appears; not on every GPS tick,
-  // so the customer can pan without the map snapping back.
-  const phase = isAfterPickup(deliveryStatus);
+  // Always re-frame when the trip changes: pickup, first rider position, route found, map resized.
   const hasRider = !!rider;
+  const hasRoute = !!route;
   useEffect(() => {
+    movedByCustomer.current = false;
     if (isReady.current) fit(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, hasRider]);
+  }, [phase, hasRider, hasRoute, expanded]);
+
+  // Follow the rider slowly, but never pull the map away from a customer who moved it.
+  useEffect(() => {
+    if (isReady.current && !movedByCustomer.current && Date.now() - framedAt.current > REFRAME_MS) fit(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rider]);
+
+  const along = position?.along ?? null;
+  const line = useMemo(() => {
+    if (!route) return null;
+    if (!phase) return route.points;
+    return along !== null ? remainingRoute(route, along) : route.points;
+  }, [route, phase, along]);
 
   if (!initialRegion || mapsUnavailable) {
     return (
-      <View style={[styles.wrap, styles.empty]}>
+      <View style={[styles.wrap, style, styles.empty]}>
         <Ionicons name="map-outline" size={28} color={colors.textMuted} />
         <Text style={styles.emptyText}>{mapsUnavailable ? 'Map not available in this build.' : 'Map will appear once the order has a location.'}</Text>
       </View>
@@ -78,7 +100,7 @@ export function TrackingMap({
   }
 
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, style]}>
       <MapView
         ref={mapRef}
         style={StyleSheet.absoluteFill}
@@ -87,52 +109,84 @@ export function TrackingMap({
           isReady.current = true;
           fit(false);
         }}
+        onPanDrag={() => {
+          movedByCustomer.current = true;
+        }}
+        userInterfaceStyle="light"
+        customMapStyle={LIGHT_MAP_STYLE}
         toolbarEnabled={false}
         rotateEnabled={false}
         pitchEnabled={false}
         accessibilityLabel={`Map showing the ${pickupKind}, your delivery location and the rider`}
       >
+        {line && (
+          <Polyline coordinates={line} strokeColor={ROUTE_COLOR} strokeWidth={5} lineCap="round" lineJoin="round" zIndex={1} />
+        )}
         {restaurant && (
-          <Marker
+          <PinMarker
             identifier="restaurant"
             coordinate={restaurant}
             title={restaurantName}
             description="Pickup"
-            pinColor="orange"
+            icon={pickupKind === 'shop' ? 'basket' : 'restaurant'}
           />
         )}
-        {dropoff && (
-          <Marker identifier="dropoff" coordinate={dropoff} title="Your delivery location" pinColor="green" />
-        )}
-        {rider && (
-          // Remount when the colour changes so Android redraws the marker snapshot.
-          <RiderMarker key={isStaleLocation ? 'stale' : 'live'} coordinate={rider} isStale={isStaleLocation} />
+        {dropoff && <PinMarker identifier="dropoff" coordinate={dropoff} title="Your delivery location" icon="home" />}
+        {position && (
+          <Marker
+            identifier="rider"
+            coordinate={position.point}
+            title="Your rider"
+            image={require('../../../assets/tracking/rider-top.png')}
+            anchor={{ x: 0.5, y: 0.5 }}
+            rotation={position.heading}
+            flat
+            opacity={isStaleLocation ? 0.55 : 1}
+            zIndex={3}
+          />
         )}
       </MapView>
 
-      <View style={styles.statusPill} pointerEvents="none">
-        <View style={[styles.statusDot, { backgroundColor: !rider || isStaleLocation ? colors.accent : '#2ECC71' }]} />
-        <Text style={styles.statusText}>{trackingStatusLabel(!!rider, isStaleLocation)}</Text>
-      </View>
-
+      {onToggleExpanded && (
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={expanded ? 'Make map smaller' : 'Make map bigger'}
+          style={[styles.mapButton, styles.expandBtn]}
+          onPress={onToggleExpanded}
+          activeOpacity={0.85}
+        >
+          <Ionicons name={expanded ? 'contract' : 'expand'} size={20} color={colors.textPrimary} />
+        </TouchableOpacity>
+      )}
       <TouchableOpacity
         accessibilityRole="button"
         accessibilityLabel="Recenter map"
-        style={styles.recenterBtn}
-        onPress={() => fit(true)}
+        style={[styles.mapButton, styles.recenterBtn]}
+        onPress={() => {
+          movedByCustomer.current = false;
+          fit(true);
+        }}
         activeOpacity={0.85}
       >
-        <Ionicons name="locate" size={18} color={colors.primary} />
+        <Ionicons name="locate" size={22} color={colors.primary} />
       </TouchableOpacity>
     </View>
   );
+}
+
+interface PinMarkerProps {
+  identifier: string;
+  coordinate: MapPoint;
+  title: string;
+  description?: string;
+  icon: keyof typeof Ionicons.glyphMap;
 }
 
 /**
  * Android draws custom markers as a snapshot: track view changes briefly so the icon renders,
  * then stop so the map stays smooth.
  */
-function RiderMarker({ coordinate, isStale }: { coordinate: MapPoint; isStale: boolean }) {
+function PinMarker({ icon, ...marker }: PinMarkerProps) {
   const [tracksViewChanges, setTracksViewChanges] = useState(true);
   useEffect(() => {
     const timer = setTimeout(() => setTracksViewChanges(false), 800);
@@ -140,15 +194,12 @@ function RiderMarker({ coordinate, isStale }: { coordinate: MapPoint; isStale: b
   }, []);
 
   return (
-    <Marker
-      identifier="rider"
-      coordinate={coordinate}
-      title="Your rider"
-      anchor={{ x: 0.5, y: 0.5 }}
-      tracksViewChanges={tracksViewChanges}
-    >
-      <View style={[styles.riderDot, isStale && styles.riderDotStale]}>
-        <Ionicons name="bicycle" size={16} color="#FFFFFF" />
+    <Marker {...marker} anchor={{ x: 0.5, y: 1 }} tracksViewChanges={tracksViewChanges} zIndex={2}>
+      <View style={styles.pin}>
+        <View style={styles.pinHead}>
+          <Ionicons name={icon} size={17} color="#FFFFFF" />
+        </View>
+        <View style={styles.pinTip} />
       </View>
     </Marker>
   );
@@ -156,10 +207,8 @@ function RiderMarker({ coordinate, isStale }: { coordinate: MapPoint; isStale: b
 
 const styles = appStyles({
   wrap: {
-    height: TRACKING_MAP_HEIGHT,
-    borderRadius: 18,
     overflow: 'hidden',
-    backgroundColor: '#E3EADF',
+    backgroundColor: '#EBEDEF',
   },
   empty: {
     alignItems: 'center',
@@ -172,50 +221,45 @@ const styles = appStyles({
     color: colors.textSecondary,
     textAlign: 'center',
   },
-  riderDot: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: colors.primary,
-    borderWidth: 3,
-    borderColor: '#FFFFFF',
+  pin: {
+    width: 38,
+    height: 46,
+    alignItems: 'center',
+  },
+  pinHead: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: PIN_COLOR,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  riderDotStale: {
-    backgroundColor: colors.accent,
+  pinTip: {
+    width: 0,
+    height: 0,
+    marginTop: -2,
+    borderLeftWidth: 6,
+    borderRightWidth: 6,
+    borderTopWidth: 10,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderTopColor: PIN_COLOR,
   },
-  statusPill: {
+  mapButton: {
     position: 'absolute',
-    top: 12,
-    left: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(255,255,255,0.95)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-  },
-  statusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  statusText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  recenterBtn: {
-    position: 'absolute',
-    right: 12,
-    bottom: 12,
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    right: 14,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
+    elevation: 3,
+    shadowColor: '#17211B',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.18,
+    shadowRadius: 4,
   },
+  expandBtn: { top: 14 },
+  recenterBtn: { bottom: 14 },
 });

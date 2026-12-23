@@ -67,7 +67,10 @@ export function regionForPoints(points: MapPoint[]): MapRegion | null {
   };
 }
 
-/** Text for the pill over the map. */
+/** The rider app reports at least every 45 seconds; after this long the shown position is old. */
+export const LOCATION_STALE_MS = 75_000;
+
+/** What the customer is told about the rider's position. */
 export function trackingStatusLabel(hasRider: boolean, isStale: boolean): string {
   if (!hasRider) return 'Waiting for rider location';
   return isStale ? 'Rider GPS updating…' : 'Live rider location';

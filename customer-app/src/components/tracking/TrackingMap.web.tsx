@@ -5,30 +5,47 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/tokens';
 import { GOOGLE_MAPS_BROWSER_KEY, loadGoogleMaps } from '../../utils/googleMapsWeb';
 import { isAfterPickup, pointsToFit, trackingStatusLabel, type MapPoint } from '../../utils/trackingMap';
+import { remainingRoute } from '../../utils/route';
+import { useRiderMotion } from '../../hooks/useRiderMotion';
+import { LIGHT_MAP_STYLE, PIN_COLOR, ROUTE_COLOR } from './mapStyle';
 import type { TrackingMapProps } from './TrackingMap';
 
-export const TRACKING_MAP_HEIGHT = 320;
-
 const toLatLng = (p: MapPoint) => ({ lat: p.latitude, lng: p.longitude });
+
+const pinIcon = (maps: any) => ({
+  path: maps.SymbolPath.CIRCLE,
+  scale: 16,
+  fillColor: PIN_COLOR,
+  fillOpacity: 1,
+  strokeColor: '#FFFFFF',
+  strokeWeight: 2,
+});
 
 /** Web tracking map (Google Maps JavaScript API). Shows a plain card when the browser key is missing. */
 export function TrackingMap({
   restaurant,
   dropoff,
   rider,
+  route = null,
   restaurantName,
   pickupKind = 'restaurant',
   deliveryStatus,
   isStaleLocation,
+  expanded = false,
+  onToggleExpanded,
+  style,
 }: TrackingMapProps) {
   const hostRef = useRef<any>(null);
   const mapRef = useRef<any>(null);
   const markers = useRef<{ restaurant?: any; dropoff?: any; rider?: any }>({});
+  const lineRef = useRef<any>(null);
+  const phase = isAfterPickup(deliveryStatus);
+  const position = useRiderMotion(rider, phase ? route : null);
   const [failed, setFailed] = useState(!GOOGLE_MAPS_BROWSER_KEY);
   const [ready, setReady] = useState(false);
   const fitPoints = useMemo(
-    () => pointsToFit({ restaurant, dropoff, rider }, deliveryStatus),
-    [restaurant, dropoff, rider, deliveryStatus],
+    () => [...pointsToFit({ restaurant, dropoff, rider }, deliveryStatus), ...(route?.points ?? [])],
+    [restaurant, dropoff, rider, route, deliveryStatus],
   );
 
   const fit = () => {
@@ -57,6 +74,7 @@ export function TrackingMap({
           zoomControl: true,
           gestureHandling: 'cooperative',
           clickableIcons: false,
+          styles: LIGHT_MAP_STYLE,
         });
         setReady(true);
       })
@@ -85,9 +103,9 @@ export function TrackingMap({
         markers.current[key] = new maps.Marker({ map: mapRef.current, position: toLatLng(point), ...options });
       }
     };
-    sync('restaurant', restaurant, { title: restaurantName, label: { text: pickupKind === 'shop' ? 'S' : 'R', color: '#FFFFFF', fontWeight: '700' } });
-    sync('dropoff', dropoff, { title: 'Your delivery location', label: { text: 'You', color: '#FFFFFF', fontWeight: '700', fontSize: '10px' } });
-    sync('rider', rider, {
+    sync('restaurant', restaurant, { title: restaurantName, icon: pinIcon(maps), label: { text: pickupKind === 'shop' ? 'S' : 'R', color: '#FFFFFF', fontWeight: '700' } });
+    sync('dropoff', dropoff, { title: 'Your delivery location', icon: pinIcon(maps), label: { text: 'You', color: '#FFFFFF', fontWeight: '700', fontSize: '10px' } });
+    sync('rider', position?.point ?? null, {
       title: 'Your rider',
       zIndex: 10,
       icon: {
@@ -99,19 +117,27 @@ export function TrackingMap({
         strokeWeight: 3,
       },
     });
-  }, [ready, restaurant, dropoff, rider, restaurantName, pickupKind, isStaleLocation]);
+  }, [ready, restaurant, dropoff, position, restaurantName, pickupKind, isStaleLocation]);
+
+  useEffect(() => {
+    const maps = window.google?.maps;
+    if (!ready || !maps || !mapRef.current) return;
+    lineRef.current ??= new maps.Polyline({ map: mapRef.current, strokeColor: ROUTE_COLOR, strokeWeight: 5 });
+    const points = !route ? [] : phase && position?.along != null ? remainingRoute(route, position.along) : route.points;
+    lineRef.current.setPath(points.map(toLatLng));
+  }, [ready, route, phase, position?.along]);
 
   // Re-frame on pickup or when the rider first appears, not on every GPS tick.
-  const phase = isAfterPickup(deliveryStatus);
   const hasRider = !!rider;
+  const hasRoute = !!route;
   useEffect(() => {
     if (ready) fit();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, phase, hasRider]);
+  }, [ready, phase, hasRider, hasRoute, expanded]);
 
   if (fitPoints.length === 0 || failed) {
     return (
-      <View style={[styles.wrap, styles.empty]}>
+      <View style={[styles.wrap, style, styles.empty]}>
         <Ionicons name="map-outline" size={28} color={colors.textMuted} />
         <Text style={styles.emptyText}>
           {fitPoints.length === 0
@@ -123,22 +149,28 @@ export function TrackingMap({
   }
 
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, style]}>
       <View ref={hostRef} style={StyleSheet.absoluteFill} accessibilityLabel={`Map showing the ${pickupKind}, your delivery location and the rider`} />
 
-      <View style={styles.statusPill} pointerEvents="none">
-        <View style={[styles.statusDot, { backgroundColor: !rider || isStaleLocation ? colors.accent : '#2ECC71' }]} />
-        <Text style={styles.statusText}>{trackingStatusLabel(!!rider, isStaleLocation)}</Text>
-      </View>
-
+      {onToggleExpanded && (
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={expanded ? 'Make map smaller' : 'Make map bigger'}
+          style={[styles.mapButton, styles.expandBtn]}
+          onPress={onToggleExpanded}
+          activeOpacity={0.85}
+        >
+          <Ionicons name={expanded ? 'contract' : 'expand'} size={20} color={colors.textPrimary} />
+        </TouchableOpacity>
+      )}
       <TouchableOpacity
         accessibilityRole="button"
         accessibilityLabel="Recenter map"
-        style={styles.recenterBtn}
+        style={[styles.mapButton, styles.recenterBtn]}
         onPress={fit}
         activeOpacity={0.85}
       >
-        <Ionicons name="locate" size={18} color={colors.primary} />
+        <Ionicons name="locate" size={22} color={colors.primary} />
       </TouchableOpacity>
     </View>
   );
@@ -146,10 +178,8 @@ export function TrackingMap({
 
 const styles = appStyles({
   wrap: {
-    height: TRACKING_MAP_HEIGHT,
-    borderRadius: 18,
     overflow: 'hidden',
-    backgroundColor: '#E3EADF',
+    backgroundColor: '#EBEDEF',
   },
   empty: {
     alignItems: 'center',
@@ -162,37 +192,16 @@ const styles = appStyles({
     color: colors.textSecondary,
     textAlign: 'center',
   },
-  statusPill: {
+  mapButton: {
     position: 'absolute',
-    top: 12,
-    left: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(255,255,255,0.95)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-  },
-  statusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  statusText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  recenterBtn: {
-    position: 'absolute',
-    right: 12,
-    bottom: 12,
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    right: 14,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
+  expandBtn: { top: 14 },
+  recenterBtn: { bottom: 14 },
 });
