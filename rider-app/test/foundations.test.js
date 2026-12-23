@@ -52,6 +52,14 @@ test('a sheet claims the touch at its start, so it can be dragged on Android', (
   assert.match(readFileSync(join(src, 'components/ui/BottomSheet.tsx'), 'utf8'), /onStartShouldSetPanResponder: \(\) => true/);
 });
 
+test('a sheet waits for its window before it shows, and hides again for the next time', () => {
+  const sheet = readFileSync(join(src, 'components/ui/BottomSheet.tsx'), 'utf8');
+  assert.match(sheet, /ready: height > 0 && shown/);
+  assert.match(sheet, /onShow=\{onShow\}/);
+  assert.match(sheet, /!shown && styles\.hidden/);
+  assert.match(sheet, /if \(shown\) setShown\(false\)/);
+});
+
 test('buttons are at least 56 high and tell assistive technology when they are busy', () => {
   const { Button } = load('components/ui/Button.tsx', {
     'react-native': { ActivityIndicator: 'Spinner', Text: 'Text', View: 'View' },

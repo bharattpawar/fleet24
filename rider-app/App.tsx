@@ -1,7 +1,7 @@
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import React, { useRef, useState } from 'react';
-import { View, Text, ActivityIndicator } from 'react-native';
+import { View, Text, ActivityIndicator, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, spacing } from './src/theme/tokens';
 import { RiderAuthProvider, useRiderAuth } from './src/context/RiderAuthContext';
@@ -91,6 +91,7 @@ function RiderTabs() {
   const { activeDelivery, newAssignment, dismissNewAssignment } = useRiderAuth();
   const [currentTab, setCurrentTab] = useState<RiderTab>('home');
   const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
   const lastBackPress = useRef(0);
   const isDelivering = !!activeDelivery;
 
@@ -106,7 +107,8 @@ function RiderTabs() {
     return true;
   });
 
-  const actionHeight = currentTab !== 'home' ? 0 : isDelivering ? DELIVERY_ACTION_HEIGHT : HOME_ACTION_HEIGHT;
+  // The buttons grow with the system text size, so the room for them does too.
+  const actionHeight = (currentTab !== 'home' ? 0 : isDelivering ? DELIVERY_ACTION_HEIGHT : HOME_ACTION_HEIGHT) * Math.max(1, fontScale);
 
   return (
     <View style={styles.container}>
