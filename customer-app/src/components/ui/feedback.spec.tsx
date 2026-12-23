@@ -63,6 +63,17 @@ describe('ConfirmSheet', () => {
     }
   });
 
+  it('claims a touch on its top at once, and closes when dragged far enough', () => {
+    const onConfirm = ask();
+    const top = renderer!.root.findAll((node) => (node.type as any) === 'View' && node.props.onPanResponderRelease)[0].props;
+    expect(top.onStartShouldSetPanResponder()).toBe(true); // Android sends no moves otherwise
+    act(() => top.onPanResponderRelease({}, { dy: 40, vy: 0.1 }));
+    expect(renderer!.root.findAllByType('Modal' as any)).toHaveLength(1);
+    act(() => top.onPanResponderRelease({}, { dy: 120, vy: 0.1 }));
+    expect(renderer!.root.findAllByType('Modal' as any)).toHaveLength(0);
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
   it('asks through the system dialog when no host is mounted', () => {
     confirm({ title: 'Replace Cart?', message: 'Clear it?', confirmLabel: 'Clear & Add', destructive: true, onConfirm: jest.fn() });
     const [title, message, choices] = (Alert.alert as jest.Mock).mock.calls[0];
