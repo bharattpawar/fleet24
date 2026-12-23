@@ -425,15 +425,16 @@ export const RestaurantOrdersScreen: React.FC<{ onNavigateToOutlets?: () => void
 
   return (
     <View style={styles.container}>
-      <KitchenHeader
-        onOutletPress={onNavigateToOutlets}
-        connection={connectionStatus}
-        connectionLabel={`${words.connection}: ${connectionStatus}`}
-        onMenuPress={() => setAlertsSheetVisible(true)}
-        muted={!soundEnabled}
-      />
-
-      <NewOrderStrip alert={newOrderAlert} onView={viewNewOrder} onDismiss={() => setNewOrderBanner(null)} />
+      <View>
+        <KitchenHeader
+          onOutletPress={onNavigateToOutlets}
+          connection={connectionStatus}
+          connectionLabel={`${words.connection}: ${connectionStatus}`}
+          onMenuPress={() => setAlertsSheetVisible(true)}
+          muted={!soundEnabled}
+        />
+        <NewOrderStrip alert={newOrderAlert} onView={viewNewOrder} onDismiss={() => setNewOrderBanner(null)} />
+      </View>
 
       {/* One line at most: old orders matter more than the live connection. */}
       {isStale ? (

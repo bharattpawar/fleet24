@@ -109,6 +109,8 @@ export const borderRadius = {
 };
 
 export const minTouchTarget = 44;
+/** From this text size setting on, rows that put things side by side make more room for words. */
+export const LARGE_TEXT = 1.5;
 
 /** Shadows by height, same as the customer app. Cards in a list use a border instead. */
 export const elevation = {

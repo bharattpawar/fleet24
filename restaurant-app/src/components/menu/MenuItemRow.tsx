@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Image, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Image, Switch, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { appStyles } from '../../theme/appStyles';
-import { borderRadius, colors, spacing } from '../../theme/tokens';
+import { borderRadius, colors, LARGE_TEXT, spacing } from '../../theme/tokens';
 import { MenuItem } from '../../types';
 import { discountedPrice, dishDiscountBadge } from '../../utils/dishDiscount';
 import { VegMark } from './VegMark';
@@ -23,6 +23,8 @@ const rupees = (value: number | string) => `₹${Number(value)}`;
 
 /** Tap the row to edit; the switch on its right is its own target. */
 export function MenuItemRow({ item, grocery, noPhotoLabel, onEdit, onToggle, toggling, toggleDisabled, error }: MenuItemRowProps) {
+  // With very large text the name needs the room more than the photo does.
+  const showPhoto = useWindowDimensions().fontScale < LARGE_TEXT;
   const saved = item.effectiveIsAvailable ?? item.isAvailable;
   // The switch moves at once. If the server says no, the lock ends and it slides back.
   const available = toggling ? !saved : saved;
@@ -42,9 +44,11 @@ export function MenuItemRow({ item, grocery, noPhotoLabel, onEdit, onToggle, tog
           accessibilityRole={onEdit ? 'button' : 'text'}
           accessibilityLabel={`${onEdit ? 'Edit ' : ''}${item.name}, ${rupees(customerPays)}`}
         >
-          <View style={!available && styles.soldOut}>
-            <Photo key={item.imageUrl} uri={item.imageUrl} grocery={grocery} label={noPhotoLabel} />
-          </View>
+          {showPhoto && (
+            <View style={!available && styles.soldOut}>
+              <Photo key={item.imageUrl} uri={item.imageUrl} grocery={grocery} label={noPhotoLabel} />
+            </View>
+          )}
           <View style={styles.words}>
             <View style={styles.nameRow}>
               <View style={styles.mark}><VegMark veg={item.isVeg} /></View>

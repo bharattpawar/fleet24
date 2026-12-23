@@ -11,7 +11,10 @@ export interface NewOrderAlert {
   itemCount: number;
 }
 
-/** Slides down under the header when an order comes in, and stays until someone answers it. */
+/**
+ * Slides down over the header when an order comes in, and stays until someone answers it. It takes no
+ * room of its own: a list that moves under a finger about to press Accept would hit the wrong button.
+ */
 export function NewOrderStrip({ alert, onView, onDismiss }: { alert: NewOrderAlert | null; onView: () => void; onDismiss: () => void }) {
   const { mounted, progress, reduced } = usePresence(alert !== null, {
     enter: motion.duration.bar,
@@ -32,7 +35,7 @@ export function NewOrderStrip({ alert, onView, onDismiss }: { alert: NewOrderAle
           styles.strip,
           reduced
             ? { opacity: progress }
-            : { transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [-56, 0] }) }] },
+            : { transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [-72, 0] }) }] },
         ]}
       >
         <Ionicons name="notifications" size={20} color={colors.surfaceDark} />
@@ -49,8 +52,8 @@ export function NewOrderStrip({ alert, onView, onDismiss }: { alert: NewOrderAle
 }
 
 const styles = appStyles({
-  clip: { overflow: 'hidden' },
-  strip: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingLeft: spacing.md, backgroundColor: colors.limeAccent },
+  clip: { position: 'absolute', top: 0, left: 0, right: 0, minHeight: '100%', zIndex: 1, overflow: 'hidden' },
+  strip: { flexGrow: 1, minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingLeft: spacing.md, backgroundColor: colors.limeAccent },
   text: { flex: 1, paddingVertical: spacing.sm, fontSize: 15, lineHeight: 20, fontWeight: '800', color: colors.surfaceDark },
   view: { minHeight: 44, minWidth: 64, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: 22, backgroundColor: colors.surfaceDark },
   viewText: { fontSize: 14, lineHeight: 20, fontWeight: '800', color: colors.textWhite },

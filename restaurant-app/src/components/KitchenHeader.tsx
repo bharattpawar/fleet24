@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, Switch, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { borderRadius, colors, spacing } from '../theme/tokens';
+import { borderRadius, colors, LARGE_TEXT, spacing } from '../theme/tokens';
 import { useRestaurantAuth } from '../context/RestaurantAuthContext';
 import { appStyles } from '../theme/appStyles';
 
@@ -27,17 +27,19 @@ const DOTS: Record<ConnectionStatus, string> = {
 /** One dark row: who you are, whether orders are live, and the switch that takes orders. */
 export const KitchenHeader: React.FC<KitchenHeaderProps> = ({ onOutletPress, connection, connectionLabel, onMenuPress, muted }) => {
   const { activeOutlet, toggleOrderAcceptance, permissions } = useRestaurantAuth();
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const roomy = width >= 650;
+  // With very large text the outlet name gets a line of its own.
+  const stacked = fontScale >= LARGE_TEXT && !roomy;
   const isOutletActive = activeOutlet?.isActive ?? false;
   const isAccepting = isOutletActive && (activeOutlet?.isAcceptingOrders ?? false);
   const canToggle = permissions.canToggleOrderAcceptance && isOutletActive;
 
   return (
     <View style={styles.block}>
-      <View style={styles.row}>
+      <View style={[styles.row, stacked && styles.rowStacked]}>
         <TouchableOpacity
-          style={styles.outlet}
+          style={[styles.outlet, stacked && styles.outletStacked]}
           onPress={onOutletPress}
           activeOpacity={0.8}
           accessibilityRole="button"
@@ -91,7 +93,9 @@ export const KitchenHeader: React.FC<KitchenHeaderProps> = ({ onOutletPress, con
 const styles = appStyles({
   block: { backgroundColor: colors.surfaceDark, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   row: { width: '100%', maxWidth: 1600, minHeight: 48, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  rowStacked: { flexWrap: 'wrap', justifyContent: 'space-between' },
   outlet: { flex: 1, minWidth: 0, minHeight: 48, justifyContent: 'center' },
+  outletStacked: { flexGrow: 1, flexShrink: 0, flexBasis: '100%' },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   name: { color: colors.textWhite, fontSize: 18, lineHeight: 23, fontWeight: '800' },
   sub: { color: colors.onPrimaryMuted, fontSize: 13, lineHeight: 18, fontWeight: '600' },

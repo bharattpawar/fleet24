@@ -41,7 +41,7 @@ function harness({ width = 360, mocks = {} } = {}) {
   };
   const packages = {
     react: { ...React, default: React },
-    'react-native': { ...native, useWindowDimensions: () => ({ width, height: 800 }) },
+    'react-native': { ...native, useWindowDimensions: () => ({ width, height: 800, fontScale: 1 }) },
     '@expo/vector-icons': { Ionicons: 'Icon' },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }), SafeAreaView: 'View' },
     ...mocks,
