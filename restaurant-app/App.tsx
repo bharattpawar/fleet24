@@ -157,11 +157,7 @@ const MainNavigator: React.FC = () => {
           <RestaurantMenuScreen onNavigateToOutlets={() => setCurrentTab('outlets')} />
         )}
         {currentTab === 'outlets' && (
-          <RestaurantOutletsScreen
-            onOutletSelected={() => setCurrentTab('orders')}
-            onNavigateToKitchen={() => setCurrentTab('orders')}
-            onNavigateToMenu={() => setCurrentTab('menu')}
-          />
+          <RestaurantOutletsScreen onOutletSelected={() => setCurrentTab('orders')} />
         )}
         {currentTab === 'profile' && (
           <RestaurantProfileScreen onNavigateToOutlets={() => setCurrentTab('outlets')} />

@@ -20,6 +20,8 @@ interface BottomSheetProps {
   footer?: React.ReactNode;
   /** Long forms use the whole allowed height, so the sheet does not jump as fields appear. */
   full?: boolean;
+  /** Where the content starts, for a long list with a choice already made in it. */
+  startAt?: number;
   children?: React.ReactNode;
 }
 
@@ -37,7 +39,7 @@ export function BottomSheet(props: BottomSheetProps) {
   return <SheetContent {...props} progress={progress} reduced={reduced} height={height} onHeight={setHeight} />;
 }
 
-function SheetContent({ title, onClose, footer, full, children, progress, reduced, height, onHeight }: BottomSheetProps & {
+function SheetContent({ title, onClose, footer, full, startAt, children, progress, reduced, height, onHeight }: BottomSheetProps & {
   progress: Animated.Value;
   reduced: boolean;
   height: number;
@@ -46,6 +48,8 @@ function SheetContent({ title, onClose, footer, full, children, progress, reduce
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   const titleRef = useRef<React.ComponentRef<typeof Text>>(null);
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const started = useRef(false);
   const [drag] = useState(() => new Animated.Value(0));
 
   const pan = useMemo(() => {
@@ -103,7 +107,17 @@ function SheetContent({ title, onClose, footer, full, children, progress, reduce
               </TouchableOpacity>
             </View>
           </View>
-          <ScrollView style={[styles.body, full && styles.bodyFull]} contentContainerStyle={styles.bodyContent} bounces={false} keyboardShouldPersistTaps="handled">
+          <ScrollView
+            ref={scroll}
+            onContentSizeChange={() => {
+              if (startAt && !started.current) scroll.current?.scrollTo({ y: startAt, animated: false });
+              started.current = true;
+            }}
+            style={[styles.body, full && styles.bodyFull]}
+            contentContainerStyle={styles.bodyContent}
+            bounces={false}
+            keyboardShouldPersistTaps="handled"
+          >
             {children}
           </ScrollView>
           {footer ? <View style={styles.footer}>{footer}</View> : null}
