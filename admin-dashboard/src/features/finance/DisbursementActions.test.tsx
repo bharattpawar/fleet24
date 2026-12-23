@@ -40,6 +40,8 @@ describe('Payout actions', () => {
     openPayouts();
     fireEvent.click(await screen.findByRole('button', { name: 'View details' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
+    expect(disbursementsApi.approvePayout).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Approve now' }));
     await waitFor(() => expect(disbursementsApi.approvePayout).toHaveBeenCalledWith(id));
     expect(await screen.findByRole('button', { name: 'Record bank payment' })).toBeInTheDocument();
   });
@@ -52,8 +54,10 @@ describe('Payout actions', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'View details' }));
     fireEvent.change(await screen.findByLabelText(/bank reference/i), { target: { value: ' UTR123 ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Record bank payment' }));
+    expect(disbursementsApi.processPayout).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, it is paid' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Payout must be approved first');
-    fireEvent.click(screen.getByRole('button', { name: 'Record bank payment' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, it is paid' }));
     await waitFor(() => expect(disbursementsApi.processPayout).toHaveBeenLastCalledWith(id, 'UTR123'));
   });
 });
