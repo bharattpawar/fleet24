@@ -7,3 +7,16 @@ export function Fields({ fields }: { fields: [string, ReactNode][] }) {
     </div>
   ))}</dl>;
 }
+
+/** One titled block inside a drawer or a detail page. */
+export function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="rounded-lg border border-[#E0E9E2] p-4">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-bold">{title}</h3>
+        {aside}
+      </div>
+      {children}
+    </section>
+  );
+}

@@ -27,7 +27,7 @@ export function FilterTabs<T extends string>({ label, tabs, value, onChange }: {
 
 export function SearchBox({ label, placeholder, value, onChange }: { label: string; placeholder: string; value: string; onChange: (value: string) => void }) {
   return (
-    <div className="relative w-full sm:w-72">
+    <div className="relative w-full sm:w-auto sm:min-w-52 sm:max-w-72 sm:flex-1">
       <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#5F6E66]" aria-hidden="true" />
       <input type="search" aria-label={label} placeholder={placeholder} value={value} onChange={event => onChange(event.target.value)} className="admin-control admin-search w-full" />
     </div>
