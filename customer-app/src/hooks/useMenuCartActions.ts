@@ -1,9 +1,11 @@
 import { Alert } from 'react-native';
 import type { CartData } from '../context/CartContext';
-import type { AddItemDetails } from '../context/cartSync';
+import { CartMutationFailed, type AddItemDetails } from '../context/cartSync';
 import type { MenuItemData } from '../components/MenuItemCard';
 import { promptUnconfirmedAdd } from './promptUnconfirmedAdd';
 import { UnconfirmedAddError } from '../context/unconfirmedAdds';
+import { confirm } from '../components/ui/ConfirmSheet';
+import { showToast } from '../components/ui/Toast';
 
 interface MenuOutlet {
   id: string;
@@ -33,7 +35,7 @@ interface CartActions {
  */
 export function useMenuCartActions(outlet: MenuOutlet, { cart, addItem, updateQuantity, removeItem, clearCart, retryConfirmation }: CartActions) {
   const reportCartFailure = (err: unknown) => {
-    Alert.alert('Could not update your cart', err instanceof Error && err.message ? err.message : 'Please try again.');
+    showToast({ title: 'Could not update your cart', message: err instanceof Error && err.message ? err.message : 'Please try again.' });
   };
 
   /** Offers retry (same id) or an explicitly separate extra one; never a silent second add. */
@@ -62,27 +64,25 @@ export function useMenuCartActions(outlet: MenuOutlet, { cart, addItem, updateQu
       }
       const msg = err instanceof Error ? err.message : '';
       if ((err as { code?: string })?.code === 'CART_OUTLET_CONFLICT' || msg.includes('another outlet')) {
-        Alert.alert(
-          'Replace Cart?',
-          'Your cart has items from another outlet. Do you want to clear your cart and add this item?',
-          [
-            { text: 'Cancel', style: 'cancel' },
-            {
-              text: 'Clear & Add',
-              style: 'destructive',
-              onPress: async () => {
-                try {
-                  await clearCart();
-                  await addItem(outlet.id, item.id, 1, itemDetails);
-                } catch (replaceErr) {
-                  reportCartFailure(replaceErr);
-                }
-              },
-            },
-          ],
-        );
+        confirm({
+          title: 'Replace Cart?',
+          message: 'Your cart has items from another outlet. Do you want to clear your cart and add this item?',
+          confirmLabel: 'Clear & Add',
+          destructive: true,
+          onConfirm: async () => {
+            try {
+              await clearCart();
+              await addItem(outlet.id, item.id, 1, itemDetails);
+            } catch (replaceErr) {
+              reportCartFailure(replaceErr);
+            }
+          },
+        });
+      } else if (err instanceof CartMutationFailed && err.outcomeWasUnknown) {
+        // It may still be in the cart, so this one has to be read, not just glimpsed.
+        Alert.alert('Unable to add item', msg);
       } else {
-        Alert.alert('Unable to add item', msg || 'Please try again.');
+        showToast({ title: 'Unable to add item', message: msg || 'Please try again.' });
       }
     }
   };
