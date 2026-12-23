@@ -1,6 +1,6 @@
 import { appStyles } from '../theme/appStyles';
 import React from 'react';
-import { View, Text, TouchableOpacity } from 'react-native';
+import { View, Text } from 'react-native';
 import { colors } from '../theme/tokens';
 import { ExplorePhoto } from './ExplorePhoto';
 import { VegBadge } from './VegBadge';
@@ -59,7 +59,7 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
   const hasDiscount = strikePrice != null;
 
   return (
-    <View style={[styles.card, !isAvailable && styles.disabledCard]}>
+    <View style={styles.card}>
       {/* Left Info Column */}
       <View style={styles.infoCol}>
         <View style={styles.badgeRow}>
@@ -105,36 +105,20 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
 
       {/* Right Photo & Action Column */}
       <View style={styles.actionCol}>
-        <View style={styles.imageContainer}>
+        <View style={[styles.imageContainer, !isAvailable && styles.unavailablePhoto]}>
           <ExplorePhoto key={item.imageUrl} uri={item.imageUrl} />
         </View>
 
         {/* Floating Add Button / Stepper */}
         <View style={styles.buttonWrapper}>
-          {isAvailable ? (
-            quantityInCart > 0 ? (
-              <QuantityStepper
-                quantity={quantityInCart}
-                onIncrement={onIncrement}
-                onDecrement={onDecrement}
-              />
-            ) : (
-              <TouchableOpacity
-                style={styles.addBtn}
-                accessibilityRole="button"
-                accessibilityLabel={`Add ${item.name} to cart`}
-                activeOpacity={0.85}
-                onPress={onAdd}
-              >
-                <Text style={styles.addBtnText}>Add</Text>
-                <Ionicons name="add" size={14} color={colors.primary} style={styles.addBtnPlus} />
-              </TouchableOpacity>
-            )
-          ) : (
-            <View style={styles.disabledBtn}>
-              <Text style={styles.disabledBtnText}>Unavailable</Text>
-            </View>
-          )}
+          <QuantityStepper
+            itemName={item.name}
+            quantity={quantityInCart}
+            onAdd={onAdd}
+            onIncrement={onIncrement}
+            onDecrement={onDecrement}
+            unavailableLabel={isAvailable ? undefined : isOutletOpen ? 'Out of stock' : 'Closed'}
+          />
         </View>
       </View>
     </View>
@@ -143,7 +127,8 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
 
 const styles = appStyles({
   card: { flexDirection: 'row', backgroundColor: colors.surface, padding: 16, marginBottom: 12, borderRadius: 20, borderWidth: 1, borderColor: colors.border, alignItems: 'flex-start', boxShadow: '0px 4px 16px rgba(25,59,44,0.04)' },
-  disabledCard: { opacity: 0.65 },
+  // Only the photo fades: the words must stay readable.
+  unavailablePhoto: { opacity: 0.45 },
   infoCol: { flex: 1, minWidth: 0, paddingRight: 18 },
   badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
   discountTag: { backgroundColor: '#EAF5ED', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
@@ -157,10 +142,5 @@ const styles = appStyles({
   unavailableText: { flex: 1, fontSize: 11, color: '#8B5149' },
   actionCol: { width: 116, alignItems: 'center', paddingBottom: 2 },
   imageContainer: { width: 116, height: 116, borderRadius: 18, overflow: 'hidden', backgroundColor: '#F3F4F1' },
-  buttonWrapper: { marginTop: -14, zIndex: 5 },
-  addBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D8E5DC', borderRadius: 12, minHeight: 44, minWidth: 98, boxShadow: '0px 3px 10px rgba(20, 55, 30, 0.09)' },
-  addBtnText: { fontSize: 16, fontWeight: '800', color: colors.primary },
-  addBtnPlus: { marginLeft: 10 },
-  disabledBtn: { backgroundColor: '#F0F1EE', borderRadius: 10, padding: 10 },
-  disabledBtnText: { fontSize: 11, color: '#737773' },
+  buttonWrapper: { marginTop: -18, zIndex: 5 },
 });

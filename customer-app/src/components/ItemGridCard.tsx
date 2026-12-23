@@ -1,6 +1,5 @@
 import React from 'react';
-import { Text, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Text, View } from 'react-native';
 import { appStyles } from '../theme/appStyles';
 import { colors } from '../theme/tokens';
 import { HomeImage } from './home/HomeImage';
@@ -14,8 +13,8 @@ export function ItemGridCard({ item, quantityInCart, onAdd, onIncrement, onDecre
   const isAvailable = item.effectiveIsAvailable && isOutletOpen;
   const { price, strikePrice } = menuItemPrices(item);
   return (
-    <View style={[styles.card, { width }, !isAvailable && styles.disabledCard]}>
-      <View style={styles.photo}>
+    <View style={[styles.card, { width }]}>
+      <View style={[styles.photo, !isAvailable && styles.unavailablePhoto]}>
         <HomeImage source={item.imageUrl} alt={item.name} fit="contain" />
         {strikePrice != null && <Text style={styles.discount}>{item.discountLabel || 'OFFER'}</Text>}
       </View>
@@ -27,25 +26,23 @@ export function ItemGridCard({ item, quantityInCart, onAdd, onIncrement, onDecre
           {strikePrice != null && <Text style={styles.strikePrice}>{rupees(strikePrice)}</Text>}
         </View>
       </View>
-      <View style={styles.action}>
-        {!isAvailable ? (
-          <View style={styles.unavailable}><Text style={styles.unavailableText}>{isOutletOpen ? 'Out of stock' : 'Shop closed'}</Text></View>
-        ) : quantityInCart > 0 ? (
-          <QuantityStepper itemName={item.name} quantity={quantityInCart} onIncrement={onIncrement} onDecrement={onDecrement} />
-        ) : (
-          <TouchableOpacity style={styles.add} activeOpacity={0.85} onPress={onAdd} accessibilityRole="button" accessibilityLabel={`Add ${item.name} to cart`}>
-            <Text style={styles.addText}>Add</Text>
-            <Ionicons name="add" size={14} color={colors.primary} />
-          </TouchableOpacity>
-        )}
-      </View>
+      <QuantityStepper
+        fill
+        itemName={item.name}
+        quantity={quantityInCart}
+        onAdd={onAdd}
+        onIncrement={onIncrement}
+        onDecrement={onDecrement}
+        unavailableLabel={isAvailable ? undefined : isOutletOpen ? 'Out of stock' : 'Closed'}
+      />
     </View>
   );
 }
 
 const styles = appStyles({
   card: { backgroundColor: colors.surface, padding: 12, gap: 10, borderRadius: 20, borderWidth: 1, borderColor: colors.border, boxShadow: '0px 4px 16px rgba(25,59,44,0.04)' },
-  disabledCard: { opacity: 0.65 },
+  // Only the photo fades: the words must stay readable.
+  unavailablePhoto: { opacity: 0.45 },
   photo: { width: '100%', height: 104, borderRadius: 14, overflow: 'hidden', backgroundColor: colors.surfaceGreen },
   discount: { position: 'absolute', top: 6, left: 6, backgroundColor: '#EAF5ED', color: colors.primary, fontSize: 11, fontWeight: '700', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, overflow: 'hidden' },
   details: { flexGrow: 1 },
@@ -54,9 +51,4 @@ const styles = appStyles({
   priceRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 6, marginTop: 4 },
   price: { fontSize: 14, lineHeight: 20, fontWeight: '700', color: colors.textPrimary },
   strikePrice: { fontSize: 12, color: colors.textSecondary, textDecorationLine: 'line-through' },
-  action: { minHeight: 44, justifyContent: 'center' },
-  add: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: '#D8E5DC', backgroundColor: colors.surface, boxShadow: '0px 3px 10px rgba(20, 55, 30, 0.09)' },
-  addText: { fontSize: 16, fontWeight: '800', color: colors.primary },
-  unavailable: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#F0F1EE' },
-  unavailableText: { fontSize: 12, color: '#5F6561' },
 });
