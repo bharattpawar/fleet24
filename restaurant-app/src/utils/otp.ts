@@ -15,3 +15,6 @@ export function secondsRemaining(deadline: number, now: number): number {
 export function canVerifyOtp(code: string, expiresAt: number, now: number): boolean {
   return /^\d{6}$/.test(code) && now < expiresAt;
 }
+
+/** 272 seconds read as "4:32". */
+export const countdown = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;

@@ -167,3 +167,42 @@ export function toggleCuisine(selected: string[], cuisine: string): string[] {
   if (selected.length >= MAX_CUISINES) return selected;
   return [...selected, cuisine];
 }
+
+/** The form is filled in five steps. Fields are in the order they are shown, so the first mistake is the top one. */
+export const REGISTRATION_STEPS = [
+  { key: 'details', fields: ['vertical', 'restaurantName', 'cuisines', 'contactPhone'] },
+  { key: 'address', fields: ['outletAddress', 'latitude', 'longitude'] },
+  { key: 'owner', fields: ['ownerName', 'ownerEmail'] },
+  { key: 'papers', fields: ['fssaiNumber', 'fssaiExpiry', 'panNumber', 'gstin'] },
+  { key: 'bank', fields: ['bankAccountHolder', 'bankAccountNumber', 'bankAccountNumberConfirm', 'bankIfsc'] },
+] as const satisfies ReadonlyArray<{ key: string; fields: ReadonlyArray<keyof RestaurantRegistrationForm> }>;
+
+/** The step and field to fix first, looking at one step or at all of them. */
+export function firstMistake(errors: RestaurantFormErrors, onlyStep?: number): { step: number; field: keyof RestaurantRegistrationForm } | null {
+  for (let step = 0; step < REGISTRATION_STEPS.length; step += 1) {
+    if (onlyStep !== undefined && step !== onlyStep) continue;
+    const field = REGISTRATION_STEPS[step].fields.find((key) => errors[key]);
+    if (field) return { step, field };
+  }
+  return null;
+}
+
+/** Only the last four digits are ever shown back. */
+export const maskAccountNumber = (value: string): string => `•••• ${noSpaces(value).slice(-4)}`;
+
+/** What the review step shows for each form step. Empty optional fields are left out. */
+export function reviewRows(form: RestaurantRegistrationForm, nameLabel: string): Array<Array<{ label: string; value: string }>> {
+  const rows: Array<Array<[string, string]>> = [
+    [
+      ['Type', form.vertical === 'grocery' ? 'Grocery shop' : 'Restaurant'],
+      [nameLabel, form.restaurantName],
+      ['Cuisines', form.vertical === 'grocery' ? '' : form.cuisines.join(', ')],
+      ['Outlet phone', form.contactPhone],
+    ],
+    [['Address', form.outletAddress]],
+    [['Owner', form.ownerName], ['Email', form.ownerEmail]],
+    [['FSSAI licence', form.fssaiNumber], ['Valid until', form.fssaiExpiry], ['PAN', form.panNumber.toUpperCase()], ['GSTIN', form.gstin.toUpperCase()]],
+    [['Account holder', form.bankAccountHolder], ['Account number', maskAccountNumber(form.bankAccountNumber)], ['IFSC', form.bankIfsc.toUpperCase()]],
+  ];
+  return rows.map((step) => step.filter(([, value]) => value.trim()).map(([label, value]) => ({ label, value: value.trim() })));
+}
