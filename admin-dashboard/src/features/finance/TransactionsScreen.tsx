@@ -1,7 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
-import { X } from 'lucide-react';
+import { Badge, type BadgeTone } from '@/components/ui/Badge';
+import { RecordDrawer } from '@/components/ui/Dialog';
+import { Fields } from '@/components/ui/Fields';
+import { EmptyNote, ErrorNote, LoadingNote, Pager } from '@/components/ui/ListTools';
+import { ist, money, sentence } from '@/lib/format';
 import { transactionsApi, type RefundStatus } from '@/lib/api/transactions';
 import type { PaymentStatus } from '@/types/orders';
 import { OrderDetailDrawer } from '@/features/orders/components/OrderDetailDrawer';
@@ -9,42 +13,11 @@ import { OrderStatusBadge } from '@/features/orders/components/OrderStatusBadge'
 
 const paymentStatuses: PaymentStatus[] = ['pending', 'captured', 'failed', 'cancelled', 'expired', 'refunded', 'partially_refunded'];
 const refundStatuses: RefundStatus[] = ['pending', 'processed', 'failed'];
-export const ist = (date: string | null) => date ? new Date(date).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : '—';
-export const money = (amount: string | number, currency: string) => new Intl.NumberFormat('en-IN', { style: 'currency', currency }).format(Number(amount));
 const paymentLink = (id: string) => `/finance/payments?record=${id}`;
 const refundLink = (id: string) => `/finance/refunds?record=${id}`;
 
-function RefundBadge({ status }: { status: RefundStatus }) {
-  const color = { pending: 'bg-amber-100 text-amber-900', processed: 'bg-emerald-100 text-emerald-900', failed: 'bg-red-100 text-red-900' }[status];
-  return <span className={`rounded-full px-2 py-1 text-xs capitalize ${color}`}>{status}</span>;
-}
-
-export function RecordDrawer({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    return () => element?.close();
-  }, []);
-  return (
-    <dialog ref={dialog} aria-label={title} onCancel={(event) => { event.preventDefault(); close(); }}
-      className="fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-dvh w-full max-w-xl border-l border-[#E0E9E2] bg-white text-[#17211B] backdrop:bg-black/40">
-      <header className="sticky top-0 flex items-center justify-between border-b border-[#E0E9E2] bg-white p-5">
-        <h2 className="text-lg font-bold">{title}</h2>
-        <button className="admin-control" aria-label="Close details" onClick={close}><X size={18} /></button>
-      </header>
-      <div className="space-y-4 p-5">{children}</div>
-    </dialog>
-  );
-}
-
-export function Fields({ fields }: { fields: [string, ReactNode][] }) {
-  return <dl className="divide-y divide-[#E0E9E2]">{fields.map(([label, value]) => (
-    <div key={label} className="grid grid-cols-2 gap-3 py-2 text-sm">
-      <dt className="text-slate-600">{label}</dt><dd className="break-words">{value ?? '—'}</dd>
-    </div>
-  ))}</dl>;
-}
+const REFUND_TONE: Record<RefundStatus, BadgeTone> = { pending: 'wait', processed: 'good', failed: 'bad' };
+const RefundBadge = ({ status }: { status: RefundStatus }) => <Badge tone={REFUND_TONE[status]}>{sentence(status)}</Badge>;
 
 function TransactionDetail({ mode, id, close, openOrder }: {
   mode: 'payments' | 'refunds'; id: string; close: () => void; openOrder: (id: string) => void;
@@ -57,8 +30,8 @@ function TransactionDetail({ mode, id, close, openOrder }: {
   const record = query.data;
   return (
     <RecordDrawer title={mode === 'payments' ? 'Payment details' : 'Refund details'} close={close}>
-      {query.isPending && <p role="status">Loading details…</p>}
-      {query.isError && <p role="alert">Could not load this record. <button className="admin-control" onClick={() => query.refetch()}>Retry</button></p>}
+      {query.isPending && <LoadingNote>Loading details…</LoadingNote>}
+      {query.isError && <ErrorNote onRetry={() => query.refetch()}>Could not load this record.</ErrorNote>}
       {record && (
         <div className="flex flex-wrap gap-2">
           <button className="admin-control" onClick={() => openOrder(record.orderId)}>Open order {record.orderNumber}</button>
@@ -127,7 +100,7 @@ export function TransactionsScreen({ mode }: { mode: 'payments' | 'refunds' }) {
   const outlets = useQuery({ queryKey: ['finance', 'outlets'], queryFn: transactionsApi.outlets, enabled: payments });
   const query = payments ? paymentQuery : refundQuery;
   const headings = payments
-    ? ['Order', 'Customer', 'Restaurant / outlet', 'Payment amount', 'Currency', 'Status', 'Paid at (IST)', '']
+    ? ['Order', 'Customer', 'Restaurant / outlet', 'Amount', 'Status', 'Paid at (IST)', '']
     : ['Order', 'Refund amount', 'Status', 'Reason', 'Created at (IST)', 'Provider reference', 'Review', ''];
 
   const updateFilter = (setter: (value: string) => void) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
@@ -147,7 +120,7 @@ export function TransactionsScreen({ mode }: { mode: 'payments' | 'refunds' }) {
           <label className="grid gap-1 text-xs font-semibold">Status
             <select className="admin-control" value={status} onChange={updateFilter(setStatus)}>
               <option value="">All statuses</option>
-              {(payments ? paymentStatuses : refundStatuses).map((value) => <option key={value} value={value}>{value.replaceAll('_', ' ')}</option>)}
+              {(payments ? paymentStatuses : refundStatuses).map((value) => <option key={value} value={value}>{sentence(value)}</option>)}
             </select>
           </label>
           <label className="grid gap-1 text-xs font-semibold">Created from
@@ -170,27 +143,27 @@ export function TransactionsScreen({ mode }: { mode: 'payments' | 'refunds' }) {
         {outlets.isError && <p role="alert" className="mt-2 text-sm">Could not load outlets. <button className="admin-control" onClick={() => outlets.refetch()}>Retry outlets</button></p>}
       </div>
       {invalidDates ? <p className="admin-panel p-4" role="alert">The start date must be on or before the end date.</p>
-        : query.isPending ? <p className="admin-panel p-4" role="status">Loading {mode}…</p>
-        : query.isError ? <p className="admin-panel p-4" role="alert">Could not load {mode}. <button className="admin-control" onClick={() => query.refetch()}>Retry</button></p>
+        : query.isPending ? <div className="admin-panel"><LoadingNote>Loading {mode}…</LoadingNote></div>
+        : query.isError ? <div className="admin-panel"><ErrorNote onRetry={() => query.refetch()}>Could not load {mode}.</ErrorNote></div>
         : <div className="admin-panel">
-          {query.data.data.length === 0 ? <p className="p-5 text-sm">No {mode} match these filters.</p> : (
+          {query.data.data.length === 0 ? <EmptyNote title={`No ${mode} match these filters`}>Try another status or a wider date range.</EmptyNote> : (
             <div className="overflow-x-auto">
               <table className="w-full text-left">
-                <thead className="border-b border-[#E0E9E2] bg-[#F5F8F5]"><tr>{headings.map((heading) => <th key={heading} scope="col" className="px-3">{heading || <span className="sr-only">Details</span>}</th>)}</tr></thead>
+                <thead className="border-b border-[#E0E9E2] bg-[#F5F8F5]"><tr>{headings.map((heading) => <th key={heading} scope="col" className={heading.endsWith('mount') ? 'num' : undefined}>{heading || <span className="sr-only">Details</span>}</th>)}</tr></thead>
                 <tbody className="divide-y divide-[#E0E9E2]">
                   {payments ? paymentQuery.data?.data.map((row) => (
-                    <tr key={row.id} className="[&>td]:px-3">
+                    <tr key={row.id}>
                       <td>{row.orderNumber}</td><td>{row.customer || row.customerPhone}</td>
                       <td>{row.restaurant}<br /><span className="text-slate-600">{row.outlet}</span></td>
-                      <td>{money(row.amount, row.currency)}</td><td>{row.currency}</td>
+                      <td className="num font-semibold">{money(row.amount, row.currency)}</td>
                       <td><OrderStatusBadge type="payment" status={row.status} /></td><td>{ist(row.paidAt)}</td>
                       <td><Link className="text-[#24533F] underline" to={paymentLink(row.id)}>Details</Link></td>
                     </tr>
                   )) : refundQuery.data?.data.map((row) => (
-                    <tr key={row.id} className="[&>td]:px-3">
-                      <td>{row.orderNumber}</td><td>{money(row.amount, row.currency)}</td><td><RefundBadge status={row.status} /></td>
+                    <tr key={row.id}>
+                      <td>{row.orderNumber}</td><td className="num font-semibold">{money(row.amount, row.currency)}</td><td><RefundBadge status={row.status} /></td>
                       <td className="max-w-64 break-words">{row.reason}</td><td>{ist(row.createdAt)}</td>
-                      <td className="break-all">{row.providerRefundId || '—'}</td><td>{row.isManualReviewRequired ? 'Needs review' : '—'}</td>
+                      <td className="break-all">{row.providerRefundId || '—'}</td><td>{row.isManualReviewRequired ? <Badge tone="wait">Needs review</Badge> : '—'}</td>
                       <td><Link className="text-[#24533F] underline" to={refundLink(row.id)}>Details</Link></td>
                     </tr>
                   ))}
@@ -198,13 +171,7 @@ export function TransactionsScreen({ mode }: { mode: 'payments' | 'refunds' }) {
               </table>
             </div>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E0E9E2] p-3 text-sm">
-            <span>{query.data.total} records · Page {page} of {Math.max(1, query.data.totalPages)}</span>
-            <div className="flex gap-2">
-              <button className="admin-control" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
-              <button className="admin-control" disabled={page >= query.data.totalPages} onClick={() => setPage(page + 1)}>Next</button>
-            </div>
-          </div>
+          <Pager page={page} totalPages={query.data.totalPages} count={`${query.data.total} ${mode}`} onPage={setPage} />
         </div>}
       {orderId ? <OrderDetailDrawer orderId={orderId} readOnly onClose={() => setParams(recordId ? { record: recordId } : {})} />
         : recordId && <TransactionDetail mode={mode} id={recordId} close={() => setParams({})}

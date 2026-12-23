@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { teamApi } from '@/lib/api/team';
 import { apiErrorMessage } from '@/lib/api/disbursements';
-import { ist } from '@/features/finance/TransactionsScreen';
+import { ist } from '@/lib/format';
 import { useAdminAuth } from '@/features/auth/AdminAuthContext';
 
 /** Who can sign in to the admin dashboard; add or remove admins. */
@@ -47,7 +47,7 @@ export function TeamScreen() {
         </p>
         <div className="flex flex-wrap gap-2">
           <input className="admin-control min-w-[260px] flex-1" value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder="name@gmail.com or 98765 43210" aria-label="Email or phone" required />
-          <button className="admin-control bg-[#24533F] text-white" disabled={grant.isPending || !identifier.trim()}>Give admin access</button>
+          <button className="admin-primary" disabled={grant.isPending || !identifier.trim()}>Give admin access</button>
         </div>
         {message && <p role={message.ok ? 'status' : 'alert'} className={`text-sm ${message.ok ? 'text-[#24533F]' : 'text-red-700'}`}>{message.text}</p>}
       </form>
@@ -67,7 +67,7 @@ export function TeamScreen() {
                   </div>
                   {a.userId !== myId && (
                     <button
-                      className="admin-control text-red-700"
+                      className="admin-control admin-danger-outline"
                       disabled={revoke.isPending}
                       onClick={() => {
                         if (window.confirm(`Remove admin access for ${a.fullName || a.email || a.phone}? They will be signed out.`)) revoke.mutate(a.userId);

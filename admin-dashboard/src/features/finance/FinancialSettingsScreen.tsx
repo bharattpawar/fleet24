@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { financialSettingsApi, type SettingsPayload, type SettingsVersion } from '@/lib/api/financialSettings';
-import { Fields, RecordDrawer, ist, money } from './TransactionsScreen';
+import { RecordDrawer } from '@/components/ui/Dialog';
+import { Fields } from '@/components/ui/Fields';
+import { ist, money } from '@/lib/format';
 import { riderTables, sections, type SettingsField } from './settingsFields';
 
 type Values = Record<string, string>;

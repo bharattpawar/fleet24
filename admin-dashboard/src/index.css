@@ -112,6 +112,9 @@ body {
 .admin-content :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):focus { border-color: var(--admin-green-mid); box-shadow: 0 0 0 3px #3f7d5c26; outline: none; }
 .admin-content table { min-width: 640px; font-size: var(--fs-md); border-collapse: collapse; }
 .admin-content thead { color: var(--admin-muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .5px; background: #F8FAF6; }
+/* Small tables inside a card: no forced width, so they do not spill out of it. */
+.admin-content table.admin-table-fit { min-width: 0; }
+.admin-content :is(td, th).num { text-align: right; white-space: nowrap; }
 .admin-content th { font-weight: 650; text-align: left; white-space: nowrap; }
 .admin-content :is(td, th) { padding: 9px var(--sp-3); }
 .admin-content tbody tr + tr { border-top: 1px solid var(--admin-border); }
@@ -123,12 +126,36 @@ body {
 .admin-content .admin-panel > h2 { font-size: var(--fs-lg); line-height: 1.25; font-weight: 700; letter-spacing: -.2px; color: var(--admin-ink); }
 .admin-content :is(h1, h2, h3):not(.sr-only) { text-wrap: balance; }
 
-/* Buttons */
-.admin-control, .admin-primary { border: 1px solid var(--admin-border); border-radius: var(--r-md); min-height: var(--control-h); padding: 5px var(--sp-3); background: var(--admin-surface); font-size: var(--fs-md); }
-.admin-primary { display: inline-flex; align-items: center; gap: 6px; background: var(--admin-green); border-color: var(--admin-green); color: white; font-weight: 650; cursor: pointer; }
-.admin-control:hover:not(:disabled) { border-color: var(--admin-border-strong); background: var(--admin-canvas); }
+/* Buttons. These rules win over Tailwind colour utilities, so pick a class here instead of adding bg-/text- to one. */
+.admin-control, .admin-primary, .admin-danger { border: 1px solid var(--admin-border); border-radius: var(--r-md); min-height: var(--control-h); padding: 5px var(--sp-3); background: var(--admin-surface); font-size: var(--fs-md); }
+:is(button, a, label).admin-control, .admin-primary, .admin-danger { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-weight: 600; line-height: 1.3; text-align: center; cursor: pointer; }
+:is(button, a, label).admin-control { border-color: var(--admin-border-strong); }
+.admin-primary { background: var(--admin-green); border-color: var(--admin-green); color: white; font-weight: 650; }
+.admin-danger { background: #9A2B1F; border-color: #9A2B1F; color: white; font-weight: 650; }
+/* Opens a confirmation: quieter than the button that does the damage. */
+.admin-danger-outline { color: #9A2B1F; }
+.admin-small { min-height: 28px; padding: 2px var(--sp-2); font-size: var(--fs-sm); }
+.admin-control:hover:not(:disabled) { border-color: var(--admin-green-mid); background: var(--admin-canvas); }
 .admin-primary:hover:not(:disabled) { background: var(--admin-green-dark); }
-.admin-control:disabled, .admin-primary:disabled { opacity: .55; }
+.admin-danger:hover:not(:disabled) { background: #7C2016; }
+.admin-control:disabled, .admin-primary:disabled, .admin-danger:disabled { opacity: .55; cursor: not-allowed; }
+.admin-content input.admin-search { padding-left: 34px; }
+
+/* Filter tabs */
+.admin-tabs { display: flex; gap: 2px; max-width: 100%; overflow-x: auto; scrollbar-width: thin; padding: 2px; background: var(--admin-surface); border: 1px solid var(--admin-border); border-radius: var(--r-md); }
+.admin-tabs button { flex: none; min-height: 28px; padding: 2px 10px; border-radius: var(--r-sm); color: var(--admin-muted); font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.admin-tabs button:hover { background: var(--admin-canvas); color: var(--admin-ink); }
+.admin-tabs button:is([aria-pressed="true"], [aria-selected="true"]) { background: var(--admin-green); color: white; }
+.admin-shell .admin-tabs button:focus-visible { outline-offset: -2px; }
+.admin-shell .admin-tabs button:is([aria-pressed="true"], [aria-selected="true"]):focus-visible { outline-color: var(--admin-lime); }
+
+/* Status badges: ordinary states stay quiet so the ones that need work stand out. */
+.admin-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border: 1px solid; border-radius: var(--r-sm); font-size: var(--fs-xs); line-height: 1.35; font-weight: 700; white-space: nowrap; }
+.admin-badge[data-tone="good"] { background: #E6F1EA; border-color: #BBD6C6; color: #1F4937; }
+.admin-badge[data-tone="info"] { background: #E3EDFB; border-color: #B7CFF0; color: #1F4680; }
+.admin-badge[data-tone="wait"] { background: #FDF0D2; border-color: #EBCB85; color: #6E4703; }
+.admin-badge[data-tone="bad"] { background: #FBE7E3; border-color: #E9B4AA; color: #8A2318; }
+.admin-badge[data-tone="none"] { background: #F1F4F1; border-color: #D5DED8; color: #4A5750; }
 
 /* Responsive */
 @media (max-width: 1023px) {

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { teamApi } from '@/lib/api/team';
-import { ist } from '@/features/finance/TransactionsScreen';
+import { ist } from '@/lib/format';
 
 const label = (value: string) => value.replaceAll('_', ' ');
 

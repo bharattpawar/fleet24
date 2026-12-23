@@ -4,7 +4,9 @@ import { Link } from 'react-router-dom';
 import { MessageSquareWarning, Star } from 'lucide-react';
 import { ISSUE_LABELS, feedbackApi, type FeedbackFilters, type FeedbackRecord } from '@/lib/api/feedback';
 import { apiErrorMessage } from '@/lib/api/disbursements';
-import { Fields, RecordDrawer, ist, money } from '@/features/finance/TransactionsScreen';
+import { RecordDrawer } from '@/components/ui/Dialog';
+import { Fields } from '@/components/ui/Fields';
+import { ist, money } from '@/lib/format';
 
 function Stars({ value }: { value: number | null }) {
   if (value === null) return <span className="text-slate-500">—</span>;
@@ -91,7 +93,7 @@ function FeedbackDrawer({ record, close }: { record: FeedbackRecord; close: () =
             <textarea className="admin-control" required maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Called the customer, refunded ₹80 for the missing item" />
           </label>
           <p className="text-xs text-slate-600">For a refund, cancel or refund the order from the order page first, then resolve here.</p>
-          <button className="admin-control bg-[#24533F] text-white" disabled={resolve.isPending || !note.trim()}>Mark resolved</button>
+          <button className="admin-primary" disabled={resolve.isPending || !note.trim()}>Mark resolved</button>
           {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         </form>
       )}

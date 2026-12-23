@@ -3,7 +3,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { apiErrorMessage, disbursementsApi, type Payout, type Settlement } from '@/lib/api/disbursements';
 import { restaurantsApi } from '@/lib/api/restaurants';
-import { Fields, RecordDrawer, ist, money } from './TransactionsScreen';
+import { RecordDrawer } from '@/components/ui/Dialog';
+import { Fields } from '@/components/ui/Fields';
+import { ist, money } from '@/lib/format';
 
 const settlementStatuses = ['pending', 'approved', 'processing', 'settled', 'failed'];
 const payoutStatuses = ['requested', 'approved', 'rejected', 'processing', 'processed', 'failed'];
@@ -105,7 +107,7 @@ function DisbursementActions({ kind, record, onDone }: {
   return <section className="space-y-3 rounded-xl border border-[#E0E9E2] bg-[#F5F8F5] p-4">
     <h3 className="font-bold">Actions</h3>
     {needsApproval && <div className="flex flex-wrap gap-2">
-      <button className="admin-control bg-[#24533F] text-white" disabled={mutation.isPending} onClick={() => run('approve')}>Approve</button>
+      <button className="admin-primary" disabled={mutation.isPending} onClick={() => run('approve')}>Approve</button>
       {kind === 'payout' && <button className="admin-control" disabled={mutation.isPending} onClick={() => setRejecting((v) => !v)}>Reject</button>}
     </div>}
     {rejecting && needsApproval && <form className="grid gap-2" onSubmit={(e: FormEvent) => { e.preventDefault(); run('reject'); }}>
@@ -119,7 +121,7 @@ function DisbursementActions({ kind, record, onDone }: {
         <label className="grid gap-1 text-sm">Paid by bank transfer / UPI? Enter the bank reference (UTR)
           <input className="admin-control" required maxLength={90} value={reference} onChange={(e) => setReference(e.target.value)} placeholder="e.g. UTR 412345678901" />
         </label>
-        <button className="admin-control bg-[#24533F] text-white" disabled={mutation.isPending || !reference.trim()}>Record bank payment</button>
+        <button className="admin-primary" disabled={mutation.isPending || !reference.trim()}>Record bank payment</button>
       </form>
       <div className="text-sm text-slate-600">
         Or <button className="underline" disabled={mutation.isPending} onClick={() => run('provider')}>send through the payout provider</button> (only works once an automatic payout provider is connected).
@@ -165,7 +167,7 @@ function GenerateSettlementForm() {
     <label className="grid gap-1 text-sm">Orders from<input type="date" required className="admin-control" value={start} onChange={(e) => setStart(e.target.value)} /></label>
     <label className="grid gap-1 text-sm">Orders through<input type="date" required className="admin-control" value={end} onChange={(e) => setEnd(e.target.value)} /></label>
     <div className="flex items-end gap-2">
-      <button className="admin-control bg-[#24533F] text-white" disabled={mutation.isPending || !restaurantId || !start || !end || start > end}>Generate</button>
+      <button className="admin-primary" disabled={mutation.isPending || !restaurantId || !start || !end || start > end}>Generate</button>
       <button type="button" className="admin-control" onClick={() => setOpen(false)}>Close</button>
     </div>
     {message && <p role="status" className="text-sm md:col-span-4">{message}</p>}

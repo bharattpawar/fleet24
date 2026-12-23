@@ -4,7 +4,9 @@ import { apiErrorMessage } from '@/lib/api/disbursements';
 import { Link, useSearchParams } from 'react-router-dom';
 import { directoryApi, type LedgerEntry, type CustomerFilters } from '@/lib/api/directory';
 import { OrderDetailDrawer } from '@/features/orders/components/OrderDetailDrawer';
-import { Fields, RecordDrawer, ist, money } from './TransactionsScreen';
+import { RecordDrawer } from '@/components/ui/Dialog';
+import { Fields } from '@/components/ui/Fields';
+import { ist, money } from '@/lib/format';
 
 const entryTypes = ['order_payment', 'rider_delivery_earning', 'rider_incentive', 'rider_payout', 'rider_payout_reversal',
   'restaurant_order_credit', 'restaurant_commission_debit', 'restaurant_settlement', 'restaurant_settlement_reversal',
@@ -65,14 +67,14 @@ function CustomerAccessControl({ id, blocked }: { id: string; blocked: boolean }
     {blocked
       ? <button className="admin-control" disabled={mutation.isPending} onClick={() => mutation.mutate()}>Unblock customer</button>
       : !open
-        ? <button className="admin-control text-red-700" onClick={() => setOpen(true)}>Block customer</button>
+        ? <button className="admin-control admin-danger-outline" onClick={() => setOpen(true)}>Block customer</button>
         : <form className="grid gap-2" onSubmit={(e: FormEvent) => { e.preventDefault(); mutation.mutate(); }}>
           <label className="grid gap-1 text-sm">Reason (kept on record)
             <textarea className="admin-control" required maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
           </label>
           <p className="text-xs text-slate-600">The customer will be signed out within 15 minutes and cannot place orders.</p>
           <div className="flex gap-2">
-            <button className="admin-control bg-red-700 text-white" disabled={mutation.isPending || !reason.trim()}>Block</button>
+            <button className="admin-danger" disabled={mutation.isPending || !reason.trim()}>Block</button>
             <button type="button" className="admin-control" onClick={() => setOpen(false)}>Cancel</button>
           </div>
         </form>}
