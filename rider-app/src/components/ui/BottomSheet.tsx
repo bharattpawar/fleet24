@@ -1,0 +1,131 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, Animated, KeyboardAvoidingView, Modal, PanResponder, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { usePresence } from '../../hooks/usePresence';
+import { appStyles } from '../../theme/appStyles';
+import { motion } from '../../theme/motion';
+import { borderRadius, colors, elevation, spacing } from '../../theme/tokens';
+
+const MAX_HEIGHT = 0.88;
+const CLOSE_DISTANCE = 80;
+const FLICK_VELOCITY = 0.8;
+
+interface BottomSheetProps {
+  visible: boolean;
+  title: string;
+  onClose: () => void;
+  /** Stays fixed under the scrolling content. */
+  footer?: React.ReactNode;
+  children?: React.ReactNode;
+}
+
+/** The one bottom sheet: back button, backdrop, close button and a drag on its top all call `onClose`. */
+export function BottomSheet(props: BottomSheetProps) {
+  const [height, setHeight] = useState(0);
+  // The sheet waits, off screen, until its height is known: that is how far it has to travel.
+  const { mounted, progress, reduced } = usePresence(props.visible, {
+    enter: motion.duration.sheetIn,
+    exit: motion.duration.sheetOut,
+    ready: height > 0,
+    animateFirst: true,
+  });
+  if (!mounted) return null;
+  return <SheetContent {...props} progress={progress} reduced={reduced} height={height} onHeight={setHeight} />;
+}
+
+function SheetContent({ title, onClose, footer, children, progress, reduced, height, onHeight }: BottomSheetProps & {
+  progress: Animated.Value;
+  reduced: boolean;
+  height: number;
+  onHeight: (height: number) => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const titleRef = useRef<React.ComponentRef<typeof Text>>(null);
+  const [drag] = useState(() => new Animated.Value(0));
+
+  const pan = useMemo(() => {
+    const settle = () => Animated.spring(drag, { toValue: 0, ...motion.spring.gentle, overshootClamping: true, useNativeDriver: motion.native }).start();
+    return PanResponder.create({
+      // Android sends no move events unless the touch is claimed when it starts.
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, gesture) => gesture.dy > 4 && gesture.dy > Math.abs(gesture.dx),
+      onPanResponderMove: (_, gesture) => drag.setValue(Math.max(0, gesture.dy)),
+      onPanResponderRelease: (_, gesture) => {
+        if (gesture.dy > CLOSE_DISTANCE || (gesture.dy > 0 && gesture.vy > FLICK_VELOCITY)) onClose();
+        else settle();
+      },
+      onPanResponderTerminate: settle,
+    });
+  }, [drag, onClose]);
+
+  useEffect(() => {
+    if (height > 0 && titleRef.current) AccessibilityInfo.sendAccessibilityEvent?.(titleRef.current, 'focus');
+  }, [height]);
+
+  const travel = progress.interpolate({ inputRange: [0, 1], outputRange: [height || windowHeight, 0] });
+
+  return (
+    <Modal transparent visible animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
+      <KeyboardAvoidingView style={styles.root} behavior="padding">
+        {/* The scrim only fades; it never travels with the sheet. */}
+        <Animated.View style={[styles.scrim, { opacity: progress }]}>
+          <TouchableOpacity style={styles.fill} activeOpacity={1} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
+        </Animated.View>
+        <Animated.View
+          role="dialog"
+          aria-modal
+          accessibilityLabel={title}
+          accessibilityViewIsModal
+          onAccessibilityEscape={onClose}
+          onLayout={(event) => onHeight(Math.ceil(event.nativeEvent.layout.height))}
+          style={[
+            styles.sheet,
+            { maxHeight: windowHeight * MAX_HEIGHT, paddingBottom: insets.bottom + spacing.lg },
+            // Reduced motion: a fade in place, which still has to wait for the first layout.
+            reduced && height > 0
+              ? { opacity: progress }
+              : { transform: [{ translateY: Animated.add(travel, drag) }] },
+          ]}
+        >
+          <View {...pan.panHandlers}>
+            <View style={styles.handle} />
+            <View style={styles.titleRow}>
+              <Text ref={titleRef} style={styles.title} accessibilityRole="header">{title}</Text>
+              <TouchableOpacity style={styles.close} onPress={onClose} accessibilityRole="button" accessibilityLabel={`Close ${title}`}>
+                <Ionicons name="close" size={24} color={colors.textPrimary} />
+              </TouchableOpacity>
+            </View>
+          </View>
+          <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} bounces={false} keyboardShouldPersistTaps="handled">
+            {children}
+          </ScrollView>
+          {footer ? <View style={styles.footer}>{footer}</View> : null}
+        </Animated.View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+const styles = appStyles({
+  root: { flex: 1, justifyContent: 'flex-end' },
+  scrim: { ...StyleSheet.absoluteFill, backgroundColor: colors.scrim },
+  fill: { flex: 1 },
+  sheet: {
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: borderRadius.xl,
+    borderTopRightRadius: borderRadius.xl,
+    boxShadow: elevation.sheet,
+  },
+  handle: { alignSelf: 'center', marginTop: spacing.md, marginBottom: spacing.xs, width: 36, height: 4, borderRadius: 2, backgroundColor: colors.border },
+  titleRow: { flexDirection: 'row', alignItems: 'center', paddingLeft: spacing.xl, paddingRight: spacing.sm },
+  title: { flex: 1, fontSize: 20, lineHeight: 26, fontWeight: '800', color: colors.textPrimary },
+  close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  body: { flexGrow: 0, flexShrink: 1 },
+  bodyContent: { paddingHorizontal: spacing.xl, paddingTop: spacing.xs },
+  footer: { paddingHorizontal: spacing.xl, paddingTop: spacing.xl, gap: spacing.md },
+});

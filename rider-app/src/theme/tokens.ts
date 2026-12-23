@@ -36,11 +36,15 @@ export const colors = {
   warningLight: '#FDF7F2',
   error: '#C74740',            // Crimson Red for rejections & cancellations
   errorLight: '#FDF2F1',
+  errorSurface: '#FDECEC',     // Error strip
+  warningText: '#92400E',      // On warningSurface
+  warningSurface: '#FEF3C7',   // Warning strip
 
   // Typography
   textPrimary: '#17211B',      // Dark Charcoal
   textSecondary: '#5F6E66',    // Refined Muted Gray
-  textMuted: '#7E8D85',        // Light Secondary
+  textMuted: '#66746C',        // Light Secondary
+  accentText: '#A84F20',       // Orange text on white; `accent` is too light for text
   textWhite: '#FFFFFF',        // High contrast on dark surfaces
   textOnline: '#1F6131',
 
@@ -48,11 +52,21 @@ export const colors = {
   border: '#E0E9E2',
   borderLight: '#EDF2EE',
   borderDark: '#2C3A31',
+  controlBorder: '#7F9086',    // Outline of inputs, secondary buttons and unselected choices
+
+  scrim: 'rgba(23,33,27,0.48)', // Behind sheets
+  skeleton: '#E6EDE8',         // Loading blocks
 
   // Shadows
   cardShadow: 'rgba(32, 41, 35, 0.08)',
   cardShadowMedium: 'rgba(32, 41, 35, 0.14)',
   sheetShadow: 'rgba(25, 59, 44, 0.18)',
+};
+
+export const elevation = {
+  raised: '0px 4px 16px rgba(25,59,44,0.06)',
+  floating: '0px 8px 24px rgba(25,59,44,0.18)',
+  sheet: '0px -8px 32px rgba(23,33,27,0.16)',
 };
 
 export const typography = {
@@ -128,11 +142,11 @@ export const spacing = {
 };
 
 export const borderRadius = {
-  xs: 6,
+  xs: 8,
   sm: 10,
   md: 14,
-  lg: 20,
-  xl: 26,
+  lg: 18,
+  xl: 24,
   full: 9999,
 };
 
