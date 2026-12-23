@@ -192,7 +192,7 @@ const styles = appStyles({
   sideText: { fontSize: 20, lineHeight: 24, fontWeight: '600', color: colors.surface },
   number: { flex: 1, height: HEIGHT, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   // Its own width, so two digits are never squeezed between the buttons.
-  numberText: { minWidth: 24, flexShrink: 0, textAlign: 'center', fontSize: 14, lineHeight: 20, fontWeight: '800', color: colors.surface, fontVariant: ['tabular-nums'] },
+  numberText: { minWidth: 24, flexShrink: 0, textAlign: 'center', fontSize: 16, lineHeight: 21, fontWeight: '800', color: colors.surface, fontVariant: ['tabular-nums'] },
   numberLeaving: { position: 'absolute' },
   unavailable: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, backgroundColor: colors.surfaceMuted },
   unavailableText: { fontSize: 14, lineHeight: 20, fontWeight: '600', color: colors.textSecondary },
