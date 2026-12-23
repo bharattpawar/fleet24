@@ -152,11 +152,11 @@ describe('PaymentConflictsScreen', () => {
     fireEvent.click(reviewBtn);
 
     // Verify drawer details
-    expect(await screen.findByText('Conflict Review & Resolution')).toBeInTheDocument();
-    expect(await screen.findByText('Dual Active Fulfillment Order Detected')).toBeInTheDocument();
-    expect(screen.getByText('Captured Payment Evidence')).toBeInTheDocument();
-    expect(screen.getByText('Dual Active Fulfillment Order Detected')).toBeInTheDocument();
-    expect(screen.getByText('Captured Payment Evidence')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Payment conflict' })).toBeInTheDocument();
+    expect(await screen.findByText('What happened')).toBeInTheDocument();
+    expect(screen.getByText('Payment received')).toBeInTheDocument();
+    expect(screen.getByText(/while another order was still active/)).toBeInTheDocument();
+    expect(screen.getByText('Payment received')).toBeInTheDocument();
 
     // Action button exists
     const approveBtn = screen.getByRole('button', { name: /Approve Full Refund/i });
@@ -164,7 +164,7 @@ describe('PaymentConflictsScreen', () => {
 
     // Click Approve button to reveal confirmation box
     fireEvent.click(approveBtn);
-    expect(screen.getByText(/Confirm Full Refund Execution/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Confirm & Execute Full Refund/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Refund .* in full\?$/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Refund in full' })).toBeInTheDocument();
   });
 });
