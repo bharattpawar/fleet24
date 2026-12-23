@@ -284,8 +284,9 @@ const styles = appStyles({
   address: { fontSize: 18, lineHeight: 25, fontWeight: '600', color: colors.textWhite, marginTop: spacing.xs },
   meta: { fontSize: 16, lineHeight: 22, fontWeight: '800', color: colors.limeAccent, marginTop: spacing.sm },
   connection: { fontSize: 14, lineHeight: 20, fontWeight: '600', color: colors.textWhite, marginTop: spacing.xs },
-  actions: { flexDirection: 'row', gap: spacing.md },
-  action: { flex: 1 },
+  // Side by side; with larger text they stack instead of squeezing the words.
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  action: { flexGrow: 1, minWidth: '45%' },
   copy: { flex: 1, minWidth: 0 },
   note: { flexDirection: 'row', gap: spacing.md, padding: spacing.lg, borderRadius: borderRadius.lg, backgroundColor: colors.warningSurface },
   noteTitle: { fontSize: 14, lineHeight: 20, fontWeight: '800', color: colors.warningText },

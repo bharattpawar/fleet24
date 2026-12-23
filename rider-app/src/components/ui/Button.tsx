@@ -62,5 +62,5 @@ const styles = appStyles({
   label: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
   hidden: { opacity: 0 },
   spinner: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 },
-  text: { fontSize: 17, lineHeight: 23, fontWeight: '800', textAlign: 'center' },
+  text: { flexShrink: 1, fontSize: 17, lineHeight: 23, fontWeight: '800', textAlign: 'center' },
 });
