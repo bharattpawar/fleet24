@@ -1,0 +1,6 @@
+{
+  "platforms": ["android"],
+  "android": {
+    "modules": ["com.fleet24.riderbubble.RiderBubbleModule"]
+  }
+}

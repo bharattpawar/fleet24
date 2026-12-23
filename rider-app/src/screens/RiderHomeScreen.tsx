@@ -19,6 +19,7 @@ import { colors, spacing, borderRadius } from '../theme/tokens';
 import { useRiderAuth } from '../context/RiderAuthContext';
 import { RiderHeader } from '../components/RiderHeader';
 import { AvailabilityControl } from '../components/AvailabilityControl';
+import { BackgroundAccessNotice } from '../components/BackgroundAccessNotice';
 import { RiderMap } from '../components/RiderMap';
 import { EarningsCard } from '../components/EarningsCard';
 import { StateView } from '../components/ui/StateView';
@@ -234,6 +235,7 @@ export const RiderHomeScreen: React.FC<RiderHomeScreenProps> = ({ onNavigateToTa
             </TouchableOpacity>
           </View>
         )}
+        {!isMockSession && <BackgroundAccessNotice inset />}
         <ActiveDeliveryView
           delivery={activeDelivery}
           gpsStatus={gpsStatus}
@@ -315,6 +317,7 @@ export const RiderHomeScreen: React.FC<RiderHomeScreenProps> = ({ onNavigateToTa
           locationIssue={gpsStatus === 'services_disabled' || gpsStatus === 'permission_denied' ? gpsStatus : null}
           onFixLocation={handleOpenSettings}
         />
+        {isOnline && !isMockSession && <BackgroundAccessNotice />}
         <View style={styles.operatingStatus}>
           <View style={styles.operatingStatusItem}><Ionicons name="navigate-circle-outline" size={17} color={colors.primary} /><Text style={styles.operatingStatusText}>{gpsStatus === 'active' ? 'GPS ready' : gpsStatus === 'stale' ? 'GPS needs a fresh fix' : 'Check GPS'}</Text></View>
           <View style={styles.operatingStatusItem}><Ionicons name={isSocketConnected ? 'radio-outline' : 'cloud-offline-outline'} size={17} color={colors.primary} /><Text style={styles.operatingStatusText}>{isMockSession ? 'Preview mode' : isSocketConnected ? 'Dispatch connected' : 'Dispatch reconnecting'}</Text></View>

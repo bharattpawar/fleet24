@@ -5,6 +5,7 @@ import { ApiError, refreshSession } from '../api/client';
 import { riderApi, RiderProfile, ActiveDeliveryDetails } from '../api/riderApi';
 import { riderSocket } from '../services/riderSocket';
 import { riderLocationService } from '../services/locationService';
+import { riderBubble } from '../services/riderBubble';
 import { riderNotificationService } from '../services/notificationService';
 import { IS_MOCK_LOGIN_ENABLED, createMockRiderProfile } from '../api/mockData';
 
@@ -70,6 +71,12 @@ export const RiderAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   useEffect(() => {
     riderLocationService.setDelivering(!!activeDelivery);
   }, [activeDelivery]);
+
+  // While online, a floating button keeps the phone from freezing the app behind other apps.
+  const needsBackgroundLocation = !isMockSession && (isOnline || !!activeDelivery);
+  useEffect(() => {
+    riderBubble.setEnabled(needsBackgroundLocation);
+  }, [needsBackgroundLocation]);
 
   // Sync the freshly assigned order with notification deduplication
   useEffect(() => {
