@@ -7,6 +7,7 @@ import { eatListApi, EatListEntry, EatListPage } from '../api/eatList';
 jest.mock('react-native', () => {
   const React = jest.requireActual('react');
   return {
+    ...jest.requireActual('../../test/animated-mock.js'),
     View: 'View', Text: 'Text', TouchableOpacity: 'TouchableOpacity', ScrollView: 'ScrollView',
     ActivityIndicator: 'ActivityIndicator', RefreshControl: 'RefreshControl', Alert: { alert: jest.fn() },
     StyleSheet: { create: (styles: any) => styles },

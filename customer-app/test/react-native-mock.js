@@ -1,4 +1,7 @@
+const shared = require('./animated-mock');
+
 module.exports = {
+  ...shared,
   Platform: {
     OS: 'ios',
     select: (obj) => obj.ios || obj.default,
@@ -9,22 +12,6 @@ module.exports = {
   },
   Dimensions: {
     get: () => ({ width: 375, height: 812 }),
-  },
-  Animated: {
-    Value: function () {
-      return {
-        interpolate: () => 0,
-      };
-    },
-    timing: () => ({ start: (cb) => cb && cb() }),
-    sequence: () => ({ start: (cb) => cb && cb() }),
-    loop: () => ({ start: () => {}, stop: () => {} }),
-  },
-  Easing: {
-    out: (e) => e,
-    in: (e) => e,
-    ease: (e) => e,
-    cubic: (e) => e,
   },
   View: 'View',
   Text: 'Text',

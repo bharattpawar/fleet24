@@ -5,6 +5,7 @@ import { getOrderFeedback } from '../api/feedback';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 jest.mock('react-native', () => ({
+  ...jest.requireActual('../../test/animated-mock.js'),
   View: 'View', Text: 'Text', TextInput: 'TextInput', TouchableOpacity: 'TouchableOpacity',
   Modal: 'Modal', ScrollView: 'ScrollView', ActivityIndicator: 'ActivityIndicator',
   Platform: { OS: 'ios' }, StyleSheet: { create: (value: any) => value },

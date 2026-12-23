@@ -13,6 +13,7 @@ import TestRenderer, { act } from 'react-test-renderer';
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
 jest.mock('react-native', () => ({
+  ...jest.requireActual('../../test/animated-mock.js'),
   View: 'View',
   Text: 'Text',
   TouchableOpacity: 'TouchableOpacity',

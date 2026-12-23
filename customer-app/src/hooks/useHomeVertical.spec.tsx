@@ -5,6 +5,7 @@ import { useHomeVertical, VERTICAL_KEY } from './useHomeVertical';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 jest.mock('react-native', () => ({
+  ...jest.requireActual('../../test/animated-mock.js'),
   View: 'View', Text: 'Text', TouchableOpacity: 'TouchableOpacity',
   Platform: { OS: 'ios' }, StyleSheet: { create: (styles: any) => styles },
 }));
