@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
   Alert,
   Linking,
+  Platform,
   TouchableOpacity,
   Modal,
 } from 'react-native';
@@ -180,6 +181,11 @@ export const RiderHomeScreen: React.FC<RiderHomeScreenProps> = ({ onNavigateToTa
   };
 
   const handleOpenSettings = () => {
+    // Location switched off is a phone setting, not one of the app's permissions.
+    if (gpsStatus === 'services_disabled' && Platform.OS === 'android') {
+      Linking.sendIntent('android.settings.LOCATION_SOURCE_SETTINGS').catch(() => Linking.openSettings());
+      return;
+    }
     Linking.openSettings();
   };
 
@@ -306,6 +312,8 @@ export const RiderHomeScreen: React.FC<RiderHomeScreenProps> = ({ onNavigateToTa
           isLoading={isTogglingStatus}
           error={availabilityError}
           onToggle={handleToggle}
+          locationIssue={gpsStatus === 'services_disabled' || gpsStatus === 'permission_denied' ? gpsStatus : null}
+          onFixLocation={handleOpenSettings}
         />
         <View style={styles.operatingStatus}>
           <View style={styles.operatingStatusItem}><Ionicons name="navigate-circle-outline" size={17} color={colors.primary} /><Text style={styles.operatingStatusText}>{gpsStatus === 'active' ? 'GPS ready' : gpsStatus === 'stale' ? 'GPS needs a fresh fix' : 'Check GPS'}</Text></View>
