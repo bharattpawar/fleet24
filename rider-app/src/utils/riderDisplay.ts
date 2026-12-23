@@ -1,4 +1,5 @@
 import type { RiderEarningRecord } from '../api/riderApi';
+import type { GpsStatus } from '../services/locationService';
 
 /** What a screen says when the server has no value. Never a sample value. */
 export const NOT_ADDED = 'Not added';
@@ -9,6 +10,29 @@ const positive = (value: unknown): number | null => {
   const number = Number(value);
   return Number.isFinite(number) && number > 0 ? number : null;
 };
+
+/** "2.4 km", or null when the server has no distance. */
+export function tripDistance(km: unknown): string | null {
+  const number = positive(km);
+  return number === null ? null : `${number.toFixed(1)} km`;
+}
+
+/** GPS in words the rider can act on. */
+export function gpsState(status: GpsStatus): { label: string; isGood: boolean; isOff: boolean } {
+  switch (status) {
+    case 'active':
+      return { label: 'GPS ready', isGood: true, isOff: false };
+    case 'permission_denied':
+    case 'services_disabled':
+      return { label: 'Location off', isGood: false, isOff: true };
+    case 'stale':
+      return { label: 'GPS is not updating', isGood: false, isOff: false };
+    case 'error':
+      return { label: 'No GPS', isGood: false, isOff: false };
+    default:
+      return { label: 'Finding GPS', isGood: false, isOff: false };
+  }
+}
 
 export interface EarningDetails {
   amount: string | null;
@@ -33,7 +57,7 @@ export function earningDetails(record: RiderEarningRecord): EarningDetails {
   return {
     amount: amount !== undefined && Number.isFinite(Number(amount)) ? Number(amount).toFixed(2) : null,
     orderNumber: record.orderNumber || (meta.orderNumber ? String(meta.orderNumber) : null),
-    distance: km ? `${km.toFixed(1)} km` : null,
+    distance: tripDistance(km),
     parts: parts.flatMap(([label, value]) => {
       const number = positive(value);
       return number === null ? [] : [{ label, amount: number.toFixed(2) }];

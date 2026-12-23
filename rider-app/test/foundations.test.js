@@ -2,8 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { readFileSync, readdirSync } = require('node:fs');
 const { join } = require('node:path');
-const vm = require('node:vm');
-const ts = require('typescript');
+const { load, nodes } = require('./load-component.js');
 const { backAction, BACK_AGAIN_MS } = require('../src/utils/backPress.ts');
 
 const src = join(__dirname, '../src');
@@ -20,23 +19,6 @@ test('back never leaves the app during a delivery without a second press', () =>
   assert.equal(press({ isDelivering: true, lastPress: 1_000_000 - 500 }), 'leave');
   assert.equal(press(), 'leave');
 });
-
-/** Runs one component file with a fake React; children stay in the tree, nothing is rendered natively. */
-function load(file, dependencies) {
-  const React = {
-    createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
-    useState: (initial) => [typeof initial === 'function' ? initial() : initial, () => {}],
-    useEffect: () => {}, useMemo: (make) => make(), useRef: (current) => ({ current }), Fragment: 'Fragment',
-  };
-  const all = { react: { ...React, default: React }, ...dependencies };
-  const exports = {};
-  vm.runInNewContext(
-    ts.transpileModule(readFileSync(join(src, file), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true } }).outputText,
-    { exports, setTimeout, clearTimeout, require: (name) => { if (!(name in all)) throw Error(name); return all[name]; } },
-  );
-  return exports;
-}
-const nodes = (n) => (!n || typeof n !== 'object' ? [] : [n, ...[n.children].flat(Infinity).flatMap(nodes)]);
 
 const style = { '../../theme/appStyles': { appStyles: (value) => value }, '../../theme/tokens': { colors: {}, spacing: {}, borderRadius: {}, elevation: {} } };
 

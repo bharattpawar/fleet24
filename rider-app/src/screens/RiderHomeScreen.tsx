@@ -3,15 +3,13 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
-  StyleSheet,
   ScrollView,
   RefreshControl,
-  ActivityIndicator,
   Alert,
   Linking,
   Platform,
-  TouchableOpacity,
   Modal,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -22,13 +20,18 @@ import { AvailabilityControl } from '../components/AvailabilityControl';
 import { BackgroundAccessNotice } from '../components/BackgroundAccessNotice';
 import { RiderMap } from '../components/RiderMap';
 import { EarningsCard } from '../components/EarningsCard';
-import { StateView } from '../components/ui/StateView';
+import { LocationWarning } from '../components/LocationWarning';
+import { NewOrderCard } from '../components/NewOrderCard';
+import { RiderStatusCard } from '../components/RiderStatusCard';
+import { Button } from '../components/ui/Button';
 import { ActiveDeliveryView } from '../components/ActiveDeliveryView';
 import { riderApi, RiderEarningsSummary, RiderLocationUpdate } from '../api/riderApi';
 import { riderLocationService, GpsStatus } from '../services/locationService';
 import { mockRiderData } from '../api/mockData';
 import { appStyles } from '../theme/appStyles';
-import { pickupWording } from '../utils/deliveryStage';
+
+/** How far the status card sits over the lower edge of the map. */
+const STATUS_OVERLAP = 36;
 
 interface RiderHomeScreenProps {
   onNavigateToTab?: (tab: 'earnings' | 'account') => void;
@@ -49,7 +52,10 @@ export const RiderHomeScreen: React.FC<RiderHomeScreenProps> = ({ onNavigateToTa
     connectToLiveBackend,
   } = useRiderAuth();
 
+  const { height: windowHeight } = useWindowDimensions();
+  const mapHeight = Math.round(Math.min(Math.max(windowHeight * 0.45, 240), 420));
   const [earningsSummary, setEarningsSummary] = useState<RiderEarningsSummary | null>(null);
+  const [earningsFailed, setEarningsFailed] = useState(false);
   const [currentLocation, setCurrentLocation] = useState<RiderLocationUpdate | null>(null);
   const serviceArea = useRiderServiceArea(currentLocation);
   const targetPhone = profile?.user?.phone;
@@ -122,7 +128,12 @@ export const RiderHomeScreen: React.FC<RiderHomeScreenProps> = ({ onNavigateToTa
       return;
     }
     await Promise.all([
-      riderApi.getEarningsSummary().then(setEarningsSummary).catch(() => undefined),
+      riderApi.getEarningsSummary()
+        .then((summary) => {
+          setEarningsSummary(summary);
+          setEarningsFailed(false);
+        })
+        .catch(() => setEarningsFailed(true)),
       refreshActiveDelivery(),
     ]);
   }, [isMockSession, refreshActiveDelivery]);
@@ -216,26 +227,9 @@ export const RiderHomeScreen: React.FC<RiderHomeScreenProps> = ({ onNavigateToTa
     return (
       <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.frame}>
-        <RiderHeader
-          serviceArea={serviceArea}
-          profileImageUrl={profile?.profileImageUrl}
-          onProfilePress={() => onNavigateToTab?.('account')}
-        />
-        {newAssignment && (
-          <View style={styles.assignmentNotice} accessibilityRole="alert">
-            <Ionicons name="flash" size={18} color={colors.primary} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.assignmentNoticeTitle}>New delivery assigned</Text>
-              <Text style={styles.assignmentNoticeText}>
-                {newAssignment.orderNumber ? `Order #${newAssignment.orderNumber} is yours. ` : ''}{pickupWording(activeDelivery.vertical).newOrder} There is nothing to accept.
-              </Text>
-            </View>
-            <TouchableOpacity onPress={dismissNewAssignment} accessibilityRole="button" accessibilityLabel="Dismiss">
-              <Ionicons name="close" size={18} color={colors.textSecondary} />
-            </TouchableOpacity>
-          </View>
-        )}
         {!isMockSession && <BackgroundAccessNotice inset />}
+        <LocationWarning gpsStatus={gpsStatus} isDelivering onFix={handleOpenSettings} />
+        {newAssignment && <NewOrderCard delivery={activeDelivery} actionLabel="OK" onAction={dismissNewAssignment} />}
         <ActiveDeliveryView
           delivery={activeDelivery}
           gpsStatus={gpsStatus}
@@ -260,6 +254,9 @@ export const RiderHomeScreen: React.FC<RiderHomeScreenProps> = ({ onNavigateToTa
           onProfilePress={() => onNavigateToTab?.('account')}
         />
 
+      {isOnline && !isMockSession && <BackgroundAccessNotice inset />}
+      <LocationWarning gpsStatus={gpsStatus} isDelivering={false} onFix={handleOpenSettings} />
+
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
@@ -271,119 +268,69 @@ export const RiderHomeScreen: React.FC<RiderHomeScreenProps> = ({ onNavigateToTa
           />
         }
       >
-        {/* Prominent Demo Warning & Live Connection Banner in Mock Mode */}
         {isMockSession && (
-          <View style={styles.demoWarningBanner}>
-            <View style={styles.demoWarningIconBox}>
-              <Ionicons name="information-circle" size={24} color="#E65100" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.demoWarningTitle}>DEMO PREVIEW ACTIVE</Text>
-              <Text style={styles.demoWarningSub}>
-                You are in local simulation mode. Real backend dispatch orders are not received in demo mode.
-              </Text>
-              <TouchableOpacity
-                style={styles.connectLiveBtn}
-                activeOpacity={0.85}
-                disabled={isConnectingLive || !targetPhone}
-                onPress={handleConnectLive}
-              >
-                {isConnectingLive ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <>
-                    <Ionicons name="flash" size={16} color="#FFFFFF" />
-                    <Text style={styles.connectLiveBtnText}>Connect to Live Backend</Text>
-                  </>
-                )}
-              </TouchableOpacity>
-              {!targetPhone && <Text style={styles.connectErrorText}>Add a phone number to connect to the live backend.</Text>}
-              {connectionError ? (
-                <View style={styles.metaItem}>
-                  <Ionicons name="warning-outline" size={15} color={colors.error} />
-                  <Text accessibilityRole="alert" style={styles.connectErrorText}>{connectionError}</Text>
-                </View>
-              ) : null}
-            </View>
+          <View style={styles.demo}>
+            <Text style={styles.demoTitle}>Preview mode</Text>
+            <Text style={styles.demoText}>Real orders do not reach this preview.</Text>
+            {connectionError ? <Text accessibilityRole="alert" style={styles.demoError}>{connectionError}</Text> : null}
+            <Button
+              title={targetPhone ? 'Connect to live backend' : 'Add a phone number to connect'}
+              variant="secondary"
+              loading={isConnectingLive}
+              disabled={!targetPhone}
+              onPress={handleConnectLive}
+            />
           </View>
         )}
 
-        {/* Availability Toggle */}
-        <AvailabilityControl
-          isOnline={isOnline}
-          isLoading={isTogglingStatus}
-          error={availabilityError}
-          onToggle={handleToggle}
-          locationIssue={gpsStatus === 'services_disabled' || gpsStatus === 'permission_denied' ? gpsStatus : null}
-          onFixLocation={handleOpenSettings}
-        />
-        {isOnline && !isMockSession && <BackgroundAccessNotice />}
-        <View style={styles.operatingStatus}>
-          <View style={styles.operatingStatusItem}><Ionicons name="navigate-circle-outline" size={17} color={colors.primary} /><Text style={styles.operatingStatusText}>{gpsStatus === 'active' ? 'GPS ready' : gpsStatus === 'stale' ? 'GPS needs a fresh fix' : 'Check GPS'}</Text></View>
-          <View style={styles.operatingStatusItem}><Ionicons name={isSocketConnected ? 'radio-outline' : 'cloud-offline-outline'} size={17} color={colors.primary} /><Text style={styles.operatingStatusText}>{isMockSession ? 'Preview mode' : isSocketConnected ? 'Dispatch connected' : 'Dispatch reconnecting'}</Text></View>
-        </View>
-
-        {isOnline && !isSocketConnected && !isMockSession && (
-          <Text accessibilityLiveRegion="polite" style={styles.connectionNotice}>
-            Live dispatch is reconnecting. Refresh to check for orders.
-          </Text>
-        )}
-
-        {/* Map View (~40% of screen height) with Expand Button */}
-        <View style={styles.mapCard}>
+        <View>
           <RiderMap
-            height={300}
+            height={mapHeight}
+            bottomInset={STATUS_OVERLAP}
             riderLocation={currentLocation}
             isOnline={isOnline}
             isMockMode={isMockSession}
             gpsStatus={gpsStatus}
-            onRequestPermission={handleOpenSettings}
             onRecenter={handleRecenter}
             onExpand={() => setIsMapExpanded(true)}
           />
-        </View>
-
-        <View style={styles.poolSection}>
-          <View style={styles.poolHeader}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <View style={styles.poolIconBadge}>
-                <Ionicons name="cube" size={16} color={colors.primary} />
-              </View>
-              <Text style={styles.poolTitle}>Delivery offers</Text>
-            </View>
-            <TouchableOpacity
-              style={styles.poolRefreshBtn}
-              onPress={handleRefresh}
-              disabled={isRefreshing}
-              activeOpacity={0.7}
-              accessibilityRole="button"
-              accessibilityLabel="Check for delivery offers"
-            >
-              <Ionicons name="refresh" size={14} color={colors.primary} />
-              <Text style={styles.poolRefreshText}>Refresh</Text>
-            </TouchableOpacity>
+          <View style={styles.status}>
+            <RiderStatusCard
+              isOnline={isOnline}
+              isUpdating={isTogglingStatus}
+              gpsStatus={gpsStatus}
+              isConnected={isSocketConnected}
+              isPreview={isMockSession}
+            />
           </View>
-
-          {/* Orders are assigned automatically to the nearest available rider; there is nothing to pick from. */}
-          <StateView
-            compact
-            tone={isOnline ? 'neutral' : 'locked'}
-            icon={isOnline ? 'bicycle-outline' : 'pause-circle-outline'}
-            title={isOnline ? 'Waiting for orders' : 'Offers paused'}
-            message={
-              isOnline
-                ? 'Stay online. The nearest available rider is assigned automatically, and your offer appears here and as a notification.'
-                : 'Go online to receive delivery offers.'
-            }
-          />
         </View>
 
-        {/* Earnings Card */}
+        {isOnline && !isSocketConnected && !isMockSession && (
+          <View style={styles.notice} accessibilityLiveRegion="polite">
+            <Text style={styles.noticeText}>Live connection lost. We still check for a new order every few seconds.</Text>
+            <Button title="Check now" variant="secondary" loading={isRefreshing} onPress={handleRefresh} />
+          </View>
+        )}
+
+        {/* Orders are assigned to the nearest free rider; there is nothing to pick from. */}
+        {isOnline && (
+          <View style={styles.nextOrder}>
+            <Ionicons name="bicycle" size={26} color={colors.primary} />
+            <View style={styles.nextOrderCopy}>
+              <Text accessibilityRole="header" style={styles.nextOrderTitle}>Your next order</Text>
+              <Text style={styles.nextOrderText}>Stay online. It opens here by itself, with a notification.</Text>
+            </View>
+          </View>
+        )}
+
         <EarningsCard
           summary={earningsSummary}
+          failed={earningsFailed}
           onViewDetails={() => onNavigateToTab?.('earnings')}
         />
       </ScrollView>
+
+      <AvailabilityControl isOnline={isOnline} isLoading={isTogglingStatus} error={availabilityError} onToggle={handleToggle} />
 
       {/* Expandable Full-Screen Map Modal */}
       <Modal
@@ -412,246 +359,20 @@ export const RiderHomeScreen: React.FC<RiderHomeScreenProps> = ({ onNavigateToTa
 };
 
 const styles = appStyles({
-  operatingStatus: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: 5, paddingVertical: 12 },
-  operatingStatusItem: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#EEF3EF', paddingHorizontal: 9, paddingVertical: 7, borderRadius: 12 },
-  operatingStatusText: { fontSize: 11, fontWeight: '600', color: colors.primary },
-  metaItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  safeArea: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
+  safeArea: { flex: 1, backgroundColor: colors.background },
   frame: { flex: 1, alignSelf: 'center', width: '100%', maxWidth: 680 },
-  connectionNotice: { color: colors.textSecondary, fontSize: 13, lineHeight: 19, paddingHorizontal: 4 },
-  scroll: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  scrollContent: {
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xxl,
-    gap: spacing.md,
-  },
-  mapCard: {
-    borderRadius: borderRadius.lg,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: colors.border,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    elevation: 3,
-  },
-  fullScreenMapContainer: {
-    flex: 1,
-    backgroundColor: '#EBE9DF',
-  },
-  demoWarningBanner: {
-    flexDirection: 'row',
-    backgroundColor: '#FFF3E0',
-    padding: spacing.md,
-    borderRadius: borderRadius.md,
-    borderWidth: 1.5,
-    borderColor: '#FFE0B2',
-    gap: spacing.sm,
-  },
-  demoWarningIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#FFE0B2',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  demoWarningTitle: {
-    fontSize: 13,
-    fontWeight: '900',
-    color: '#E65100',
-    letterSpacing: 0.5,
-  },
-  demoWarningSub: {
-    fontSize: 11,
-    color: '#795548',
-    marginTop: 2,
-    lineHeight: 15,
-  },
-  connectLiveBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.primary,
-    paddingVertical: 9,
-    paddingHorizontal: 14,
-    borderRadius: borderRadius.sm,
-    marginTop: 10,
-    alignSelf: 'flex-start',
-    gap: 6,
-  },
-  connectLiveBtnText: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#FFFFFF',
-  },
-  connectErrorText: {
-    fontSize: 11,
-    color: colors.error,
-    fontWeight: '700',
-    marginTop: 6,
-  },
-  assignmentNotice: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginHorizontal: 12,
-    marginTop: 10,
-    padding: 12,
-    borderRadius: 12,
-    backgroundColor: '#F1F8E9',
-    borderWidth: 1,
-    borderColor: '#C5E1A5',
-  },
-  assignmentNoticeTitle: { fontSize: 14, fontWeight: '800', color: colors.textPrimary },
-  assignmentNoticeText: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
-  poolSection: {
-  },
-  poolHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: spacing.sm,
-  },
-  poolIconBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: 'rgba(40, 84, 63, 0.12)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  poolTitle: { fontSize: 18, fontWeight: '800', letterSpacing: -0.3, color: colors.textPrimary },
-  poolCountBadge: {
-    backgroundColor: colors.primary,
-    borderRadius: 10,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-  },
-  poolCountText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  poolRefreshBtn: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, borderRadius: 999, backgroundColor: colors.surfaceGreen },
-  poolRefreshText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.primary,
-  },
-  poolEmptyCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: '#FFFFFF',
-    borderRadius: borderRadius.md,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  poolEmptyText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.textSecondary,
-  },
-  poolEmptySub: {
-    fontSize: 11,
-    color: colors.textMuted,
-    marginTop: 4,
-    lineHeight: 15,
-  },
-  orderPoolCard: {
-    backgroundColor: colors.surface,
-    borderRadius: borderRadius.md,
-    padding: spacing.md,
-    borderWidth: 1.5,
-    borderColor: 'rgba(40, 84, 63, 0.25)',
-    marginBottom: spacing.sm,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  orderPoolTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: spacing.xs,
-  },
-  orderPoolNumber: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: colors.textPrimary,
-  },
-  statusPillRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    marginTop: 2,
-  },
-  statusDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-  },
-  orderPoolStatus: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.textSecondary,
-  },
-  orderPoolEarningsBox: {
-    alignItems: 'flex-end',
-    backgroundColor: 'rgba(40, 84, 63, 0.08)',
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-    borderRadius: borderRadius.xs,
-  },
-  orderPoolEarningsLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.textSecondary,
-    textTransform: 'uppercase',
-  },
-  orderPoolEarningsVal: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: colors.primary,
-  },
-  orderPoolOutletRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 6,
-  },
-  orderPoolOutletName: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  orderPoolOutletAddress: {
-    fontSize: 11,
-    color: colors.textSecondary,
-  },
-  orderPoolMetaRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    marginTop: 8,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: colors.borderLight,
-  },
-  orderPoolMetaText: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    fontWeight: '600',
-  },
+  scroll: { flex: 1 },
+  scrollContent: { paddingHorizontal: spacing.md, paddingTop: spacing.xs, paddingBottom: spacing.lg, gap: spacing.md },
+  status: { marginTop: -STATUS_OVERLAP, marginHorizontal: spacing.sm },
+  notice: { padding: spacing.md, gap: spacing.md, borderRadius: borderRadius.lg, backgroundColor: colors.warningSurface },
+  noticeText: { fontSize: 15, lineHeight: 21, fontWeight: '600', color: colors.warningText },
+  nextOrder: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, borderRadius: borderRadius.lg, backgroundColor: colors.surfaceGreen },
+  nextOrderCopy: { flex: 1, minWidth: 0 },
+  nextOrderTitle: { fontSize: 17, lineHeight: 23, fontWeight: '800', color: colors.textPrimary },
+  nextOrderText: { fontSize: 15, lineHeight: 21, color: colors.textPrimary },
+  demo: { padding: spacing.md, gap: spacing.sm, borderRadius: borderRadius.lg, backgroundColor: colors.warningSurface },
+  demoTitle: { fontSize: 16, lineHeight: 22, fontWeight: '800', color: colors.warningText },
+  demoText: { fontSize: 14, lineHeight: 20, color: colors.warningText },
+  demoError: { fontSize: 14, lineHeight: 20, fontWeight: '600', color: colors.error },
+  fullScreenMapContainer: { flex: 1, backgroundColor: colors.surfaceGreen },
 });

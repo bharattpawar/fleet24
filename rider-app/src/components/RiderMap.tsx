@@ -28,6 +28,8 @@ export interface RiderMapProps {
   isExpanded?: boolean;
   onCloseExpanded?: () => void;
   height?: number;
+  /** Room taken by something drawn over the lower edge; the map's own buttons move above it. */
+  bottomInset?: number;
 }
 
 const toLatLng = (p: Coordinate) => ({ lat: p.latitude, lng: p.longitude });
@@ -50,6 +52,7 @@ export const RiderMap: React.FC<RiderMapProps> = ({
   isExpanded = false,
   onCloseExpanded,
   height = 300,
+  bottomInset = 0,
 }) => {
   const hostRef = useRef<any>(null);
   const mapRef = useRef<any>(null);
@@ -274,7 +277,7 @@ export const RiderMap: React.FC<RiderMapProps> = ({
       ) : null}
 
       {pickup && dropoff && !failed && (
-        <View pointerEvents="none" style={styles.routeNoteBadge}>
+        <View pointerEvents="none" style={[styles.routeNoteBadge, { bottom: 12 + bottomInset }]}>
           <Ionicons name="navigate-circle" size={14} color={colors.primary} />
           <Text style={styles.routeNoteText}>Straight-line path · use Navigate for road route</Text>
         </View>
@@ -283,7 +286,7 @@ export const RiderMap: React.FC<RiderMapProps> = ({
       <TouchableOpacity
         accessibilityRole="button"
         accessibilityLabel="Recenter map"
-        style={styles.recenterButton}
+        style={[styles.recenterButton, { bottom: 12 + bottomInset }]}
         activeOpacity={0.8}
         onPress={() => {
           fit();
@@ -296,7 +299,7 @@ export const RiderMap: React.FC<RiderMapProps> = ({
       {permissionRequired && onRequestPermission && (
         <TouchableOpacity
           accessibilityRole="button"
-          style={styles.permissionBadge}
+          style={[styles.permissionBadge, { bottom: 12 + bottomInset }]}
           onPress={onRequestPermission}
         >
           <Text style={styles.gpsText}>Location settings</Text>

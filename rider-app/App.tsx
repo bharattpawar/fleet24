@@ -6,6 +6,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { colors, spacing } from './src/theme/tokens';
 import { RiderAuthProvider, useRiderAuth } from './src/context/RiderAuthContext';
 import { ScreenTransition } from './src/components/motion/ScreenTransition';
+import { NewOrderCard } from './src/components/NewOrderCard';
 import { TabBar, TAB_BAR_HEIGHT, type RiderTab } from './src/components/TabBar';
 import { ConfirmSheetHost } from './src/components/ui/ConfirmSheet';
 import { showToast, ToastHost } from './src/components/ui/Toast';
@@ -78,7 +79,7 @@ const HOME_ACTION_HEIGHT = 96;
 const DELIVERY_ACTION_HEIGHT = 152;
 
 function RiderTabs() {
-  const { activeDelivery } = useRiderAuth();
+  const { activeDelivery, newAssignment, dismissNewAssignment } = useRiderAuth();
   const [currentTab, setCurrentTab] = useState<RiderTab>('home');
   const insets = useSafeAreaInsets();
   const lastBackPress = useRef(0);
@@ -107,6 +108,19 @@ function RiderTabs() {
           {currentTab === 'account' && <RiderAccountScreen />}
         </ScreenTransition>
       </View>
+      {/* Home shows its own card; on the other tabs the order must not go unnoticed. */}
+      {newAssignment && activeDelivery && currentTab !== 'home' && (
+        <View style={[styles.newOrder, { top: insets.top }]}>
+          <NewOrderCard
+            delivery={activeDelivery}
+            actionLabel="Show order"
+            onAction={() => {
+              dismissNewAssignment();
+              setCurrentTab('home');
+            }}
+          />
+        </View>
+      )}
       <TabBar current={currentTab} onChange={setCurrentTab} bottomInset={insets.bottom} />
       <ToastHost bottom={insets.bottom + TAB_BAR_HEIGHT + actionHeight + spacing.md} />
     </View>
@@ -154,6 +168,7 @@ const styles = appStyles({
   content: {
     flex: 1,
   },
+  newOrder: { position: 'absolute', left: 0, right: 0, zIndex: 10 },
   loadingContainer: {
     flex: 1,
     backgroundColor: colors.background,
