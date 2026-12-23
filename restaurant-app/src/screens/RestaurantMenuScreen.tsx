@@ -286,7 +286,7 @@ export const RestaurantMenuScreen: React.FC<{ onNavigateToOutlets?: () => void }
 
   return (
     <View style={styles.container}>
-      <KitchenHeader kitchen onOutletPress={onNavigateToOutlets} />
+      <KitchenHeader onOutletPress={onNavigateToOutlets} />
 
       {/* Control Header */}
       <View style={styles.controlHeaderWrapper}>

@@ -1,39 +1,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
-const { join } = require('node:path');
-const vm = require('node:vm');
-const ts = require('typescript');
+const { harness, textOf } = require('./render.js');
 
-// Mocked UI test: the card runs with a minimal fake React. It is not a device or native render.
-function load(file) {
-  const exports = {};
-  const source = readFileSync(join(__dirname, file), 'utf8');
-  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports });
-  return exports;
-}
+const { KitchenOrderCard } = harness().load('src/components/KitchenOrderCard');
 
 function render(dispatch, props = {}) {
-  const React = { createElement: (type, props, ...children) => ({ type, props: props || {}, children }), Fragment: 'Fragment' };
-  const dependencies = {
-    react: { ...React, default: React },
-    'react-native': { View: 'View', Text: 'Text', TouchableOpacity: 'Button', ActivityIndicator: 'Spinner', StyleSheet: {} },
-    '@expo/vector-icons': { Ionicons: 'Icon' },
-    '../theme/tokens': { colors: new Proxy({}, { get: () => '#000' }) },
-    '../types': {},
-    '../utils/partnerWording': load('../src/utils/partnerWording.ts'),
-    '../theme/appStyles': { appStyles: (value) => value },
-  };
-  const exports = {};
-  const source = readFileSync(join(__dirname, '../src/components/KitchenOrderCard.tsx'), 'utf8');
-  vm.runInNewContext(
-    ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true } }).outputText,
-    { exports, require: (name) => { if (!(name in dependencies)) throw Error(name); return dependencies[name]; } },
-  );
   const order = { id: 'o1', orderNumber: 'F24-7', status: 'preparing', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), items: [], dispatch };
-  const tree = exports.KitchenOrderCard({ order, mode: 'detail', selected: true, now: Date.now(), ...props });
-  const nodes = (n) => (!n || typeof n !== 'object' ? [] : typeof n.type === 'function' ? nodes(n.type(n.props)) : [n, ...[n.children].flat(Infinity).flatMap(nodes)]);
-  return nodes(tree).filter((n) => n.type === 'Text').map((n) => [n.children].flat(Infinity).filter((c) => typeof c !== 'object').join('')).join(' | ');
+  return textOf(KitchenOrderCard({ order, mode: 'detail', selected: true, now: Date.now(), ...props }));
 }
 
 test('the kitchen card shows "searching" while no rider has been assigned', () => {

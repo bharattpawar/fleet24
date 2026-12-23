@@ -60,12 +60,22 @@ export const colors = {
   // Typography (WCAG AA compliant contrast)
   textPrimary: '#17211B',      // Dark Forest Charcoal on Light surface (Contrast > 12:1)
   textSecondary: '#5F6E66',    // Slate Neutral Secondary (Contrast > 5.5:1)
-  textMuted: '#7E8D85',        // Subtle / Disabled labels
+  textMuted: '#66746C',        // Quiet text and placeholders, 4.6:1 on the page
   textWhite: '#FFFFFF',        // High contrast on dark surfaces
   textLime: '#D9F078',
   textAmber: '#92400E',
   textGreen: '#065F46',
   textRed: '#991B1B',
+  accentText: '#A84F20',       // Orange text on white; `accent` itself is too light for text
+  warningText: '#92400E',      // On warningSurface
+  onPrimaryMuted: '#CFE0D6',   // Quiet text on dark green
+
+  // Strips, sheets and controls
+  warningSurface: '#FEF3C7',
+  errorSurface: '#FDECEC',
+  controlBorder: '#7F9086',    // Outline of inputs, secondary buttons and unselected radios
+  scrim: 'rgba(23, 33, 27, 0.48)', // Behind sheets
+  skeleton: '#E6EDE8',
 
   // Dividers & Borders
   border: '#E0E9E2',
@@ -99,6 +109,12 @@ export const borderRadius = {
 };
 
 export const minTouchTarget = 44;
+
+/** Shadows by height, same as the customer app. Cards in a list use a border instead. */
+export const elevation = {
+  floating: '0px 8px 24px rgba(25,59,44,0.18)',
+  sheet: '0px -8px 32px rgba(23,33,27,0.16)',
+};
 
 export const shadows = {
   card: {

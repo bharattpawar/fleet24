@@ -86,9 +86,13 @@ export interface RestaurantOrder {
   customer?: { fullName?: string | null };
   totalPayable: number | string;
   rejectionReason?: string | null;
+  /** What the customer wrote for this order. */
+  customerInstructions?: string | null;
   items: OrderItem[];
-  itemCount: number;
+  itemCount?: number;
   createdAt: string;
+  /** When it reached the shop; `createdAt` is before the payment. */
+  placedAt?: string | null;
   updatedAt: string;
 }
 

@@ -1,13 +1,16 @@
 import React from 'react';
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from '../theme/tokens';
+import { borderRadius, colors, spacing } from '../theme/tokens';
 import { KitchenOrderStatus, RestaurantOrder } from '../types';
 import { partnerWording, type PartnerVertical } from '../utils/partnerWording';
+import { isWaiting, orderAge } from '../utils/orderAge';
 import { appStyles } from '../theme/appStyles';
+import { Button } from './ui/Button';
 
 interface KitchenOrderCardProps {
   order: RestaurantOrder;
+  /** `accordion` opens in place, `queue` sits beside the `detail` pane. */
   mode: 'queue' | 'detail' | 'accordion';
   selected: boolean;
   onAccept?: () => void;
@@ -35,15 +38,6 @@ const statuses: Record<KitchenOrderStatus, [string, string, string]> = {
 
 const money = (value: number | string) => '₹' + Number(value).toFixed(2);
 
-function orderAge(createdAt: string, now = Date.now()) {
-  const minutes = Math.max(0, Math.floor((now - new Date(createdAt).getTime()) / 60000));
-  if (!Number.isFinite(minutes)) return 'Time unavailable';
-  if (minutes < 1) return 'Just now';
-  if (minutes < 60) return minutes + 'm ago';
-  if (minutes < 1440) return Math.floor(minutes / 60) + 'h ago';
-  return Math.floor(minutes / 1440) + 'd ago';
-}
-
 export function KitchenOrderCard({
   order, mode, selected, onPressDetails, onAccept, onReject, onStartPreparing, onMarkReady,
   actionLoading, actionsDisabled, now, vertical,
@@ -54,16 +48,24 @@ export function KitchenOrderCard({
   const label = order.status === 'preparing' ? words.preparing : order.status === 'ready_for_pickup' ? words.ready : statusLabel;
   // A grocery rider is called only once the order is packed, so the shop is told that while it packs.
   const isBeforeRider = vertical === 'grocery' && order.dispatch?.state === 'not_started' && ['confirmed', 'preparing'].includes(order.status);
-  const age = orderAge(order.createdAt, now);
+  const isNew = order.status === 'placed';
+  const waiting = isWaiting(order, now);
+  const age = orderAge(order.placedAt ?? order.createdAt, now);
   const itemCount = order.itemCount ?? order.items.length;
+  const count = `${itemCount} ${itemCount === 1 ? 'item' : 'items'}`;
   const firstItem = order.items[0];
   const customer = order.customerName || order.customer?.fullName;
   const action = {
-    placed: { label: 'Accept order', run: onAccept },
+    placed: { label: 'Accept', run: onAccept },
     confirmed: { label: words.startPreparing, run: onStartPreparing },
     preparing: { label: words.markReady, run: onMarkReady },
   }[order.status as 'placed' | 'confirmed' | 'preparing'];
-  const decline = order.status === 'placed' ? onReject : undefined;
+  const decline = isNew ? onReject : undefined;
+  const detailed = mode === 'detail' || (mode === 'accordion' && selected);
+  // The detail pane next to a selected ticket already shows its items and buttons.
+  const shownBeside = mode === 'queue' && selected;
+  // A new order never hides what is in it, or how to answer it.
+  const showItems = detailed || (isNew && !shownBeside);
   const breakdown: Array<[string, number | string | undefined]> = [
     ['Subtotal', order.itemTotal],
     ['Tax', order.taxAmount],
@@ -72,18 +74,19 @@ export function KitchenOrderCard({
   ];
 
   const badge = (
-    <View style={[styles.badge, { backgroundColor: badgeBackground }]}>
-      <Text style={[styles.badgeText, { color: badgeColor }]}>{label}</Text>
+    <View style={[styles.badge, { backgroundColor: waiting ? colors.warningSurface : badgeBackground }]}>
+      {waiting && <Ionicons name="time" size={14} color={colors.warningText} />}
+      <Text style={[styles.badgeText, { color: waiting ? colors.warningText : badgeColor }]}>{waiting ? 'Waiting' : label}</Text>
     </View>
   );
 
   return (
-    <View style={[mode === 'accordion' ? styles.card : undefined, mode === 'accordion' && order.status === 'placed' && styles.newOrderCard]}>
+    <View style={[styles.card, isNew && styles.newCard, mode === 'queue' && selected && styles.selectedCard]}>
       {mode === 'detail' ? (
-        <View style={styles.detailHeader}>
+        <View style={styles.header}>
           <View style={styles.grow}>
             <Text accessibilityRole="header" style={styles.detailTitle}>Order #{order.orderNumber}</Text>
-            <Text style={styles.meta}>{age} · {itemCount} {itemCount === 1 ? 'item' : 'items'}</Text>
+            <Text style={styles.meta}>{age} · {count}</Text>
           </View>
           {badge}
         </View>
@@ -91,55 +94,58 @@ export function KitchenOrderCard({
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityState={mode === 'queue' ? { selected } : { expanded: selected }}
+          accessibilityHint={mode === 'queue' ? undefined : selected ? 'Hides the details' : 'Shows prices and details'}
+          activeOpacity={0.7}
           onPress={onPressDetails}
-          style={[styles.ticket, mode === 'queue' && styles.queueTicket, mode === 'queue' && selected && styles.selectedTicket]}
+          style={styles.header}
         >
-          <View style={[styles.ticketIcon, { backgroundColor: badgeBackground }]}><Ionicons name="receipt-outline" size={18} color={badgeColor} /></View>
           <View style={styles.grow}>
             <Text style={styles.orderNumber}>#{order.orderNumber}</Text>
-            {mode === 'queue' && firstItem ? (
-              <Text style={styles.meta} numberOfLines={1}>
-                {firstItem.quantity}× {firstItem.itemName || firstItem.name || 'Item'}{order.items.length > 1 ? ' +' + (order.items.length - 1) + ' more' : ''}
-              </Text>
+            {isNew || !firstItem ? (
+              <Text style={styles.meta}>{isNew ? `${age} · ${count}` : count}</Text>
             ) : (
-              <>
-                <Text style={styles.meta}>{age} · {itemCount} {itemCount === 1 ? 'item' : 'items'}{order.totalPayable != null ? ` · ₹${Number(order.totalPayable).toFixed(0)}` : ''}</Text>
-                {!selected && firstItem ? (
-                  <Text style={styles.preview} numberOfLines={1}>
-                    {firstItem.quantity}× {firstItem.itemName || firstItem.name || 'Item'}{order.items.length > 1 ? ` +${order.items.length - 1} more` : ''}
-                  </Text>
-                ) : null}
-              </>
+              <View style={styles.previewRow}>
+                <Text style={styles.preview} numberOfLines={1}>{firstItem.quantity}× {firstItem.itemName || firstItem.name || 'Item'}</Text>
+                {order.items.length > 1 && <Text style={styles.more}>+{order.items.length - 1} more</Text>}
+              </View>
             )}
           </View>
-          <View style={styles.ticketStatus}>
-            {mode === 'queue' && <Text style={styles.meta}>{age}</Text>}
+          <View style={styles.side}>
             {badge}
+            {!isNew && <Text style={styles.meta}>{age}</Text>}
           </View>
-          {mode === 'accordion' && <Ionicons name={selected ? 'chevron-up' : 'chevron-down'} size={17} color={colors.textPrimary} />}
+          {mode === 'accordion' && <Ionicons name={selected ? 'chevron-up' : 'chevron-down'} size={20} color={colors.textSecondary} />}
         </TouchableOpacity>
       )}
 
-      {(mode === 'detail' || (mode === 'accordion' && selected)) && (
-        <View style={mode === 'accordion' && styles.expanded}>
-          {action && <View style={[styles.actionHint, order.status === 'placed' && styles.newOrderHint]}>
-            <Ionicons name={order.status === 'placed' ? 'notifications-outline' : 'time-outline'} size={20} color={colors.primary} />
-            <View style={styles.grow}>
-              <Text style={styles.actionHintTitle}>{order.status === 'placed' ? 'New order needs your response' : order.status === 'preparing' ? 'Keep this order moving' : words.acceptedHint}</Text>
-              <Text style={styles.meta}>{order.status === 'placed' ? `Received ${age}. Check the items, then accept or decline.` : `Last updated ${orderAge(order.updatedAt, now)}. ${order.status === 'preparing' ? words.readyHint : words.startHint}`}</Text>
+      {showItems && (
+        <View style={styles.body}>
+          {detailed && customer && <Text style={styles.meta}>{customer}</Text>}
+          {detailed && action && !isNew && (
+            <View style={styles.hint}>
+              <Ionicons name="time-outline" size={20} color={colors.primary} />
+              <View style={styles.grow}>
+                <Text style={styles.hintTitle}>{order.status === 'preparing' ? 'Keep this order moving' : words.acceptedHint}</Text>
+                <Text style={styles.meta}>{`Last updated ${orderAge(order.updatedAt, now).toLowerCase()}. ${order.status === 'preparing' ? words.readyHint : words.startHint}`}</Text>
+              </View>
             </View>
-          </View>}
-          {customer && <Text style={styles.meta}>{customer}</Text>}
-          {order.dispatch && (order.dispatch.state !== 'not_started' || isBeforeRider) && order.dispatch.state !== 'cancelled' && (
-            <View style={styles.actionHint} accessibilityRole="text">
+          )}
+          {detailed && order.dispatch && (order.dispatch.state !== 'not_started' || isBeforeRider) && order.dispatch.state !== 'cancelled' && (
+            <View style={styles.hint} accessibilityRole="text">
               <Ionicons name={order.dispatch.state === 'searching' ? 'search-outline' : 'bicycle-outline'} size={20} color={colors.primary} />
               <View style={styles.grow}>
-                <Text style={styles.actionHintTitle}>{order.dispatch.state === 'searching' ? 'Finding a delivery partner' : 'Delivery partner'}</Text>
+                <Text style={styles.hintTitle}>{order.dispatch.state === 'searching' ? 'Finding a delivery partner' : 'Delivery partner'}</Text>
                 <Text style={styles.meta}>{order.dispatch.message}</Text>
               </View>
             </View>
           )}
-          <View style={styles.section}>
+          {order.customerInstructions ? (
+            <View style={styles.note} accessible accessibilityLabel={`Customer note: ${order.customerInstructions}`}>
+              <Ionicons name="chatbox-ellipses" size={18} color={colors.warningText} />
+              <Text style={styles.noteText}>{order.customerInstructions}</Text>
+            </View>
+          ) : null}
+          <View style={styles.items}>
             {order.items.map(item => {
               const unit = item.unitPrice ?? item.price;
               const total = item.totalPrice ?? item.itemTotal ?? (unit == null ? undefined : Number(unit) * item.quantity);
@@ -148,45 +154,37 @@ export function KitchenOrderCard({
                   <Text style={styles.quantity}>{item.quantity}×</Text>
                   <View style={styles.grow}>
                     <Text style={styles.itemName}>{item.itemName || item.name || 'Item'}</Text>
-                    {unit != null && <Text style={styles.meta}>{money(unit)} each</Text>}
-                    {item.notes && <Text style={styles.meta}>{item.notes}</Text>}
+                    {detailed && unit != null && <Text style={styles.meta}>{money(unit)} each</Text>}
+                    {item.notes && <Text style={styles.itemNote}>{item.notes}</Text>}
                   </View>
-                  {total != null && <Text style={styles.itemName}>{money(total)}</Text>}
+                  {detailed && total != null && <Text style={styles.lineTotal}>{money(total)}</Text>}
                 </View>
               );
             })}
           </View>
-          {mode === 'detail' && breakdown.map(([name, value]) => value != null && (
+          {detailed && breakdown.map(([name, value]) => value != null && (
             <View key={name} style={styles.amountRow}>
               <Text style={styles.meta}>{name}</Text>
               <Text style={styles.meta}>{money(value)}</Text>
             </View>
           ))}
-          <View style={[styles.amountRow, styles.total]}>
-            <Text style={styles.totalText}>Total</Text>
-            <Text style={styles.totalText}>{money(order.totalPayable)}</Text>
+          <View style={styles.amountRow}>
+            <Text style={styles.totalLabel}>Total</Text>
+            <Text style={styles.total}>{money(order.totalPayable)}</Text>
           </View>
           {order.rejectionReason && <Text style={styles.meta}>{order.rejectionReason}</Text>}
-          {(action?.run || decline) && (
-            <View style={[styles.actions, mode === 'detail' && styles.actionsWide]}>
-              {action?.run && (
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel={action.label}
-                  accessibilityState={{ busy: actionLoading, disabled: actionsDisabled }}
-                  disabled={actionsDisabled} onPress={action.run} style={[styles.primary, actionsDisabled && styles.disabled]}>
-                  {actionLoading ? <ActivityIndicator color={colors.textWhite} /> : (
-                    <>
-                      <Text style={styles.primaryText}>{action.label}</Text>
-                      <Ionicons name="arrow-forward" size={18} color={colors.textWhite} />
-                    </>
-                  )}
-                </TouchableOpacity>
-              )}
-              {decline && (
-                <TouchableOpacity accessibilityRole="button" disabled={actionsDisabled} onPress={decline} style={styles.secondary}>
-                  <Text style={styles.itemName}>Decline</Text>
-                </TouchableOpacity>
-              )}
-            </View>
+        </View>
+      )}
+
+      {!shownBeside && (action?.run || decline) && (
+        <View style={styles.actions}>
+          {decline && (
+            <Button title="Decline" variant="destructive" large style={styles.decline} accessibilityLabel={`Decline order ${order.orderNumber}`}
+              disabled={actionsDisabled} onPress={decline} />
+          )}
+          {action?.run && (
+            <Button title={action.label} large style={styles.primary} accessibilityLabel={`${action.label}, order ${order.orderNumber}`}
+              loading={actionLoading} disabled={actionsDisabled} onPress={action.run} />
           )}
         </View>
       )}
@@ -194,39 +192,36 @@ export function KitchenOrderCard({
   );
 }
 
-const lineColor = '#E2E5E3';
-
 const styles = appStyles({
-  newOrderCard: { borderColor: '#ADC782', borderWidth: 1.5 },
-  actionHint: { backgroundColor: '#EEF3EF', padding: 15, borderRadius: 16, flexDirection: 'row', gap: 10, alignItems: 'flex-start', marginBottom: 12 },
-  newOrderHint: { backgroundColor: '#F2F8DC' },
-  actionHintTitle: { color: colors.primary, fontSize: 14, fontWeight: '800', marginBottom: 4 },
-  ticketIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  preview: { color: colors.textPrimary, fontSize: 13, fontWeight: '600', marginTop: 3 },
-  card: { borderWidth: 1, borderColor: lineColor, borderRadius: 16, marginBottom: 12, backgroundColor: '#FFFFFF' },
-  ticket: { minHeight: 76, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  queueTicket: { marginHorizontal: 8, borderBottomWidth: 1, borderBottomColor: lineColor, borderLeftWidth: 3, borderLeftColor: 'transparent' },
-  selectedTicket: { backgroundColor: colors.surfaceGreen, borderLeftColor: colors.primary, borderRadius: 8 },
+  card: { borderWidth: 1, borderColor: colors.border, borderRadius: borderRadius.lg, backgroundColor: colors.surface, overflow: 'hidden' },
+  newCard: { borderWidth: 1.5, borderColor: colors.primary },
+  selectedCard: { borderColor: colors.primary, backgroundColor: colors.surfaceGreen },
+  header: { minHeight: 64, padding: spacing.md, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   grow: { flex: 1, minWidth: 0 },
-  orderNumber: { color: colors.textPrimary, fontWeight: '700', fontSize: 15, lineHeight: 21 },
+  orderNumber: { color: colors.textPrimary, fontWeight: '800', fontSize: 18, lineHeight: 24 },
+  detailTitle: { color: colors.textPrimary, fontSize: 24, lineHeight: 30, fontWeight: '800' },
   meta: { color: colors.textSecondary, fontSize: 13, lineHeight: 19 },
-  ticketStatus: { alignItems: 'flex-end', gap: 3 },
-  badge: { borderRadius: 9, paddingHorizontal: 8, paddingVertical: 4 },
-  badgeText: { fontSize: 12, fontWeight: '700' },
-  detailHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: 12 },
-  detailTitle: { color: colors.textPrimary, fontSize: 26, lineHeight: 32, fontWeight: '800', letterSpacing: -0.5, marginBottom: 4 },
-  expanded: { paddingHorizontal: 14, paddingBottom: 16 },
-  section: { borderTopWidth: 1, borderBottomWidth: 1, borderColor: lineColor, marginTop: 6, marginBottom: 6, paddingVertical: 8, gap: 10 },
-  line: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 4 },
-  quantity: { minWidth: 24, fontWeight: '700', color: colors.textPrimary },
-  itemName: { fontSize: 14, lineHeight: 20, fontWeight: '600', color: colors.textPrimary },
-  amountRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, paddingVertical: 4 },
-  total: { paddingVertical: 10 },
-  totalText: { color: colors.textPrimary, fontSize: 20, fontWeight: '800' },
-  actions: { gap: 8, marginTop: 10 },
-  actionsWide: { flexDirection: 'row', marginTop: 20 },
-  primary: { minHeight: 54, flexGrow: 1, borderRadius: 15, backgroundColor: colors.primary, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 14 },
-  primaryText: { color: colors.textWhite, fontWeight: '800', fontSize: 15 },
-  secondary: { minHeight: 44, borderWidth: 1, borderColor: lineColor, borderRadius: 10, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },
-  disabled: { opacity: 0.65 },
+  preview: { color: colors.textPrimary, fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  previewRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  more: { color: colors.textSecondary, fontSize: 14, lineHeight: 20, fontWeight: '600', flexShrink: 0 },
+  side: { alignItems: 'flex-end', gap: 3 },
+  badge: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, borderRadius: borderRadius.full, paddingHorizontal: spacing.sm, paddingVertical: 3 },
+  badgeText: { fontSize: 13, lineHeight: 18, fontWeight: '800' },
+  body: { paddingHorizontal: spacing.md, paddingBottom: spacing.md, gap: spacing.sm },
+  hint: { backgroundColor: colors.surfaceGreen, padding: spacing.md, borderRadius: borderRadius.md, flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start' },
+  hintTitle: { color: colors.primary, fontSize: 14, lineHeight: 20, fontWeight: '800' },
+  note: { flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start', padding: spacing.md, borderRadius: borderRadius.md, backgroundColor: colors.warningSurface },
+  noteText: { flex: 1, color: colors.warningText, fontSize: 15, lineHeight: 21, fontWeight: '600' },
+  items: { borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.border, paddingVertical: spacing.sm, gap: spacing.xs },
+  line: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, paddingVertical: 3 },
+  quantity: { minWidth: 36, fontSize: 18, lineHeight: 24, fontWeight: '800', color: colors.textPrimary },
+  itemName: { fontSize: 16, lineHeight: 24, fontWeight: '600', color: colors.textPrimary },
+  itemNote: { alignSelf: 'flex-start', marginTop: 2, paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: borderRadius.sm, overflow: 'hidden', backgroundColor: colors.warningSurface, color: colors.warningText, fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  lineTotal: { fontSize: 14, lineHeight: 24, fontWeight: '600', color: colors.textPrimary },
+  amountRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md },
+  totalLabel: { color: colors.textSecondary, fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  total: { color: colors.textPrimary, fontSize: 18, lineHeight: 24, fontWeight: '800' },
+  actions: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.md, paddingBottom: spacing.md },
+  decline: { flex: 1 },
+  primary: { flex: 2 },
 });

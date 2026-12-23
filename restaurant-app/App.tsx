@@ -1,7 +1,8 @@
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  BackHandler,
   View,
   Text,
   StyleSheet,
@@ -11,7 +12,7 @@ import {
   Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, spacing, borderRadius, minTouchTarget, shadows } from './src/theme/tokens';
 import { RestaurantAuthProvider, useRestaurantAuth } from './src/context/RestaurantAuthContext';
 import { ScreenTransition } from './src/components/motion/ScreenTransition';
@@ -24,10 +25,15 @@ import { RestaurantRegistrationScreen } from './src/screens/RestaurantRegistrati
 import { RestaurantApplicationStatusScreen } from './src/screens/RestaurantApplicationStatusScreen';
 import { restaurantGate } from './src/utils/restaurantOnboarding';
 import { partnerWording } from './src/utils/partnerWording';
+import { ConfirmSheetHost } from './src/components/ui/ConfirmSheet';
+import { ToastHost } from './src/components/ui/Toast';
 import { StartupSplash } from './src/components/motion/StartupSplash';
 import { appStyles } from './src/theme/appStyles';
 
 type IconName = keyof typeof Ionicons.glyphMap;
+/** Toasts stay clear of the bottom tabs. */
+const TOAST_CLEARANCE = 80;
+
 type MainTab = 'orders' | 'menu' | 'outlets' | 'profile';
 
 const MainNavigator: React.FC = () => {
@@ -39,15 +45,25 @@ const MainNavigator: React.FC = () => {
   const [currentTab, setCurrentTab] = useState<MainTab>('orders');
   const [isEditingApplication, setIsEditingApplication] = useState(false);
 
+  // Android back goes to the orders first, and leaves the app from there.
+  useEffect(() => {
+    if (currentTab === 'orders') return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      setCurrentTab('orders');
+      return true;
+    });
+    return () => back.remove();
+  }, [currentTab]);
+
   if (isLoading) {
     return (
       <View style={styles.loadingContainer}>
         <StatusBar style="light" />
         <View style={styles.loadingIconCircle}>
-          <Ionicons name="restaurant" size={32} color={colors.limeAccent} />
+          <Ionicons name="storefront" size={32} color={colors.limeAccent} />
         </View>
         <ActivityIndicator size="large" color={colors.limeAccent} />
-        <Text style={styles.loadingText}>Connecting to Fleet24 Kitchen...</Text>
+        <Text style={styles.loadingText}>Opening Fleet24</Text>
       </View>
     );
   }
@@ -194,7 +210,15 @@ const MainNavigator: React.FC = () => {
 
 function AppExperience({ fontsReady }: { fontsReady: boolean }) {
   const { isLoading } = useRestaurantAuth();
-  return <View style={styles.container}><MainNavigator /><StartupSplash ready={fontsReady && !isLoading} /></View>;
+  const { bottom } = useSafeAreaInsets();
+  return (
+    <View style={styles.container}>
+      <MainNavigator />
+      <ToastHost bottom={bottom + TOAST_CLEARANCE} />
+      <ConfirmSheetHost />
+      <StartupSplash ready={fontsReady && !isLoading} />
+    </View>
+  );
 }
 
 export default function App() {
@@ -253,13 +277,13 @@ const styles = appStyles({
     fontWeight: '700',
     letterSpacing: 0.3,
   },
-  railLayout: { flexDirection: 'row', backgroundColor: '#FFFFFF' },
-  desktopNavBar: { width: 190, padding: 12, borderRightWidth: 1, borderColor: '#E2E5E3', backgroundColor: '#FFFFFF' },
+  railLayout: { flexDirection: 'row', backgroundColor: colors.surface },
+  desktopNavBar: { width: 190, padding: 12, borderRightWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   desktopNavInner: { gap: 36, paddingTop: 18 },
   desktopBrandCol: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   desktopLogoBox: { backgroundColor: colors.primary, width: 34, height: 34, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   desktopBrandTitle: { color: colors.textPrimary, fontSize: 22, fontWeight: '900' },
-  desktopBrandSub: { color: colors.textSecondary, fontSize: 10 },
+  desktopBrandSub: { color: colors.textSecondary, fontSize: 12 },
   desktopTabsRow: { gap: 6 },
   desktopTabBtn: { flexDirection: 'row', gap: 10, alignItems: 'center', minHeight: 46, borderRadius: 8, paddingHorizontal: 10 },
   desktopTabBtnActive: { backgroundColor: colors.surfaceGreen },
