@@ -1,11 +1,11 @@
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
 
 const LOOKS: Record<string, [label: string, tone: BadgeTone]> = {
-  pending: ['PENDING REVIEW', 'wait'],
-  approved: ['APPROVED', 'good'],
-  verified: ['VERIFIED', 'good'],
-  suspended: ['SUSPENDED', 'bad'],
-  rejected: ['REJECTED', 'bad'],
+  pending: ['Pending review', 'wait'],
+  approved: ['Approved', 'good'],
+  verified: ['Verified', 'good'],
+  suspended: ['Suspended', 'bad'],
+  rejected: ['Rejected', 'bad'],
 };
 
 /** Status of a restaurant or of one of its documents. */

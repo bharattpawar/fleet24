@@ -54,8 +54,8 @@ describe('OutletManagementTable', () => {
 
     expect(screen.getByText('Indiranagar Flagship Kitchen')).toBeDefined();
     expect(screen.getByText('Koramangala Cloud Kitchen')).toBeDefined();
-    expect(screen.getByText('ACCEPTING')).toBeDefined();
-    expect(screen.getByText('PAUSED')).toBeDefined();
+    expect(screen.getByText('Accepting')).toBeDefined();
+    expect(screen.getByText('Paused')).toBeDefined();
     expect(screen.getByText('4.50 km')).toBeDefined();
     expect(screen.getByText('3.00 km')).toBeDefined();
   });

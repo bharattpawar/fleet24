@@ -1,5 +1,6 @@
 import React from 'react';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
+import { sentence } from '@/lib/format';
 import type { OrderStatus, PaymentStatus, DeliveryStatus } from '@/types/orders';
 
 interface OrderStatusBadgeProps {
@@ -10,47 +11,43 @@ interface OrderStatusBadgeProps {
 type Look = [label: string, tone: BadgeTone];
 
 const PAYMENT: Record<PaymentStatus, Look> = {
-  pending: ['PENDING', 'none'],
-  captured: ['PAID', 'good'],
-  failed: ['FAILED', 'bad'],
-  refunded: ['REFUNDED', 'none'],
-  partially_refunded: ['PARTIAL REFUND', 'wait'],
-  cancelled: ['CANCELLED', 'none'],
-  expired: ['EXPIRED', 'none'],
+  pending: ['Pending', 'none'],
+  captured: ['Paid', 'good'],
+  failed: ['Failed', 'bad'],
+  refunded: ['Refunded', 'none'],
+  partially_refunded: ['Partial refund', 'wait'],
+  cancelled: ['Cancelled', 'none'],
+  expired: ['Expired', 'none'],
 };
 
 const DELIVERY: Record<DeliveryStatus, Look> = {
-  unassigned: ['UNASSIGNED', 'wait'],
-  assigned: ['ASSIGNED', 'info'],
-  accepted: ['ASSIGNED', 'info'],
-  at_restaurant: ['ASSIGNED', 'info'],
-  picked_up: ['IN TRANSIT', 'info'],
-  arrived_customer: ['IN TRANSIT', 'info'],
-  completed: ['DELIVERED', 'good'],
-  cancelled: ['CANCELLED', 'none'],
+  unassigned: ['Unassigned', 'wait'],
+  assigned: ['Assigned', 'info'],
+  accepted: ['Assigned', 'info'],
+  at_restaurant: ['Assigned', 'info'],
+  picked_up: ['In transit', 'info'],
+  arrived_customer: ['In transit', 'info'],
+  completed: ['Delivered', 'good'],
+  cancelled: ['Cancelled', 'none'],
 };
 
 const ORDER: Record<OrderStatus, Look> = {
-  pending_payment: ['PENDING PAYMENT', 'none'],
-  placed: ['PLACED', 'wait'],
-  confirmed: ['CONFIRMED', 'info'],
-  preparing: ['IN KITCHEN', 'info'],
-  ready_for_pickup: ['READY AT OUTLET', 'info'],
-  out_for_delivery: ['OUT FOR DELIVERY', 'info'],
-  delivered: ['DELIVERED', 'good'],
-  cancelled: ['CANCELLED', 'bad'],
-  rejected: ['REJECTED BY OUTLET', 'bad'],
-  payment_conflict: ['PAYMENT CONFLICT', 'wait'],
+  pending_payment: ['Pending payment', 'none'],
+  placed: ['Placed', 'wait'],
+  confirmed: ['Confirmed', 'info'],
+  preparing: ['In kitchen', 'info'],
+  ready_for_pickup: ['Ready at outlet', 'info'],
+  out_for_delivery: ['Out for delivery', 'info'],
+  delivered: ['Delivered', 'good'],
+  cancelled: ['Cancelled', 'bad'],
+  rejected: ['Rejected by outlet', 'bad'],
+  payment_conflict: ['Payment conflict', 'wait'],
 };
 
-const LOOKS: Record<OrderStatusBadgeProps['type'], { looks: Record<string, Look>; other: Look }> = {
-  payment: { looks: PAYMENT, other: PAYMENT.pending },
-  delivery: { looks: DELIVERY, other: DELIVERY.unassigned },
-  order: { looks: ORDER, other: ORDER.pending_payment },
-};
+const LOOKS: Record<OrderStatusBadgeProps['type'], Record<string, Look>> = { payment: PAYMENT, delivery: DELIVERY, order: ORDER };
 
+/** A status this list does not know is shown as the server names it, never as another status. */
 export const OrderStatusBadge: React.FC<OrderStatusBadgeProps> = ({ type, status }) => {
-  const { looks, other } = LOOKS[type];
-  const [label, tone] = looks[status] ?? other;
+  const [label, tone] = LOOKS[type][status] ?? [sentence(status), 'none'];
   return <Badge tone={tone}>{label}</Badge>;
 };

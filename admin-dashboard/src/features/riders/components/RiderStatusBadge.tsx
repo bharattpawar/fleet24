@@ -11,17 +11,17 @@ interface RiderStatusBadgeProps {
 export const RiderStatusBadge: React.FC<RiderStatusBadgeProps> = ({ type, status }) => {
   if (type === 'suspension') {
     return status === true
-      ? <Badge tone="bad"><XCircle size={12} aria-hidden="true" /> SUSPENDED</Badge>
-      : <Badge tone="good"><CheckCircle2 size={12} aria-hidden="true" /> ACTIVE</Badge>;
+      ? <Badge tone="bad"><XCircle size={12} aria-hidden="true" /> Suspended</Badge>
+      : <Badge tone="good"><CheckCircle2 size={12} aria-hidden="true" /> Active</Badge>;
   }
 
   if (type === 'verification') {
-    if (status === 'approved') return <Badge tone="good"><CheckCircle2 size={12} aria-hidden="true" /> APPROVED</Badge>;
-    if (status === 'rejected') return <Badge tone="bad"><XCircle size={12} aria-hidden="true" /> REJECTED</Badge>;
-    return <Badge tone="wait"><Clock size={12} aria-hidden="true" /> PENDING KYC</Badge>;
+    if (status === 'approved') return <Badge tone="good"><CheckCircle2 size={12} aria-hidden="true" /> Approved</Badge>;
+    if (status === 'rejected') return <Badge tone="bad"><XCircle size={12} aria-hidden="true" /> Rejected</Badge>;
+    return <Badge tone="wait"><Clock size={12} aria-hidden="true" /> Pending KYC</Badge>;
   }
 
-  if (status === 'available') return <Badge tone="good">AVAILABLE</Badge>;
-  if (status === 'busy') return <Badge tone="info">ON DELIVERY</Badge>;
-  return <Badge>OFFLINE</Badge>;
+  if (status === 'available') return <Badge tone="good">Available</Badge>;
+  if (status === 'busy') return <Badge tone="info">On delivery</Badge>;
+  return <Badge>Offline</Badge>;
 };

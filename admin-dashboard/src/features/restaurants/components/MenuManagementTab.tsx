@@ -253,7 +253,7 @@ export const MenuManagementTab: React.FC<MenuManagementTabProps> = ({
                             </div>
                           </td>
                           <td className="num">{money(item.basePrice)}</td>
-                          <td><Badge tone={item.isAvailable ? 'good' : 'wait'}>{item.isAvailable ? 'AVAILABLE' : 'OUT OF STOCK'}</Badge></td>
+                          <td><Badge tone={item.isAvailable ? 'good' : 'wait'}>{item.isAvailable ? 'Available' : 'Out of stock'}</Badge></td>
                           <td>
                             <div className="flex justify-end gap-2 whitespace-nowrap">
                               <button type="button" className="admin-control admin-small" disabled={switching} onClick={() => toggleAvailabilityMutation.mutate({ itemId: item.id, currentAvailable: item.isAvailable })}>{switching ? 'Saving…' : item.isAvailable ? 'Mark out of stock' : 'Mark available'}</button>

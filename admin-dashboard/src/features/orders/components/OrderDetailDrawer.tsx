@@ -88,7 +88,7 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
             </button>
           )}
           {canCancel && (
-            <button type="button" className="admin-control admin-danger-outline" onClick={() => { setActionError(null); setCancelModalOpen(true); }}>Administrative Cancel & Refund</button>
+            <button type="button" className="admin-control admin-danger-outline" onClick={() => { setActionError(null); setCancelModalOpen(true); }}>Cancel order</button>
           )}
           <Link className="admin-control" to={`/finance/ledger?orderId=${orderId}`}>View ledger entries</Link>
           <div className="ml-auto text-right">
@@ -207,10 +207,10 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
       {cancelModalOpen && (
         <ConfirmDialog
           danger
-          title="Cancel Order & Release Fleet"
-          confirmLabel="Confirm Cancellation"
+          title="Cancel this order?"
+          confirmLabel="Cancel order now"
           pendingLabel="Cancelling…"
-          cancelLabel="Keep Order"
+          cancelLabel="Keep order"
           pending={cancelMutation.isPending}
           disabled={!cancelReason.trim()}
           error={actionError}

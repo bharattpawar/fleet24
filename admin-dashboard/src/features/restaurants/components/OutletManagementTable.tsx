@@ -82,8 +82,8 @@ export const OutletManagementTable: React.FC<OutletManagementTableProps> = ({
                   <div className="text-xs text-[#5F6E66]">{outlet.phone}</div>
                 </td>
                 <td className="num">{outlet.deliveryRadiusKm} km</td>
-                <td><Badge tone={outlet.isActive ? 'good' : 'none'}>{outlet.isActive ? 'ACTIVE' : 'INACTIVE'}</Badge></td>
-                <td><Badge tone={outlet.isAcceptingOrders ? 'good' : 'wait'}>{outlet.isAcceptingOrders ? 'ACCEPTING' : 'PAUSED'}</Badge></td>
+                <td><Badge tone={outlet.isActive ? 'good' : 'none'}>{outlet.isActive ? 'Active' : 'Inactive'}</Badge></td>
+                <td><Badge tone={outlet.isAcceptingOrders ? 'good' : 'wait'}>{outlet.isAcceptingOrders ? 'Accepting' : 'Paused'}</Badge></td>
                 <td>
                   <div className="flex justify-end gap-2 whitespace-nowrap">
                     <button type="button" className="admin-control admin-small" onClick={() => setDeliverySettingsOutlet(outlet)}>Edit details</button>
