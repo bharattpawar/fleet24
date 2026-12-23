@@ -34,6 +34,10 @@ class RiderLocationService {
   private lastSentCoords: { latitude: number; longitude: number } | null = null;
   private offlinePendingLocation: RiderLocationUpdate | null = null;
   private sendingLocation = false;
+  private sendingSinceMs = 0;
+  private backgroundReportSinceMs = 0;
+  /** A request or fix still open after this is treated as lost: timers cannot end it in the background. */
+  private static readonly STUCK_MS = 20000;
   private sessionVersion = 0;
   private trackingStart: Promise<boolean> | null = null;
 
@@ -643,6 +647,33 @@ class RiderLocationService {
     }
   }
 
+  /**
+   * Sends the latest fix while another app is on screen. The background location service keeps the
+   * phone's last known position fresh; no JavaScript timer is used, because those stop there.
+   */
+  public async reportFromBackground(): Promise<void> {
+    if (!this.isTracking || this.isMockMode) return;
+    const startedAt = Date.now();
+    if (startedAt - this.backgroundReportSinceMs < RiderLocationService.STUCK_MS) return;
+    this.backgroundReportSinceMs = startedAt;
+    try {
+      const position = (await Location.getLastKnownPositionAsync({ maxAge: 15000 })) ??
+        (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }));
+      await this.handleBackgroundLocation({
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+        accuracy: position.coords.accuracy ?? null,
+        heading: position.coords.heading ?? null,
+        speed: position.coords.speed ?? null,
+        capturedAt: new Date(position.timestamp).toISOString(),
+      });
+    } catch (err: any) {
+      console.warn('[LocationService] Background report failed:', err?.message || err);
+    } finally {
+      if (this.backgroundReportSinceMs === startedAt) this.backgroundReportSinceMs = 0;
+    }
+  }
+
   public stopTracking(): void {
     this.sessionVersion++;
     this.lastSentAtMs = 0;
@@ -741,9 +772,9 @@ class RiderLocationService {
 
     // Foreground and headless callbacks can overlap. Retain only the latest fix while a send runs.
     this.offlinePendingLocation = update;
-    if (this.sendingLocation) return;
-
     const now = Date.now();
+    if (this.sendingLocation && now - this.sendingSinceMs < RiderLocationService.STUCK_MS) return;
+
     const elapsedMs = now - this.lastSentAtMs;
 
     // Minimum interval: 5s if delivering, 12s if idle
@@ -779,6 +810,7 @@ class RiderLocationService {
     if (!shouldSend) return;
 
     this.sendingLocation = true;
+    this.sendingSinceMs = now;
     const version = this.sessionVersion;
     try {
       // Android may report -1 when heading/speed are unavailable; the API accepts null, not -1.

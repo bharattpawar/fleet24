@@ -72,11 +72,13 @@ export const RiderAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     riderLocationService.setDelivering(!!activeDelivery);
   }, [activeDelivery]);
 
-  // While online, a floating button keeps the phone from freezing the app behind other apps.
-  const needsBackgroundLocation = !isMockSession && (isOnline || !!activeDelivery);
+  // While online, a floating button keeps the phone from freezing the app behind other apps, and
+  // its ticks send the location (JavaScript timers stop in the background).
+  const bubbleMode = isMockSession ? 'off' : activeDelivery ? 'delivering' : isOnline ? 'online' : 'off';
   useEffect(() => {
-    riderBubble.setEnabled(needsBackgroundLocation);
-  }, [needsBackgroundLocation]);
+    riderBubble.setMode(bubbleMode);
+  }, [bubbleMode]);
+  useEffect(() => riderBubble.onBackgroundTick(() => void riderLocationService.reportFromBackground()), []);
 
   // Sync the freshly assigned order with notification deduplication
   useEffect(() => {

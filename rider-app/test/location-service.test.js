@@ -93,3 +93,23 @@ test('parallel tracking starts share one watch and a watch failure is reported',
   assert.equal(watches, 1);
   assert.equal(service.getStatus(), 'error');
 });
+
+test('a background tick sends the newest fix, and a hung upload does not block later ones for good', async () => {
+  let position = { timestamp: Date.now(), coords: { latitude: 28.48, longitude: 77.5 } };
+  const { service, sent } = loadService({ location: { Accuracy: { High: 4 }, getLastKnownPositionAsync: async () => position } });
+  await service.reportFromBackground();
+  assert.equal(sent.length, 0, 'nothing is sent while the rider is offline');
+  service.isTracking = true;
+  await service.reportFromBackground();
+  assert.equal(sent.length, 1);
+
+  service.sendingLocation = true;
+  service.sendingSinceMs = Date.now();
+  position = { timestamp: Date.now(), coords: { latitude: 28.49, longitude: 77.5 } };
+  await service.reportFromBackground();
+  assert.equal(sent.length, 1, 'one upload at a time');
+  service.sendingSinceMs = Date.now() - 60000;
+  await service.reportFromBackground();
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].latitude, 28.49);
+});
