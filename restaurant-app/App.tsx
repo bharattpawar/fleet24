@@ -31,8 +31,9 @@ import { StartupSplash } from './src/components/motion/StartupSplash';
 import { appStyles } from './src/theme/appStyles';
 
 type IconName = keyof typeof Ionicons.glyphMap;
-/** Toasts stay clear of the bottom tabs. */
+/** Toasts stay clear of the bottom tabs, whose labels grow with the text size setting. */
 const TOAST_CLEARANCE = 80;
+const TAB_LABEL_HEIGHT = 16;
 
 type MainTab = 'orders' | 'menu' | 'outlets' | 'profile';
 
@@ -207,10 +208,12 @@ const MainNavigator: React.FC = () => {
 function AppExperience({ fontsReady }: { fontsReady: boolean }) {
   const { isLoading } = useRestaurantAuth();
   const { bottom } = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
+  const labelGrowth = TAB_LABEL_HEIGHT * Math.max(0, fontScale - 1);
   return (
     <View style={styles.container}>
       <MainNavigator />
-      <ToastHost bottom={bottom + TOAST_CLEARANCE} />
+      <ToastHost bottom={bottom + TOAST_CLEARANCE + labelGrowth} />
       <ConfirmSheetHost />
       <StartupSplash ready={fontsReady && !isLoading} />
     </View>

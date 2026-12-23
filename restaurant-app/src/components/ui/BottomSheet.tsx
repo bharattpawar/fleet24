@@ -28,22 +28,29 @@ interface BottomSheetProps {
 /** The one bottom sheet: back button, backdrop, close button and a drag on its top all call `onClose`. */
 export function BottomSheet(props: BottomSheetProps) {
   const [height, setHeight] = useState(0);
+  // Android lays the window out a second time as it appears, so the sheet stays hidden until then.
+  const [shown, setShown] = useState(false);
   // The sheet waits, off screen, until its height is known: that is how far it has to travel.
   const { mounted, progress, reduced } = usePresence(props.visible, {
     enter: motion.duration.sheetIn,
     exit: motion.duration.sheetOut,
-    ready: height > 0,
+    ready: height > 0 && shown,
     animateFirst: true,
   });
-  if (!mounted) return null;
-  return <SheetContent {...props} progress={progress} reduced={reduced} height={height} onHeight={setHeight} />;
+  if (!mounted) {
+    if (shown) setShown(false);
+    return null;
+  }
+  return <SheetContent {...props} progress={progress} reduced={reduced} height={height} shown={shown} onHeight={setHeight} onShow={() => setShown(true)} />;
 }
 
-function SheetContent({ title, onClose, footer, full, startAt, children, progress, reduced, height, onHeight }: BottomSheetProps & {
+function SheetContent({ title, onClose, footer, full, startAt, children, progress, reduced, height, shown, onHeight, onShow }: BottomSheetProps & {
   progress: Animated.Value;
   reduced: boolean;
   height: number;
+  shown: boolean;
   onHeight: (height: number) => void;
+  onShow: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
@@ -75,7 +82,7 @@ function SheetContent({ title, onClose, footer, full, startAt, children, progres
   const travel = progress.interpolate({ inputRange: [0, 1], outputRange: [height || windowHeight, 0] });
 
   return (
-    <Modal transparent visible animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={() => { onClose(); }}>
+    <Modal transparent visible animationType="none" statusBarTranslucent navigationBarTranslucent onShow={onShow} onRequestClose={() => { onClose(); }}>
       <KeyboardAvoidingView style={styles.root} behavior="padding">
         {/* The scrim only fades; it never travels with the sheet. */}
         <Animated.View style={[styles.scrim, { opacity: progress }]}>
@@ -96,6 +103,7 @@ function SheetContent({ title, onClose, footer, full, startAt, children, progres
             reduced && height > 0
               ? { opacity: progress }
               : { transform: [{ translateY: Animated.add(travel, drag) }] },
+            !shown && styles.hidden,
           ]}
         >
           <View {...pan.panHandlers}>
@@ -140,6 +148,7 @@ const styles = appStyles({
     borderTopRightRadius: borderRadius.xl,
     boxShadow: elevation.sheet,
   },
+  hidden: { opacity: 0 },
   handle: { alignSelf: 'center', marginTop: spacing.md, marginBottom: spacing.xs, width: 36, height: 4, borderRadius: 2, backgroundColor: colors.border },
   titleRow: { flexDirection: 'row', alignItems: 'center', paddingLeft: spacing.xl, paddingRight: spacing.sm },
   title: { flex: 1, fontSize: 20, lineHeight: 26, fontWeight: '800', color: colors.textPrimary },
