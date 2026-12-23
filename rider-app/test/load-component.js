@@ -5,17 +5,20 @@ const ts = require('typescript');
 
 const src = join(__dirname, '../src');
 
+const React = {
+  createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
+  useState: (initial) => [typeof initial === 'function' ? initial() : initial, () => {}],
+  useEffect: () => {}, useMemo: (make) => make(), useCallback: (fn) => fn, useRef: (current) => ({ current }), Fragment: 'Fragment',
+};
+/** The same fake, writing down every value a component puts in its state. */
+const recordingReact = (states) => ({ ...React, useState: (initial) => [React.useState(initial)[0], (value) => states.push(value)] });
+
 /**
  * Runs one component file with a fake React: elements stay a plain tree and nothing is drawn. It is
  * not a device or native render. An import that is not in `dependencies` throws its name.
  */
-function load(file, dependencies) {
-  const React = {
-    createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
-    useState: (initial) => [typeof initial === 'function' ? initial() : initial, () => {}],
-    useEffect: () => {}, useMemo: (make) => make(), useCallback: (fn) => fn, useRef: (current) => ({ current }), Fragment: 'Fragment',
-  };
-  const all = { react: { ...React, default: React }, '@expo/vector-icons': { Ionicons: 'Icon' }, ...dependencies };
+function load(file, { react = React, ...dependencies }) {
+  const all = { react: { ...react, default: react }, '@expo/vector-icons': { Ionicons: 'Icon' }, ...dependencies };
   const exports = {};
   vm.runInNewContext(
     ts.transpileModule(readFileSync(join(src, file), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true } }).outputText,
@@ -56,4 +59,4 @@ const theme = {
   motion: { motion: { duration: {}, easing: {}, spring: any, distance: {} }, useReducedMotion: () => false },
 };
 
-module.exports = { load, real, nodes, textOf, reactNative, theme };
+module.exports = { load, recordingReact, real, nodes, textOf, reactNative, theme };

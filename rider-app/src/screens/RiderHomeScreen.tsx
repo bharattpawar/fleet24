@@ -25,6 +25,7 @@ import { NewOrderCard } from '../components/NewOrderCard';
 import { RiderStatusCard } from '../components/RiderStatusCard';
 import { Button } from '../components/ui/Button';
 import { ActiveDeliveryView } from '../components/ActiveDeliveryView';
+import { DeliveredSheet } from '../components/DeliveredSheet';
 import { riderApi, RiderEarningsSummary, RiderLocationUpdate } from '../api/riderApi';
 import { riderLocationService, GpsStatus } from '../services/locationService';
 import { mockRiderData } from '../api/mockData';
@@ -66,6 +67,13 @@ export const RiderHomeScreen: React.FC<RiderHomeScreenProps> = ({ onNavigateToTa
   const [isMapExpanded, setIsMapExpanded] = useState(false);
   const [isConnectingLive, setIsConnectingLive] = useState(false);
   const [connectionError, setConnectionError] = useState<string | null>(null);
+
+  // Lives here because the delivery screen is gone as soon as the order is closed. It is the second
+  // child of both returns below, so it stays open while the screen behind it changes.
+  const [delivered, setDelivered] = useState({ visible: false, orderNumber: '' });
+  const deliveredSheet = (
+    <DeliveredSheet {...delivered} onDone={() => setDelivered((last) => ({ ...last, visible: false }))} />
+  );
 
   // 1. Request foreground permission & obtain initial real GPS position on mount
   useEffect(() => {
@@ -225,6 +233,7 @@ export const RiderHomeScreen: React.FC<RiderHomeScreenProps> = ({ onNavigateToTa
   // If rider has an active delivery in progress, present the Active Delivery View
   if (activeDelivery) {
     return (
+      <>
       <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.frame}>
         {!isMockSession && <BackgroundAccessNotice inset />}
@@ -239,13 +248,17 @@ export const RiderHomeScreen: React.FC<RiderHomeScreenProps> = ({ onNavigateToTa
             await refreshActiveDelivery();
             await loadData();
           }}
+          onDelivered={(orderNumber) => setDelivered({ visible: true, orderNumber })}
         />
         </View>
-    </SafeAreaView>
+      </SafeAreaView>
+      {deliveredSheet}
+      </>
     );
   }
 
   return (
+    <>
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.frame}>
       <RiderHeader
@@ -355,6 +368,8 @@ export const RiderHomeScreen: React.FC<RiderHomeScreenProps> = ({ onNavigateToTa
 
       </View>
     </SafeAreaView>
+    {deliveredSheet}
+    </>
   );
 };
 

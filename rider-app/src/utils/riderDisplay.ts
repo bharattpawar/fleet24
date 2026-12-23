@@ -17,6 +17,18 @@ export function tripDistance(km: unknown): string | null {
   return number === null ? null : `${number.toFixed(1)} km`;
 }
 
+/** Straight-line distance from the rider to a stop, or null unless both points are known. */
+export function distanceAway(from: { latitude: number; longitude: number } | null | undefined, to: { latitude: number; longitude: number } | null): string | null {
+  if (!from?.latitude || !from.longitude || !to) return null;
+  const latKm = (to.latitude - from.latitude) * 111.32;
+  const lonKm = (to.longitude - from.longitude) * 111.32 * Math.cos((from.latitude * Math.PI) / 180);
+  const km = Math.sqrt(latKm * latKm + lonKm * lonKm);
+  return km < 1 ? `${Math.round(km * 1000)} m away` : `${km.toFixed(1)} km away`;
+}
+
+/** "CONFIRM ARRIVAL AT SHOP" as "Confirm arrival at shop": easier to read in a hurry. */
+export const sentenceCase = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1).toLowerCase();
+
 /** GPS in words the rider can act on. */
 export function gpsState(status: GpsStatus): { label: string; isGood: boolean; isOff: boolean } {
   switch (status) {
