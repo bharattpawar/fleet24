@@ -193,8 +193,8 @@ export function DispatchMap({ deliveries, idleRiders, selectedId, onSelect }: Pr
 
   if (failed) {
     return (
-      <div className="rounded-2xl border border-[#E0E9E2] bg-white p-6 text-sm text-slate-600">
-        {MAPS_KEY ? 'The map could not load. Check the Maps JavaScript API key and its allowed websites.' : <>The live map needs <code>VITE_GOOGLE_MAPS_API_KEY</code>.</>}
+      <div className="admin-panel p-6 text-sm text-[#5F6E66]">
+        {MAPS_KEY ? 'The map did not load. The delivery list still works; ask the developer to check the Google Maps key.' : 'The live map is off because no Google Maps key is set. The delivery list still works.'}
       </div>
     );
   }

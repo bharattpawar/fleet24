@@ -1,21 +1,13 @@
-import { VerticalBadge, VerticalFilter, verticalParam, type VerticalFilterValue } from '@/components/vertical/Vertical';
-import { ridersApi } from '@/lib/api/riders';
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { dispatchApi } from '@/lib/api/dispatch';
+import { ridersApi } from '@/lib/api/riders';
+import { VerticalBadge, VerticalFilter, verticalParam, type VerticalFilterValue } from '@/components/vertical/Vertical';
 import { OrderStatusBadge } from '@/features/orders/components/OrderStatusBadge';
+import { ConfirmDialog, FormError } from '@/components/ui/Dialog';
+import { EmptyNote, ErrorNote, FilterTabs, LoadingNote, Pager, RefreshButton } from '@/components/ui/ListTools';
+import { sentence } from '@/lib/format';
 import type { ActiveDeliverySummary } from '@/types/dispatch';
-import { 
-  Send, 
-  MapPin, 
-  Bike, 
-  Store, 
-  RefreshCw, 
-  AlertCircle, 
-  CheckCircle2, 
-  Navigation
-} from 'lucide-react';
-
 import { DispatchMap } from './DispatchMap';
 
 const isValidCoord = (lat?: number | null, lng?: number | null): lat is number =>
@@ -28,17 +20,16 @@ const isValidCoord = (lat?: number | null, lng?: number | null): lat is number =
 const getDeliveryId = (del: ActiveDeliverySummary | null): string | null =>
   del ? (del.id || del.deliveryId || del.orderId) : null;
 
+const formatAge = (seconds: number): string => seconds < 60 ? `${Math.max(0, Math.round(seconds))} sec ago` : `${Math.round(seconds / 60)} min ago`;
+
 const formatLocationSummary = (loc: ActiveDeliverySummary['location']): string => {
-  if (!loc) return 'GPS: Missing / Offline';
+  if (!loc) return 'No GPS from rider';
   const fresh = loc.freshness === 'fresh' || loc.isFresh === true;
-  const age = typeof loc.ageSeconds === 'number' && Number.isFinite(loc.ageSeconds)
-    ? loc.ageSeconds
-    : typeof loc.locationAgeSeconds === 'number' && Number.isFinite(loc.locationAgeSeconds)
-      ? loc.locationAgeSeconds
-      : null;
-  const statusLabel = fresh ? 'FRESH' : 'STALE';
-  return age !== null ? `GPS: ${statusLabel} (${age}s ago)` : `GPS: ${statusLabel} (age unknown)`;
+  const age = [loc.ageSeconds, loc.locationAgeSeconds].find((value): value is number => typeof value === 'number' && Number.isFinite(value));
+  return `${fresh ? 'GPS live' : 'GPS old'}${age === undefined ? '' : ` · ${formatAge(age)}`}`;
 };
+
+const riderName = (rider: ActiveDeliverySummary['rider']) => rider?.fullName || rider?.name || 'Name not given';
 
 export const LiveDispatchScreen: React.FC = () => {
   const queryClient = useQueryClient();
@@ -46,7 +37,8 @@ export const LiveDispatchScreen: React.FC = () => {
   const [page, setPage] = useState(1);
   const [vertical, setVertical] = useState<VerticalFilterValue>('all');
   const [selectedDelivery, setSelectedDelivery] = useState<ActiveDeliverySummary | null>(null);
-  const [manualAssignOrderId, setManualAssignOrderId] = useState<string | null>(null);
+  const [assigning, setAssigning] = useState<ActiveDeliverySummary | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [targetRiderId, setTargetRiderId] = useState<string>('');
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -58,7 +50,8 @@ export const LiveDispatchScreen: React.FC = () => {
 
   const retryDispatchMutation = useMutation({
     mutationFn: (orderId: string) => dispatchApi.retryDispatch(orderId),
-    onSuccess: () => {
+    onSuccess: (result) => {
+      setNotice(result?.message ?? null);
       queryClient.invalidateQueries({ queryKey: ['admin', 'deliveries', 'active'] });
       setActionError(null);
     },
@@ -72,9 +65,10 @@ export const LiveDispatchScreen: React.FC = () => {
       dispatchApi.assignRider(orderId, riderId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'deliveries', 'active'] });
-      setManualAssignOrderId(null);
+      setAssigning(null);
       setTargetRiderId('');
       setSelectedDelivery(null);
+      setNotice('Rider assigned.');
       queryClient.invalidateQueries({ queryKey: ['admin', 'dispatch', 'available-riders'] });
       setActionError(null);
     },
@@ -92,328 +86,182 @@ export const LiveDispatchScreen: React.FC = () => {
     Number(b.deliveryStatus === 'unassigned') - Number(a.deliveryStatus === 'unassigned'),
   );
 
-  return (
-    <div className="max-w-7xl mx-auto space-y-4 pb-8">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-[#E0E9E2]">
-        <div>
-          <div className="flex items-center gap-3">
-            <h2 className="sr-only">
-              Live Dispatch & Delivery Telemetry
-            </h2>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#EAF2EC] text-[#24533F] text-[10px] tabular-nums border border-[#24533F]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#24533F] animate-pulse" />
-              Live Telemetry Polling Active (10s)
-            </span>
-          </div>
-        </div>
+  // The picked card keeps following the 10-second refresh while it is on this page.
+  const selected = deliveries.find((del) => getDeliveryId(del) === getDeliveryId(selectedDelivery)) ?? selectedDelivery;
 
-        <button
-          onClick={() => refetch()}
-          disabled={isFetching}
-          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#EAF2EC] border border-[#24533F] text-xs font-medium text-[#24533F] hover:bg-[#EAF2EC] transition-colors disabled:opacity-50 cursor-pointer self-start md:self-auto"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? 'animate-spin' : ''}`} />
-          <span>Sync Dispatch</span>
-        </button>
+  const startAssign = (delivery: ActiveDeliverySummary) => {
+    setActionError(null);
+    setNotice(null);
+    setTargetRiderId('');
+    setAssigning(delivery);
+  };
+  const retry = (orderId: string) => {
+    setActionError(null);
+    setNotice(null);
+    retryDispatchMutation.mutate(orderId);
+  };
+  const retrying = (orderId: string) => retryDispatchMutation.isPending && retryDispatchMutation.variables === orderId;
+
+  return (
+    <div className="space-y-3">
+      <h2 className="sr-only">Live Dispatch & Delivery Telemetry</h2>
+      <div className="flex flex-wrap items-center gap-2">
+        <FilterTabs
+          label="Delivery queue"
+          tabs={[{ label: 'Active deliveries', value: 'active' }, { label: 'Unassigned', value: 'unassigned' }]}
+          value={view}
+          onChange={(value) => { setView(value); setPage(1); setSelectedDelivery(null); }}
+        />
+        <VerticalFilter value={vertical} onChange={(v) => { setVertical(v); setPage(1); setSelectedDelivery(null); }} />
+        <span className="ml-auto text-xs text-[#5F6E66]">Updates every 10 seconds</span>
+        <RefreshButton busy={isFetching} onClick={() => refetch()} />
       </div>
 
-      {actionError && (
-        <div className="p-3 rounded-lg bg-[#9A431F]/15 border border-[#9A431F]/30 flex items-center gap-2 text-xs text-[#9A431F]">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{actionError}</span>
-        </div>
-      )}
+      {!assigning && <FormError>{actionError}</FormError>}
+      {notice && <p role="status" className="rounded-lg border border-[#BBD6C6] bg-[#E6F1EA] px-3 py-2 text-sm text-[#1F4937]">{notice}</p>}
 
-      {/* Split Operations Workspace */}
-      <section className="admin-panel flex flex-wrap items-center gap-3 p-4">
-        <h2 className="text-sm font-bold">Available riders</h2>
-        <span className="text-sm text-slate-600">{availableRiders.isLoading ? 'Loading…' : availableRiders.isError ? 'Unavailable' : availableRiders.data?.pagination.total ?? 0}</span>
+      <section className="admin-panel flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
+        <h2 className="font-bold">Available riders</h2>
+        <span className="text-[#5F6E66]">{availableRiders.isLoading ? 'Loading…' : availableRiders.isError ? 'Did not load' : availableRiders.data?.pagination.total ?? 0}</span>
         {availableRiders.data?.data.slice(0, 4).map((rider) => (
-          <span key={rider.id} className="rounded-md bg-[#EAF2EC] px-2 py-1 text-xs text-[#24533F]">{rider.fullName || rider.vehicleType}</span>
+          <span key={rider.id} className="rounded-md bg-[#EAF2EC] px-2 py-0.5 text-xs text-[#24533F]">{rider.fullName || rider.user?.phone || sentence(rider.vehicleType)}</span>
         ))}
       </section>
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column: Active Deliveries Queue (1 col) */}
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2" aria-label="Delivery queue">
-            {(['active', 'unassigned'] as const).map((option) => (
-              <button key={option} type="button" aria-pressed={view === option}
-                className={view === option ? 'admin-primary' : 'admin-control'}
-                onClick={() => { setView(option); setPage(1); setSelectedDelivery(null); }}>
-                {option === 'active' ? 'Active deliveries' : 'Unassigned'}
-              </button>
-            ))}
-          </div>
-          <VerticalFilter value={vertical} onChange={(v) => { setVertical(v); setPage(1); setSelectedDelivery(null); }} />
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <button className="admin-control" disabled={page === 1} onClick={() => { setPage(page - 1); setSelectedDelivery(null); }}>Previous</button>
-            <span>Page {page}{data?.totalPages ? ` of ${data.totalPages}` : ''}</span>
-            <button className="admin-control" disabled={page >= (data?.totalPages ?? 1)} onClick={() => { setPage(page + 1); setSelectedDelivery(null); }}>Next</button>
-          </div>
 
-          <div className="space-y-3 max-h-[680px] overflow-y-auto pr-1">
-            {isLoading ? (
-              <div className="space-y-3">
-                {[1, 2, 3].map((i) => (
-                  <div key={i} className="h-28 bg-slate-100 animate-pulse rounded-xl" />
-                ))}
-              </div>
-            ) : isError ? (
-              <div className="p-4 rounded-xl bg-[#9A431F]/15 text-xs text-[#9A431F]">
-                Failed to load active delivery stream.
-              </div>
-            ) : deliveries.length === 0 ? (
-              <div className="p-8 text-center bg-[#FFFFFF] rounded-xl border border-dashed border-[#E0E9E2] space-y-2">
-                <CheckCircle2 className="w-6 h-6 text-[#24533F] mx-auto" />
-                <p className="text-xs text-slate-600 font-semibold">{view === 'unassigned' ? 'No unassigned deliveries on this page' : 'Zero In-Flight Deliveries'}</p>
-                <p className="text-[11px] text-slate-600">
-                  {view === 'unassigned' ? 'Orders waiting for a rider appear here.' : 'Active deliveries appear here.'}
-                </p>
-              </div>
-            ) : (
-              deliveries.map((del) => {
-                const delKey = getDeliveryId(del) || del.orderId;
-                const isSelected = getDeliveryId(selectedDelivery) === delKey;
-                const isUnassigned = del.deliveryStatus === 'unassigned';
-
-                return (
-                  <div
-                    key={delKey}
-                    onClick={() => setSelectedDelivery(del)}
-                    className={`p-4 rounded-xl border transition-all cursor-pointer space-y-2.5 ${
-                      isSelected
-                        ? 'bg-[#EAF2EC] border-[#24533F] shadow-lg'
-                        : 'bg-[#FFFFFF] border-[#E0E9E2] hover:border-[#E0E9E2]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="tabular-nums font-bold text-xs text-[#17211B]">
-                        #{del.orderNumber} <VerticalBadge vertical={del.vertical} />
-                      </div>
-                      <OrderStatusBadge type="delivery" status={del.deliveryStatus} />
-                    </div>
-
-                    <div className="space-y-1 text-xs">
-                      <div className="flex items-center gap-1.5 text-slate-600">
-                        <Store className="w-3.5 h-3.5 text-[#24533F] shrink-0" />
-                        <span className="font-semibold truncate">{del.restaurant?.name || (del.vertical === 'grocery' ? 'Grocery shop' : 'Restaurant')}</span>
-                        <span className="text-slate-600 text-[10px]">({del.restaurant?.outletName || 'Outlet'})</span>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 text-slate-600">
-                        <Bike className="w-3.5 h-3.5 text-[#24533F] shrink-0" />
-                        {del.rider ? (
-                          <span className="tabular-nums text-[11px] text-[#24533F]">
-                            {del.rider.fullName || del.rider.name || 'Fleet Rider'} ({del.rider.vehicleType || 'rider'})
+      <div className="grid items-start gap-4 lg:grid-cols-3">
+        <div className="admin-panel overflow-hidden">
+          {isLoading ? <LoadingNote>Loading deliveries…</LoadingNote>
+            : isError && !data ? <ErrorNote onRetry={() => refetch()}>Deliveries did not load.</ErrorNote>
+              : deliveries.length === 0 ? (
+                <EmptyNote title={view === 'unassigned' ? 'No order is waiting for a rider' : 'No active deliveries'}>
+                  {view === 'unassigned' ? 'Orders that need a rider appear here.' : 'Deliveries appear here once an order needs a rider.'}
+                </EmptyNote>
+              ) : (
+                <ul className="divide-y divide-[#E0E9E2]">
+                  {deliveries.map((del) => {
+                    const delKey = getDeliveryId(del) || del.orderId;
+                    const isSelected = getDeliveryId(selected) === delKey;
+                    const isUnassigned = del.deliveryStatus === 'unassigned';
+                    return (
+                      <li key={delKey} className={isSelected ? 'bg-[#EAF2EC] shadow-[inset_3px_0_0_#24533F]' : ''}>
+                        <button type="button" aria-pressed={isSelected} onClick={() => setSelectedDelivery(del)} className="block w-full cursor-pointer space-y-1 px-3 pt-3 pb-2 text-left -outline-offset-2 hover:bg-[#F3F7EE]">
+                          <span className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-bold">#{del.orderNumber}</span>
+                            <OrderStatusBadge type="delivery" status={del.deliveryStatus} />
                           </span>
-                        ) : (
-                          <span className="text-[11px] tabular-nums text-amber-700 font-bold">
-                            No Rider Assigned
+                          <span className="flex items-center gap-2">
+                            <span className="truncate font-semibold">{del.restaurant?.name}</span>
+                            <VerticalBadge vertical={del.vertical} />
                           </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Telemetry info */}
-                    <div className="pt-2 border-t border-[#E0E9E2] flex items-center justify-between text-[10px] tabular-nums text-slate-600">
-                      <span>{formatLocationSummary(del.location)}</span>
-                      {isUnassigned && (
-                        <div className="flex flex-wrap justify-end gap-2">
-                        <button className="admin-primary" onClick={(event) => {
-                          event.stopPropagation();
-                          setActionError(null);
-                          setTargetRiderId('');
-                          setManualAssignOrderId(del.orderId);
-                        }}>Assign rider</button>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            retryDispatchMutation.mutate(del.orderId);
-                          }}
-                          className="px-2 py-0.5 rounded bg-[#24533F] text-white font-bold hover:bg-[#24533F]/80 cursor-pointer"
-                        >
-                          Retry
+                          <span className="flex flex-wrap justify-between gap-x-3 text-xs text-[#5F6E66]">
+                            <span>{del.rider ? `${riderName(del.rider)} · ${formatLocationSummary(del.location)}` : 'No rider yet'}</span>
+                            {typeof del.deliveryAgeMinutes === 'number' && <span>{del.deliveryAgeMinutes} min old</span>}
+                          </span>
                         </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
+                        {isUnassigned && (
+                          <div className="flex gap-2 px-3 pb-3">
+                            <button type="button" className="admin-primary admin-small" onClick={() => startAssign(del)}>Assign rider</button>
+                            <button type="button" className="admin-control admin-small" title="Offer this order to riders again" disabled={retrying(del.orderId)} onClick={() => retry(del.orderId)}>{retrying(del.orderId) ? 'Retrying…' : 'Retry'}</button>
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+          <Pager page={page} totalPages={data?.totalPages ?? 1} onPage={(next) => { setPage(next); setSelectedDelivery(null); }} />
         </div>
 
-        {/* Right Column: Live Telemetry Map & Controls (2 cols) */}
-        <div className="lg:col-span-2 space-y-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold  text-slate-600">
-              Live Coordinate Map & Dispatch Interventions
-            </span>
-            {selectedDelivery && (
-              <span className="text-xs tabular-nums text-[#24533F]">
-                Selected Order: #{selectedDelivery.orderNumber}
-              </span>
-            )}
-          </div>
-
+        <div className="space-y-3 lg:sticky lg:top-0 lg:col-span-2">
           <DispatchMap
             deliveries={deliveries}
             idleRiders={availableRiders.data?.data ?? []}
-            selectedId={getDeliveryId(selectedDelivery)}
+            selectedId={getDeliveryId(selected)}
             onSelect={setSelectedDelivery}
           />
-          {/* Coordinate Telemetry Details */}
-          <div className="rounded-2xl border border-[#E0E9E2] bg-[#FFFFFF] p-5 flex flex-col justify-between relative overflow-hidden">
-            {selectedDelivery ? (
+          <div className="admin-panel p-4">
+            {selected ? (
               <div className="space-y-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h3 className="text-base font-bold text-[#17211B] flex items-center gap-2">
-                      <Navigation className="w-5 h-5 text-[#24533F]" />
-                      <span>Order #{selectedDelivery.orderNumber} In-Flight Status</span>
-                    </h3>
-                    <p className="text-xs text-slate-600 mt-1">
-                      {selectedDelivery.restaurant?.name || 'Restaurant'} · Outlet: {selectedDelivery.restaurant?.outletName || 'Outlet'}{selectedDelivery.restaurant?.address ? ` (${selectedDelivery.restaurant.address})` : ''}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => setManualAssignOrderId(selectedDelivery.orderId)}
-                      className="px-3 py-1.5 rounded-lg bg-[#24533F] text-white text-xs font-bold hover:bg-[#24533F]/80 transition-colors cursor-pointer"
-                    >
-                      Manual Rider Override
-                    </button>
-                    <button
-                      disabled={retryDispatchMutation.isPending}
-                      onClick={() => retryDispatchMutation.mutate(selectedDelivery.orderId)}
-                      className="px-3 py-1.5 rounded-lg bg-[#F5F8F5] text-[#24533F] border border-[#24533F] text-xs font-semibold hover:bg-[#EAF2EC] transition-colors cursor-pointer"
-                    >
-                      Retry Dispatch
-                    </button>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <h3 className="text-base font-bold">Order #{selected.orderNumber}</h3>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" className="admin-primary" onClick={() => startAssign(selected)}>Choose a rider</button>
+                    <button type="button" className="admin-control" disabled={retrying(selected.orderId)} onClick={() => retry(selected.orderId)}>{retrying(selected.orderId) ? 'Retrying…' : 'Retry dispatch'}</button>
                   </div>
                 </div>
-
-                {/* Coordinate Telemetry Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {/* Outlet Node */}
-                  <div className="p-4 rounded-xl bg-[#F5F8F5] border border-[#E0E9E2] space-y-2">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#17211B]">
-                      <Store className="w-4 h-4 text-[#24533F]" />
-                      <span>Kitchen Coordinates</span>
-                    </div>
-                    {isValidCoord(selectedDelivery.restaurantLocation?.latitude, selectedDelivery.restaurantLocation?.longitude) ? (
-                      <div className="text-[11px] tabular-nums text-slate-600 space-y-0.5">
-                        <div>Lat: {selectedDelivery.restaurantLocation!.latitude.toFixed(6)}</div>
-                        <div>Lng: {selectedDelivery.restaurantLocation!.longitude.toFixed(6)}</div>
-                      </div>
-                    ) : (
-                      <div className="text-[11px] text-slate-600">No outlet coordinates</div>
-                    )}
-                  </div>
-
-                  {/* Rider Live Node */}
-                  <div className="p-4 rounded-xl bg-[#F5F8F5] border border-[#E0E9E2] space-y-2">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#17211B]">
-                      <Bike className="w-4 h-4 text-[#24533F]" />
-                      <span>Rider GPS Fix</span>
-                    </div>
-                    {selectedDelivery.location && isValidCoord(selectedDelivery.location.latitude, selectedDelivery.location.longitude) ? (
-                      <div className="text-[11px] tabular-nums text-slate-600 space-y-0.5">
-                        <div>Lat: {selectedDelivery.location.latitude.toFixed(6)}</div>
-                        <div>Lng: {selectedDelivery.location.longitude.toFixed(6)}</div>
-                        <div className="text-[#24533F] text-[10px]">
-                          {formatLocationSummary(selectedDelivery.location)}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="text-[11px] text-[#9A431F]">No active GPS transmitted</div>
-                    )}
-                  </div>
-
-                  {/* Customer Dropoff Node */}
-                  <div className="p-4 rounded-xl bg-[#F5F8F5] border border-[#E0E9E2] space-y-2">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#17211B]">
-                      <MapPin className="w-4 h-4 text-[#9A431F]" />
-                      <span>Dropoff Pin</span>
-                    </div>
-                    {isValidCoord(selectedDelivery.customerLocation?.latitude, selectedDelivery.customerLocation?.longitude) ? (
-                      <div className="text-[11px] tabular-nums text-slate-600 space-y-0.5">
-                        <div>Lat: {selectedDelivery.customerLocation!.latitude.toFixed(6)}</div>
-                        <div>Lng: {selectedDelivery.customerLocation!.longitude.toFixed(6)}</div>
-                        {selectedDelivery.customerLocation?.address ? (
-                          <div className="text-[10px] text-slate-500 truncate">{selectedDelivery.customerLocation.address}</div>
-                        ) : null}
-                      </div>
-                    ) : (
-                      <div className="text-[11px] text-slate-600">No dropoff coordinates</div>
-                    )}
-                  </div>
-                </div>
+                <dl className="grid gap-4 text-sm md:grid-cols-3">
+                  <Stop label="Pickup" point={selected.restaurantLocation} missing="No outlet coordinates">
+                    <p className="font-semibold">{selected.restaurant?.name}</p>
+                    <p>{selected.restaurant?.outletName}</p>
+                    <p className="text-[#5F6E66]">{selected.restaurant?.address}</p>
+                  </Stop>
+                  <Stop label="Rider" point={selected.location} missing={selected.rider ? 'No GPS from this rider' : ''}>
+                    {selected.rider ? <>
+                      <p className="font-semibold">{riderName(selected.rider)}</p>
+                      <p>{[selected.rider.phone, sentence(selected.rider.vehicleType ?? '')].filter(Boolean).join(' · ')}</p>
+                      {selected.location && <p className="text-[#5F6E66]">{formatLocationSummary(selected.location)}</p>}
+                    </> : <p>No rider yet</p>}
+                  </Stop>
+                  <Stop label="Drop-off" point={selected.customerLocation} missing="No dropoff coordinates">
+                    {selected.customerLocation?.address && <p>{selected.customerLocation.address}</p>}
+                  </Stop>
+                </dl>
               </div>
             ) : (
-              <div className="h-full flex flex-col items-center justify-center text-center space-y-3 py-10">
-                <Navigation className="w-10 h-10 text-slate-600" />
-                <p className="text-sm font-semibold text-slate-600">
-                  Select an In-Flight Delivery from the Left Panel
-                </p>
-                <p className="text-xs text-slate-600 max-w-sm">
-                  Click any active order to inspect live rider GPS coordinates, pickup/dropoff coordinates, and manual dispatch interventions.
-                </p>
-              </div>
+              <EmptyNote title="Pick a delivery from the list">Its pickup, rider and drop-off show here.</EmptyNote>
             )}
           </div>
         </div>
       </div>
 
-      {/* Modal: Super Admin Manual Rider Assignment */}
-      {manualAssignOrderId && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-60">
-          <div className="bg-[#FFFFFF] border border-[#24533F] rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center gap-2 text-[#24533F]">
-              <Send className="w-5 h-5" />
-              <h3 className="text-sm font-bold">Assign rider</h3>
-            </div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Manually assign a specific delivery partner to this order. The target rider must be verified, active, and not currently suspended.
-            </p>
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-semibold text-slate-600">
-                Target Rider UUID
-              </label>
-              <input
-                type="text"
-                value={targetRiderId}
-                onChange={(e) => setTargetRiderId(e.target.value)}
-                placeholder="Enter rider UUID..."
-                className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F] tabular-nums"
-              />
-            </div>
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <button
-                onClick={() => setManualAssignOrderId(null)}
-                className="px-3 py-1.5 text-xs text-slate-600 hover:text-[#17211B] cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                disabled={!targetRiderId.trim() || manualAssignMutation.isPending}
-                onClick={() =>
-                  manualAssignMutation.mutate({
-                    orderId: manualAssignOrderId,
-                    riderId: targetRiderId.trim(),
-                  })
-                }
-                className="px-4 py-1.5 rounded-lg bg-[#24533F] text-white text-xs font-bold hover:bg-[#24533F]/80 disabled:opacity-50 cursor-pointer"
-              >
-                {manualAssignMutation.isPending ? 'Assigning...' : 'Confirm Assignment'}
-              </button>
-            </div>
-          </div>
-        </div>
+      {assigning && (
+        <ConfirmDialog
+          title="Assign rider"
+          confirmLabel="Confirm Assignment"
+          pendingLabel="Assigning…"
+          pending={manualAssignMutation.isPending}
+          disabled={!targetRiderId.trim()}
+          error={actionError}
+          onConfirm={() => manualAssignMutation.mutate({ orderId: assigning.orderId, riderId: targetRiderId.trim() })}
+          onCancel={() => { setAssigning(null); setActionError(null); }}
+        >
+          <p>
+            Order #{assigning.orderNumber}{assigning.restaurant?.name ? `, ${assigning.restaurant.name}` : ''}.
+            {assigning.rider && <> Current rider: <strong>{riderName(assigning.rider)}</strong>.</>}
+          </p>
+          {availableRiders.isError ? <p>Available riders did not load. You can still use a rider ID.</p> : availableRiders.data?.data.length ? (
+            <fieldset className="max-h-56 overflow-y-auto rounded-lg border border-[#E0E9E2]">
+              <legend className="sr-only">Available riders</legend>
+              {availableRiders.data.data.map((rider) => (
+                <label key={rider.id} className="flex cursor-pointer items-center gap-3 border-b border-[#E0E9E2] px-3 py-2 last:border-b-0 hover:bg-[#F3F7EE]">
+                  <input type="radio" name="rider" checked={targetRiderId === rider.id} onChange={() => setTargetRiderId(rider.id)} />
+                  <span>
+                    <span className="block font-semibold">{rider.fullName || 'Name not given'}</span>
+                    <span className="block text-xs text-[#5F6E66]">{[rider.user?.phone, sentence(rider.vehicleType), rider.lastLocation ? `GPS ${formatAge(rider.lastLocation.ageSeconds)}` : 'No GPS'].filter(Boolean).join(' · ')}</span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          ) : <p>No rider is available right now.</p>}
+          <label className="block font-semibold">
+            Or use a rider ID
+            <input type="text" value={targetRiderId} onChange={(e) => setTargetRiderId(e.target.value)} placeholder="Paste the rider ID" className="admin-control mt-1 w-full font-normal" />
+          </label>
+          <p className="text-xs text-[#5F6E66]">The rider must be approved and not suspended.</p>
+        </ConfirmDialog>
       )}
     </div>
   );
 };
+
+function Stop({ label, point, missing, children }: { label: string; point?: { latitude: number; longitude: number } | null; missing: string; children?: React.ReactNode }) {
+  return (
+    <div>
+      <dt className="mb-1 text-xs font-semibold text-[#5F6E66]">{label}</dt>
+      <dd className="space-y-0.5">
+        {children}
+        <p className="text-xs text-[#5F6E66]">{isValidCoord(point?.latitude, point?.longitude) ? `${point!.latitude.toFixed(5)}, ${point!.longitude.toFixed(5)}` : missing}</p>
+      </dd>
+    </div>
+  );
+}

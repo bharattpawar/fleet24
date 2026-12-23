@@ -44,9 +44,9 @@ describe('LiveDispatchScreen', () => {
     renderComponent();
 
     expect(screen.getByText('Live Dispatch & Delivery Telemetry')).toBeDefined();
-    expect(screen.getByText(/Live Telemetry Polling Active/)).toBeDefined();
+    expect(screen.getByText('Updates every 10 seconds')).toBeDefined();
 
-    const emptyMsg = await screen.findByText('Zero In-Flight Deliveries');
+    const emptyMsg = await screen.findByText('No active deliveries');
     expect(emptyMsg).toBeDefined();
   });
 
@@ -107,12 +107,12 @@ describe('LiveDispatchScreen', () => {
     fireEvent.click(await screen.findByText('#ORD-20261031-7777'));
 
     // Open Manual Rider Override modal
-    const assignButton = await screen.findByText('Manual Rider Override');
+    const assignButton = await screen.findByText('Choose a rider');
     fireEvent.click(assignButton);
 
     expect(screen.getByRole('heading', { name: 'Assign rider' })).toBeDefined();
 
-    const riderInput = screen.getByPlaceholderText('Enter rider UUID...');
+    const riderInput = screen.getByPlaceholderText('Paste the rider ID');
     fireEvent.change(riderInput, { target: { value: 'rider-uuid-456' } });
 
     const confirmButton = screen.getByText('Confirm Assignment');
@@ -211,7 +211,7 @@ describe('LiveDispatchScreen', () => {
     const card = await screen.findByText('#ORD-SAFE-1');
     fireEvent.click(card);
 
-    expect(await screen.findByText(/Order #ORD-SAFE-1 In-Flight Status/)).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Order #ORD-SAFE-1' })).toBeDefined();
     expect(screen.queryByText(/NaN/)).toBeNull();
     expect(screen.queryByText(/Live Telemetry Vector Active/)).toBeNull();
     expect(screen.getByText('No outlet coordinates')).toBeDefined();
