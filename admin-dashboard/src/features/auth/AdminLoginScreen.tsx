@@ -96,14 +96,14 @@ export const AdminLoginScreen: React.FC = () => {
         </>}
 
         {step === 'phone' ? (
-          <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void sendCode(); }}>
+          <form key="phone" className="space-y-4" onSubmit={(e) => { e.preventDefault(); void sendCode(); }}>
             <FormRow label="Mobile number" hint="The number of your admin account.">
               <input type="tel" autoComplete="tel" inputMode="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 98xxxxxxxx" className="admin-control w-full" />
             </FormRow>
             <button type="submit" disabled={isLoading} className="admin-primary w-full">{isLoading ? 'Sending…' : 'Send code'}</button>
           </form>
         ) : (
-          <form className="space-y-4" onSubmit={handleVerifyOtp}>
+          <form key="code" className="space-y-4" onSubmit={handleVerifyOtp}>
             <FormRow label="6-digit code" hint={`Sent to ${phone}`}>
               <input type="text" inputMode="numeric" autoComplete="one-time-code" autoFocus maxLength={6} required value={otp} onChange={(e) => setOtp(e.target.value)} className="admin-control w-full tracking-widest" />
             </FormRow>
