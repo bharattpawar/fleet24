@@ -9,7 +9,9 @@ import {
 import { resolveDateRange } from './admin-date.util';
 
 /** Accepted orders that still wait for a rider; a grocery order needs one only once it is packed. */
-const AWAITING_RIDER = sql`${schema.orders.status} = 'ready_for_pickup' or (${schema.orders.status} in ('confirmed', 'preparing') and ${schema.orders.vertical} <> 'grocery')`;
+// An order stops waiting once a delivery has a rider. "orders"."id" is written out so the
+// subquery cannot bind it to the delivery's own id.
+const AWAITING_RIDER = sql`(${schema.orders.status} = 'ready_for_pickup' or (${schema.orders.status} in ('confirmed', 'preparing') and ${schema.orders.vertical} <> 'grocery')) and not exists (select 1 from deliveries d where d.order_id = "orders"."id" and d.rider_id is not null)`;
 
 @Injectable()
 export class AdminDashboardService {
