@@ -2,15 +2,12 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { restaurantsApi } from '@/lib/api/restaurants';
 import type { RestaurantOutlet, MenuItem } from '@/types/restaurants';
-import { 
-  UtensilsCrossed, 
-  Plus, 
-  Edit3, 
-  CheckCircle2, 
-  XCircle, 
-  AlertCircle, 
-  Search
-} from 'lucide-react';
+import { IMAGE_SLOTS } from '@/components/media/checkImageFile';
+import { Badge } from '@/components/ui/Badge';
+import { FormActions, FormError, Modal } from '@/components/ui/Dialog';
+import { FormRow } from '@/components/ui/Fields';
+import { EmptyNote, ErrorNote, LoadingNote, SearchBox } from '@/components/ui/ListTools';
+import { money } from '@/lib/format';
 
 interface MenuManagementTabProps {
   restaurantId?: string;
@@ -44,13 +41,13 @@ export const MenuManagementTab: React.FC<MenuManagementTabProps> = ({
   const [actionError, setActionError] = useState<string | null>(null);
 
   // Queries
-  const { data: categories = [] } = useQuery({
+  const { data: categories = [], isLoading: isLoadingCategories, isError: categoriesFailed, refetch: refetchCategories } = useQuery({
     queryKey: ['admin', 'outlets', selectedOutletId, 'categories'],
     queryFn: () => restaurantsApi.listCategories(selectedOutletId),
     enabled: Boolean(selectedOutletId),
   });
 
-  const { data: menuItems = [], isLoading: isLoadingItems } = useQuery({
+  const { data: menuItems = [], isLoading: isLoadingItems, isError: itemsFailed, refetch: refetchItems } = useQuery({
     queryKey: ['admin', 'outlets', selectedOutletId, 'menu-items'],
     queryFn: () => restaurantsApi.listMenuItems(selectedOutletId),
     enabled: Boolean(selectedOutletId),
@@ -142,6 +139,7 @@ export const MenuManagementTab: React.FC<MenuManagementTabProps> = ({
       restaurantsApi.updateMenuItemAvailability(itemId, !currentAvailable),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'outlets', selectedOutletId, 'menu-items'] });
+      setActionError(null);
     },
     onError: (err: any) => {
       setActionError(err?.response?.data?.message || err?.message || 'Failed to update item availability');
@@ -160,6 +158,7 @@ export const MenuManagementTab: React.FC<MenuManagementTabProps> = ({
   };
 
   const openEditItemModal = (item: MenuItem) => {
+    setActionError(null);
     setEditingItemId(item.id);
     setItemName(item.name);
     setItemDescription(item.description || '');
@@ -171,17 +170,7 @@ export const MenuManagementTab: React.FC<MenuManagementTabProps> = ({
     setItemModalOpen(true);
   };
 
-  if (outlets.length === 0) {
-    return (
-      <div className="p-8 text-center bg-[#F5F8F5] rounded-2xl border border-dashed border-[#E0E9E2] space-y-2">
-        <UtensilsCrossed className="w-8 h-8 text-[#24533F]/40 mx-auto" />
-        <h3 className="text-sm font-bold text-[#17211B]">No Outlets Configured</h3>
-        <p className="text-xs text-slate-600 max-w-sm mx-auto">
-          Add an outlet for this restaurant first before configuring menu categories and items.
-        </p>
-      </div>
-    );
-  }
+  if (outlets.length === 0) return <EmptyNote title="No outlets yet">Add an outlet first. Each outlet has its own menu.</EmptyNote>;
 
   const filteredItems = menuItems.filter((item) => {
     const matchesCategory = selectedCategoryId === 'all' || item.categoryId === selectedCategoryId;
@@ -192,404 +181,127 @@ export const MenuManagementTab: React.FC<MenuManagementTabProps> = ({
     return matchesCategory && matchesSearch;
   });
 
+  const savingCategory = createCategoryMutation.isPending || updateCategoryMutation.isPending;
+  const savingItem = createItemMutation.isPending || updateItemMutation.isPending;
+  const modalOpen = categoryModalOpen || itemModalOpen;
+  const selectedCategory = categories.find((category) => category.id === selectedCategoryId);
+  const closeModals = () => { setCategoryModalOpen(false); setItemModalOpen(false); setActionError(null); };
+
   return (
-    <div className="space-y-6">
-      {/* Outlet Selector & Search Toolbar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 rounded-xl bg-[#F5F8F5] border border-[#E0E9E2]">
-        <div className="flex items-center gap-3">
-          <label className="text-xs font-semibold text-slate-600 shrink-0">Active Outlet:</label>
-          <select
-            value={selectedOutletId}
-            onChange={(e) => {
-              setSelectedOutletId(e.target.value);
-              setSelectedCategoryId('all');
-            }}
-            className="text-xs bg-[#FFFFFF] border border-[#24533F] text-[#17211B] rounded-lg px-3 py-1.5 focus:outline-none focus:border-[#24533F]"
-          >
-            {outlets.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.name} ({o.address})
-              </option>
-            ))}
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="text-sm font-semibold">Outlet
+          <select value={selectedOutletId} onChange={(e) => { setSelectedOutletId(e.target.value); setSelectedCategoryId('all'); }} className="admin-control mt-1 block max-w-60 font-normal">
+            {outlets.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
           </select>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => {
-              setEditingCategoryId(null);
-              setCategoryName('');
-              setCategoryDisplayOrder(categories.length);
-              setCategoryModalOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#EAF2EC] text-[#24533F] border border-[#24533F] text-xs font-semibold hover:bg-[#24533F] transition-colors cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add Category</span>
-          </button>
-
-          <button
-            onClick={() => {
-              resetItemForm();
-              if (categories.length > 0) {
-                setItemCategoryId(categories[0].id);
-              }
-              setItemModalOpen(true);
-            }}
-            disabled={categories.length === 0}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#24533F] text-white text-xs font-bold hover:bg-[#24533F]/80 transition-colors disabled:opacity-50 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add Food Item</span>
-          </button>
-        </div>
-      </div>
-
-      {actionError && (
-        <div className="p-3 rounded-lg bg-[#9A431F]/15 border border-[#9A431F]/30 flex items-center gap-2 text-xs text-[#9A431F]">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{actionError}</span>
-        </div>
-      )}
-
-      {/* Category Tabs & Filter */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-thin">
-            <button
-              onClick={() => setSelectedCategoryId('all')}
-              className={`px-3 py-1 rounded-full text-xs font-medium transition-all shrink-0 cursor-pointer ${
-                selectedCategoryId === 'all'
-                  ? 'bg-[#24533F] text-white font-bold border border-[#24533F]/30 shadow-xs'
-                  : 'bg-[#FFFFFF] text-slate-600 hover:text-[#17211B] border border-[#E0E9E2]'
-              }`}
-            >
-              All Items ({menuItems.length})
-            </button>
-            {categories.map((c) => (
-              <div key={c.id} className="flex items-center gap-1 shrink-0">
-                <button
-                  onClick={() => setSelectedCategoryId(c.id)}
-                  className={`px-3 py-1 rounded-full text-xs font-medium transition-all cursor-pointer ${
-                    selectedCategoryId === c.id
-                      ? 'bg-[#24533F] text-white font-bold border border-[#24533F]/30 shadow-xs'
-                      : 'bg-[#FFFFFF] text-slate-600 hover:text-[#17211B] border border-[#E0E9E2]'
-                  }`}
-                >
-                  {c.name}
-                </button>
-                <button
-                  onClick={() => {
-                    setEditingCategoryId(c.id);
-                    setCategoryName(c.name);
-                    setCategoryDisplayOrder(c.displayOrder);
-                    setCategoryModalOpen(true);
-                  }}
-                  className="p-1 text-slate-600 hover:text-[#24533F] cursor-pointer"
-                  title="Edit category"
-                >
-                  <Edit3 className="w-3 h-3" />
-                </button>
-              </div>
-            ))}
-          </div>
-
-          <div className="relative w-48 shrink-0">
-            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-600" />
-            <input
-              type="text"
-              placeholder="Search dishes..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-8 pr-3 py-1 rounded-lg bg-[#FFFFFF] border border-[#E0E9E2] text-xs text-[#17211B] placeholder-slate-600 focus:outline-none focus:border-[#24533F]"
-            />
-          </div>
+        </label>
+        <label className="text-sm font-semibold">Category
+          <select value={selectedCategoryId} onChange={(e) => setSelectedCategoryId(e.target.value)} className="admin-control mt-1 block max-w-60 font-normal">
+            <option value="all">All ({menuItems.length})</option>
+            {categories.map((c) => <option key={c.id} value={c.id}>{c.name} ({menuItems.filter((item) => item.categoryId === c.id).length})</option>)}
+          </select>
+        </label>
+        {selectedCategory && (
+          <button type="button" className="admin-control" onClick={() => {
+            setActionError(null);
+            setEditingCategoryId(selectedCategory.id);
+            setCategoryName(selectedCategory.name);
+            setCategoryDisplayOrder(selectedCategory.displayOrder);
+            setCategoryModalOpen(true);
+          }}>Edit category</button>
+        )}
+        <div className="ml-auto flex gap-2">
+          <button type="button" className="admin-control" onClick={() => {
+            setActionError(null);
+            setEditingCategoryId(null);
+            setCategoryName('');
+            setCategoryDisplayOrder(categories.length);
+            setCategoryModalOpen(true);
+          }}>Add category</button>
+          <button type="button" className="admin-primary" disabled={categories.length === 0} onClick={() => {
+            setActionError(null);
+            resetItemForm();
+            setItemCategoryId(selectedCategory?.id ?? categories[0].id);
+            setItemModalOpen(true);
+          }}>Add dish</button>
         </div>
       </div>
+      <div className="flex"><SearchBox label="Search dishes" placeholder="Search dishes" value={searchTerm} onChange={setSearchTerm} /></div>
 
-      {/* Menu Item Cards */}
-      {isLoadingItems ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-28 bg-slate-100 animate-pulse rounded-xl" />
-          ))}
-        </div>
-      ) : filteredItems.length === 0 ? (
-        <div className="p-8 text-center bg-[#FFFFFF] rounded-xl border border-dashed border-[#E0E9E2] space-y-2">
-          <UtensilsCrossed className="w-6 h-6 text-slate-600 mx-auto" />
-          <p className="text-xs text-slate-600 font-semibold">No food items found.</p>
-          <p className="text-[11px] text-slate-600">
-            {categories.length === 0
-              ? 'Create a category first to start adding dishes to the menu.'
-              : 'Add dishes using the "Add Food Item" button above.'}
-          </p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {filteredItems.map((item) => (
-            <div
-              key={item.id}
-              className={`p-3.5 rounded-xl border transition-all flex flex-col justify-between space-y-2.5 ${
-                item.isAvailable
-                  ? 'bg-[#FFFFFF] border-[#E0E9E2] hover:border-[#24533F]'
-                  : 'bg-[#F5F8F5] border-[#E0E9E2] opacity-60'
-              }`}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-1.5">
-                    <span
-                      className={`w-2.5 h-2.5 rounded-xs border flex items-center justify-center shrink-0 ${
-                        item.isVeg ? 'border-emerald-500' : 'border-rose-500'
-                      }`}
-                    >
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full ${
-                          item.isVeg ? 'bg-emerald-500' : 'bg-rose-500'
-                        }`}
-                      />
-                    </span>
-                    <span className="font-bold text-xs text-[#17211B] truncate">{item.name}</span>
-                  </div>
-                  {item.description && (
-                    <p className="text-[11px] text-slate-600 line-clamp-2 leading-relaxed">
-                      {item.description}
-                    </p>
-                  )}
-                </div>
+      {!modalOpen && <FormError>{actionError}</FormError>}
 
-                <div className="tabular-nums text-xs font-bold text-[#24533F] shrink-0">
-                  ₹{typeof item.basePrice === 'number' ? item.basePrice.toFixed(2) : item.basePrice}
-                </div>
+      <div className="admin-panel overflow-hidden">
+        {itemsFailed || categoriesFailed ? <ErrorNote onRetry={() => { void refetchCategories(); void refetchItems(); }}>The menu did not load.</ErrorNote>
+          : isLoadingItems || isLoadingCategories ? <LoadingNote>Loading the menu…</LoadingNote>
+            : filteredItems.length === 0 ? (
+              <EmptyNote title={menuItems.length ? 'No dishes match' : 'No dishes yet'}>
+                {categories.length === 0 ? 'Add a category first, then add dishes to it.' : menuItems.length ? 'Try another category or clear the search.' : 'Use “Add dish” to start this menu.'}
+              </EmptyNote>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="admin-table-fit w-full text-left">
+                  <thead><tr><th>Dish</th><th className="num">Price</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+                  <tbody>
+                    {filteredItems.map((item) => {
+                      const switching = toggleAvailabilityMutation.isPending && toggleAvailabilityMutation.variables?.itemId === item.id;
+                      return (
+                        <tr key={item.id}>
+                          <td>
+                            <div className="flex items-start gap-2">
+                              <span role="img" aria-label={item.isVeg ? 'Veg' : 'Non-veg'} className={`mt-1 grid h-3 w-3 shrink-0 place-items-center border ${item.isVeg ? 'border-emerald-700' : 'border-rose-700'}`}><span className={`h-1.5 w-1.5 rounded-full ${item.isVeg ? 'bg-emerald-700' : 'bg-rose-700'}`} /></span>
+                              <div><div className="font-semibold">{item.name}</div>{item.description && <div className="line-clamp-2 text-xs text-[#5F6E66]">{item.description}</div>}</div>
+                            </div>
+                          </td>
+                          <td className="num">{money(item.basePrice)}</td>
+                          <td><Badge tone={item.isAvailable ? 'good' : 'wait'}>{item.isAvailable ? 'Available' : 'Out of stock'}</Badge></td>
+                          <td>
+                            <div className="flex justify-end gap-2 whitespace-nowrap">
+                              <button type="button" className="admin-control admin-small" disabled={switching} onClick={() => toggleAvailabilityMutation.mutate({ itemId: item.id, currentAvailable: item.isAvailable })}>{switching ? 'Saving…' : item.isAvailable ? 'Mark out of stock' : 'Mark available'}</button>
+                              <button type="button" className="admin-control admin-small" aria-label={`Edit ${item.name}`} onClick={() => openEditItemModal(item)}>Edit</button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
+            )}
+      </div>
 
-              <div className="pt-2 border-t border-[#E0E9E2] flex items-center justify-between text-[11px]">
-                <button
-                  onClick={() =>
-                    toggleAvailabilityMutation.mutate({
-                      itemId: item.id,
-                      currentAvailable: item.isAvailable,
-                    })
-                  }
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] tabular-nums font-semibold cursor-pointer transition-colors ${
-                    item.isAvailable
-                      ? 'bg-[#24533F] text-white hover:bg-[#24533F]/70'
-                      : 'bg-rose-500/20 text-rose-400 border border-rose-500/30 hover:bg-rose-500/30'
-                  }`}
-                >
-                  {item.isAvailable ? (
-                    <>
-                      <CheckCircle2 className="w-3 h-3" /> Available
-                    </>
-                  ) : (
-                    <>
-                      <XCircle className="w-3 h-3" /> Out of Stock
-                    </>
-                  )}
-                </button>
-
-                <button
-                  onClick={() => openEditItemModal(item)}
-                  className="inline-flex items-center gap-1 text-slate-600 hover:text-[#24533F] transition-colors cursor-pointer"
-                >
-                  <Edit3 className="w-3 h-3" />
-                  <span>Edit</span>
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Modal: Category Create/Edit */}
       {categoryModalOpen && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-60">
-          <div className="bg-[#FFFFFF] border border-[#24533F] rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-2xl">
-            <h3 className="text-sm font-bold text-[#17211B]">
-              {editingCategoryId ? 'Edit Menu Category' : 'Create Menu Category'}
-            </h3>
-            <div className="space-y-3">
-              <div>
-                <label className="text-[11px] font-semibold text-slate-600 mb-1 block">
-                  Category Name
-                </label>
-                <input
-                  type="text"
-                  value={categoryName}
-                  onChange={(e) => setCategoryName(e.target.value)}
-                  placeholder="e.g. Starters, Main Course, Biryani"
-                  className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F]"
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-semibold text-slate-600 mb-1 block">
-                  Display Order
-                </label>
-                <input
-                  type="number"
-                  value={categoryDisplayOrder}
-                  onChange={(e) => setCategoryDisplayOrder(parseInt(e.target.value) || 0)}
-                  className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F]"
-                />
-              </div>
-            </div>
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <button
-                onClick={() => setCategoryModalOpen(false)}
-                className="px-3 py-1.5 text-xs text-slate-600 hover:text-[#17211B] cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                disabled={!categoryName.trim() || createCategoryMutation.isPending || updateCategoryMutation.isPending}
-                onClick={() => {
-                  if (editingCategoryId) {
-                    updateCategoryMutation.mutate();
-                  } else {
-                    createCategoryMutation.mutate();
-                  }
-                }}
-                className="px-4 py-1.5 rounded-lg bg-[#24533F] text-white text-xs font-bold hover:bg-[#24533F]/80 disabled:opacity-50 cursor-pointer"
-              >
-                {editingCategoryId ? 'Save Changes' : 'Create Category'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <Modal title={editingCategoryId ? 'Edit category' : 'Add category'} close={closeModals} locked={savingCategory}>
+          <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); setActionError(null); if (editingCategoryId) updateCategoryMutation.mutate(); else createCategoryMutation.mutate(); }}>
+            <FormRow label="Name"><input type="text" required value={categoryName} onChange={(e) => setCategoryName(e.target.value)} placeholder="Starters" className="admin-control w-full" /></FormRow>
+            <FormRow label="Position" hint="Lower numbers come first."><input type="number" value={categoryDisplayOrder} onChange={(e) => setCategoryDisplayOrder(parseInt(e.target.value) || 0)} className="admin-control w-full" /></FormRow>
+            <FormError>{actionError}</FormError>
+            <FormActions label={editingCategoryId ? 'Save changes' : 'Add category'} pending={savingCategory} disabled={!categoryName.trim()} onCancel={closeModals} />
+          </form>
+        </Modal>
       )}
 
-      {/* Modal: Item Create/Edit */}
       {itemModalOpen && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-60">
-          <div className="bg-[#FFFFFF] border border-[#24533F] rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
-            <h3 className="text-sm font-bold text-[#17211B]">
-              {editingItemId ? 'Edit Food Item' : 'Add Food Item to Menu'}
-            </h3>
-            <div className="space-y-3 max-h-[460px] overflow-y-auto pr-1">
-              <div>
-                <label className="text-[11px] font-semibold text-slate-600 mb-1 block">
-                  Item Name *
-                </label>
-                <input
-                  type="text"
-                  value={itemName}
-                  onChange={(e) => setItemName(e.target.value)}
-                  placeholder="e.g. Paneer Butter Masala"
-                  className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F]"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[11px] font-semibold text-slate-600 mb-1 block">
-                    Category *
-                  </label>
-                  <select
-                    value={itemCategoryId}
-                    onChange={(e) => setItemCategoryId(e.target.value)}
-                    className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F]"
-                  >
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-semibold text-slate-600 mb-1 block">
-                    Base Price (₹) *
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={itemPrice}
-                    onChange={(e) => setItemPrice(e.target.value)}
-                    placeholder="250.00"
-                    className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F] tabular-nums"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="text-[11px] font-semibold text-slate-600 mb-1 block">
-                  Description
-                </label>
-                <textarea
-                  rows={2}
-                  value={itemDescription}
-                  onChange={(e) => setItemDescription(e.target.value)}
-                  placeholder="Dish ingredients, portion size, spice level..."
-                  className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F]"
-                />
-              </div>
-
-              <div>
-                <label className="text-[11px] font-semibold text-slate-600 mb-1 block">
-                  Image URL
-                </label>
-                <input
-                  type="url"
-                  value={itemImageUrl}
-                  onChange={(e) => setItemImageUrl(e.target.value)}
-                  placeholder="https://images.unsplash.com/..."
-                  className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F]"
-                />
-              </div>
-
-              <div className="flex items-center gap-6 pt-1">
-                <label className="flex items-center gap-2 text-xs text-[#17211B] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={itemIsVeg}
-                    onChange={(e) => setItemIsVeg(e.target.checked)}
-                    className="rounded text-[#24533F] focus:ring-[#24533F]"
-                  />
-                  <span>Vegetarian (Green mark)</span>
-                </label>
-
-                <label className="flex items-center gap-2 text-xs text-[#17211B] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={itemIsAvailable}
-                    onChange={(e) => setItemIsAvailable(e.target.checked)}
-                    className="rounded text-[#24533F] focus:ring-[#24533F]"
-                  />
-                  <span>Available in Kitchen</span>
-                </label>
-              </div>
+        <Modal title={editingItemId ? 'Edit dish' : 'Add dish'} close={closeModals} locked={savingItem}>
+          <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); setActionError(null); if (editingItemId) updateItemMutation.mutate(); else createItemMutation.mutate(); }}>
+            <FormRow label="Name"><input type="text" required value={itemName} onChange={(e) => setItemName(e.target.value)} placeholder="Paneer Butter Masala" className="admin-control w-full" /></FormRow>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormRow label="Category">
+                <select value={itemCategoryId} onChange={(e) => setItemCategoryId(e.target.value)} className="admin-control w-full">
+                  {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </FormRow>
+              <FormRow label="Price (₹)"><input type="number" step="0.01" required value={itemPrice} onChange={(e) => setItemPrice(e.target.value)} placeholder="250.00" className="admin-control w-full" /></FormRow>
             </div>
-
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <button
-                onClick={() => setItemModalOpen(false)}
-                className="px-3 py-1.5 text-xs text-slate-600 hover:text-[#17211B] cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                disabled={
-                  !itemName.trim() ||
-                  !itemPrice ||
-                  !itemCategoryId ||
-                  createItemMutation.isPending ||
-                  updateItemMutation.isPending
-                }
-                onClick={() => {
-                  if (editingItemId) {
-                    updateItemMutation.mutate();
-                  } else {
-                    createItemMutation.mutate();
-                  }
-                }}
-                className="px-4 py-1.5 rounded-lg bg-[#24533F] text-white text-xs font-bold hover:bg-[#24533F]/80 disabled:opacity-50 cursor-pointer"
-              >
-                {editingItemId ? 'Update Dish' : 'Add Dish'}
-              </button>
+            <FormRow label="Description (optional)"><textarea rows={2} value={itemDescription} onChange={(e) => setItemDescription(e.target.value)} className="admin-control w-full" /></FormRow>
+            <FormRow label="Photo link (optional)" hint={`A web link to a square photo. Best size ${IMAGE_SLOTS.dish.hint}, under 500 KB.`}><input type="url" value={itemImageUrl} onChange={(e) => setItemImageUrl(e.target.value)} className="admin-control w-full" /></FormRow>
+            <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+              <label className="flex cursor-pointer items-center gap-2"><input type="checkbox" checked={itemIsVeg} onChange={(e) => setItemIsVeg(e.target.checked)} />Veg</label>
+              <label className="flex cursor-pointer items-center gap-2"><input type="checkbox" checked={itemIsAvailable} onChange={(e) => setItemIsAvailable(e.target.checked)} />Available to order</label>
             </div>
-          </div>
-        </div>
+            <FormError>{actionError}</FormError>
+            <FormActions label={editingItemId ? 'Save changes' : 'Add dish'} pending={savingItem} disabled={!itemName.trim() || !itemPrice || !itemCategoryId} onCancel={closeModals} />
+          </form>
+        </Modal>
       )}
     </div>
   );

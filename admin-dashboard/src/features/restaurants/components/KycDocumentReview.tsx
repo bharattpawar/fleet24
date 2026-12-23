@@ -1,8 +1,12 @@
 import React, { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { ExternalLink } from 'lucide-react';
 import { restaurantsApi } from '@/lib/api/restaurants';
 import type { RestaurantDocument } from '@/types/restaurants';
-import { FileText, CheckCircle2, XCircle, Clock, ExternalLink, ShieldCheck, AlertCircle } from 'lucide-react';
+import { ConfirmDialog, ReasonDialog } from '@/components/ui/Dialog';
+import { EmptyNote } from '@/components/ui/ListTools';
+import { sentence } from '@/lib/format';
+import { RestaurantStatusBadge } from './RestaurantStatusBadge';
 
 interface KycDocumentReviewProps {
   restaurantId: string;
@@ -14,8 +18,7 @@ export const KycDocumentReview: React.FC<KycDocumentReviewProps> = ({
   documents,
 }) => {
   const queryClient = useQueryClient();
-  const [rejectingDocId, setRejectingDocId] = useState<string | null>(null);
-  const [rejectReason, setRejectReason] = useState<string>('');
+  const [ask, setAsk] = useState<{ action: 'verify' | 'reject'; doc: RestaurantDocument } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const verifyDocMutation = useMutation({
@@ -24,8 +27,7 @@ export const KycDocumentReview: React.FC<KycDocumentReviewProps> = ({
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'restaurant', restaurantId] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'restaurants'] });
-      setRejectingDocId(null);
-      setRejectReason('');
+      setAsk(null);
       setActionError(null);
     },
     onError: (err: any) => {
@@ -45,157 +47,45 @@ export const KycDocumentReview: React.FC<KycDocumentReviewProps> = ({
       case 'cancelled_cheque':
         return 'Cancelled Cheque / Bank Proof';
       default:
-        return type.replace(/_/g, ' ').toUpperCase();
+        return sentence(type);
     }
   };
 
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case 'verified':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] tabular-nums font-semibold bg-[#24533F] text-white">
-            <CheckCircle2 className="w-3 h-3" /> VERIFIED
-          </span>
-        );
-      case 'rejected':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] tabular-nums font-semibold bg-[#9A431F]/20 text-[#9A431F] border border-[#9A431F]/40">
-            <XCircle className="w-3 h-3" /> REJECTED
-          </span>
-        );
-      default:
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] tabular-nums font-semibold bg-amber-500/10 text-amber-700 border border-amber-500/30">
-            <Clock className="w-3 h-3" /> PENDING REVIEW
-          </span>
-        );
-    }
-  };
+  const open = (action: 'verify' | 'reject', doc: RestaurantDocument) => { setActionError(null); setAsk({ action, doc }); };
+  const close = () => { setActionError(null); setAsk(null); };
 
-  if (!documents || documents.length === 0) {
-    return (
-      <div className="p-6 rounded-xl bg-[#F5F8F5] border border-[#E0E9E2] text-center">
-        <FileText className="w-6 h-6 text-slate-600 mx-auto mb-2" />
-        <p className="text-xs text-slate-600">No legal KYC documents uploaded yet.</p>
-      </div>
-    );
-  }
+  if (!documents?.length) return <EmptyNote title="No documents uploaded yet" />;
 
   return (
-    <div className="space-y-4">
-      {actionError && (
-        <div className="p-3 rounded-lg bg-[#9A431F]/15 border border-[#9A431F]/30 text-xs text-[#9A431F] flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{actionError}</span>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {documents.map((doc) => {
-          const isRejectModalOpen = rejectingDocId === doc.id;
-
-          return (
-            <div
-              key={doc.id}
-              className="p-4 rounded-xl bg-[#FFFFFF] border border-[#E0E9E2] flex flex-col justify-between space-y-4"
-            >
-              <div className="space-y-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h4 className="text-xs font-bold text-[#17211B]">{getDocTypeLabel(doc.documentType)}</h4>
-                    {doc.documentNumber && (
-                      <span className="text-[11px] tabular-nums text-slate-600">
-                        Doc No: {doc.documentNumber}
-                      </span>
-                    )}
-                  </div>
-                  {getStatusBadge(doc.verificationStatus)}
-                </div>
-
-                {doc.notes && (
-                  <p className="text-[11px] text-slate-600 bg-[#F5F8F5] p-2 rounded border border-[#E0E9E2] tabular-nums">
-                    Note: {doc.notes}
-                  </p>
-                )}
-
-                <div className="pt-2">
-                  <a
-                    href={doc.documentUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs text-[#24533F] hover:underline"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Inspect Document Storage URL</span>
-                  </a>
-                </div>
-              </div>
-
-              {/* Action Controls for Super Admin */}
-              <div className="pt-3 border-t border-[#E0E9E2]">
-                {isRejectModalOpen ? (
-                  <div className="space-y-2">
-                    <textarea
-                      value={rejectReason}
-                      onChange={(e) => setRejectReason(e.target.value)}
-                      placeholder="Mandatory rejection notes (e.g. illegible scan, expired license)..."
-                      rows={2}
-                      className="w-full text-xs p-2 rounded bg-[#F5F8F5] border border-[#9A431F]/50 text-[#17211B] focus:outline-none focus:border-[#9A431F]"
-                    />
-                    <div className="flex items-center justify-end gap-2">
-                      <button
-                        onClick={() => {
-                          setRejectingDocId(null);
-                          setRejectReason('');
-                        }}
-                        className="px-2.5 py-1 text-xs text-slate-600 hover:text-[#17211B] cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        disabled={!rejectReason.trim() || verifyDocMutation.isPending}
-                        onClick={() =>
-                          verifyDocMutation.mutate({
-                            docId: doc.id,
-                            status: 'rejected',
-                            notes: rejectReason,
-                          })
-                        }
-                        className="px-3 py-1 rounded bg-[#9A431F] text-black text-xs font-bold hover:bg-[#9A431F]/80 disabled:opacity-50 cursor-pointer"
-                      >
-                        {verifyDocMutation.isPending ? 'Rejecting...' : 'Confirm Rejection'}
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex items-center justify-end gap-2">
-                    <button
-                      onClick={() => setRejectingDocId(doc.id)}
-                      className="px-2.5 py-1 rounded bg-[#F5F8F5] hover:bg-[#9A431F]/20 text-xs font-medium text-[#9A431F] border border-transparent hover:border-[#9A431F]/30 transition-colors cursor-pointer"
-                    >
-                      Reject
-                    </button>
-                    <button
-                      disabled={doc.verificationStatus === 'verified' || verifyDocMutation.isPending}
-                      onClick={() =>
-                        verifyDocMutation.mutate({
-                          docId: doc.id,
-                          status: 'verified',
-                          notes: 'Verified by Super Admin',
-                        })
-                      }
-                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-[#24533F] hover:bg-[#24533F]/80 text-xs font-semibold text-[#24533F] disabled:opacity-40 cursor-pointer"
-                    >
-                      <ShieldCheck className="w-3.5 h-3.5" />
-                      <span>{doc.verificationStatus === 'verified' ? 'Verified' : 'Verify Document'}</span>
-                    </button>
-                  </div>
-                )}
-              </div>
+    <>
+      <ul className="divide-y divide-[#E0E9E2] rounded-lg border border-[#E0E9E2]">
+        {documents.map((doc) => (
+          <li key={doc.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4 text-sm">
+            <div className="min-w-0 flex-1 basis-56">
+              <div className="flex flex-wrap items-center gap-2"><h3 className="font-bold">{getDocTypeLabel(doc.documentType)}</h3><RestaurantStatusBadge status={doc.verificationStatus} /></div>
+              {doc.documentNumber && <p className="break-all">{doc.documentNumber}</p>}
+              {doc.notes && <p className="text-[#5F6E66]">{doc.notes}</p>}
             </div>
-          );
-        })}
-      </div>
-    </div>
+            <div className="flex flex-wrap gap-2">
+              <a href={doc.documentUrl} target="_blank" rel="noopener noreferrer" className="admin-control"><ExternalLink size={14} aria-hidden="true" />Open file</a>
+              {doc.verificationStatus !== 'verified' && <button type="button" className="admin-primary" onClick={() => open('verify', doc)}>Verify</button>}
+              <button type="button" className="admin-control admin-danger-outline" onClick={() => open('reject', doc)}>Reject</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {ask?.action === 'verify' && (
+        <ConfirmDialog title={`Verify ${getDocTypeLabel(ask.doc.documentType)}?`} confirmLabel="Verify now" pending={verifyDocMutation.isPending} error={actionError}
+          onConfirm={() => verifyDocMutation.mutate({ docId: ask.doc.id, status: 'verified', notes: 'Verified by Super Admin' })} onCancel={close}>
+          <p>Only do this after you have opened the file and matched {ask.doc.documentNumber ? <strong className="break-all">{ask.doc.documentNumber}</strong> : 'the details'}.</p>
+        </ConfirmDialog>
+      )}
+      {ask?.action === 'reject' && (
+        <ReasonDialog title={`Reject ${getDocTypeLabel(ask.doc.documentType)}?`} placeholder="For example: scan not readable, licence expired" confirmLabel="Reject now" pendingLabel="Rejecting…" pending={verifyDocMutation.isPending} error={actionError}
+          onConfirm={(notes) => verifyDocMutation.mutate({ docId: ask.doc.id, status: 'rejected', notes })} onCancel={close}>
+          <p>The reason is saved with the document.</p>
+        </ReasonDialog>
+      )}
+    </>
   );
 };

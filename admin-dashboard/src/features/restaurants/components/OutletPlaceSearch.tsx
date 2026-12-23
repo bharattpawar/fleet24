@@ -41,15 +41,15 @@ export function OutletPlaceSearch({ onSelect }: { onSelect: (place: ResolvedPlac
 
   return (
     <div>
-      <label htmlFor={id} className="block text-[11px] font-semibold text-slate-600 mb-1">Find address</label>
-      <input id={id} className="w-full rounded-lg border p-2.5" value={query} disabled={pending}
+      <label htmlFor={id} className="mb-1 block text-sm font-semibold">Find address</label>
+      <input id={id} className="admin-control w-full" placeholder="Type an area or building to fill the fields below" value={query} disabled={pending}
         onChange={(event) => { setQuery(event.target.value); setSuggestions([]); setError(''); }} />
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert" className="mt-1 text-sm text-red-800">{error}</p>}
       {suggestions.length > 0 && (
-        <ul className="max-h-32 overflow-y-auto border rounded-lg">
+        <ul className="mt-1 max-h-40 divide-y divide-[#E0E9E2] overflow-y-auto rounded-lg border">
           {suggestions.map((place) => (
             <li key={place.placeId}>
-              <button type="button" className="w-full text-left p-2" disabled={pending} onClick={() => void select(place)}>
+              <button type="button" className="w-full cursor-pointer px-3 py-2 text-left text-sm -outline-offset-2 hover:bg-[#F3F7EE]" disabled={pending} onClick={() => void select(place)}>
                 {place.primaryText} {place.secondaryText}
               </button>
             </li>

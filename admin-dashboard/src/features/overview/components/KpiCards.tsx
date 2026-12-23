@@ -1,4 +1,5 @@
 import { Bike, IndianRupee, ShoppingBag, Store } from 'lucide-react';
+import { ErrorNote } from '@/components/ui/ListTools';
 import type { OverviewMetricsResponse } from '@/types/dashboard';
 
 export function KpiCards({ data, isLoading, isError, onRetry }: {
@@ -7,13 +8,13 @@ export function KpiCards({ data, isLoading, isError, onRetry }: {
   isError: boolean;
   onRetry: () => void;
 }) {
-  if (isError) return <div className="admin-panel p-4 text-sm" role="alert">Could not load overview metrics. <button className="admin-control" onClick={onRetry}>Retry</button></div>;
+  if (isError) return <div className="admin-panel"><ErrorNote onRetry={onRetry}>The numbers did not load.</ErrorNote></div>;
 
   const metrics = [
     { label: 'Total orders', scope: 'Selected period', value: data?.orders.totalOrders.toLocaleString('en-IN'), icon: ShoppingBag },
     { label: 'Gross captured', scope: 'Selected period', value: data && Number(data.financials.totalCapturedAmount).toLocaleString('en-IN', { style: 'currency', currency: 'INR' }), icon: IndianRupee },
-    { label: 'Riders available or busy', scope: 'Current', value: data && data.riders.availableRiders + data.riders.busyRiders, icon: Bike },
-    { label: 'Outlets accepting orders', scope: 'Current', value: data?.restaurants.acceptingOrdersOutlets, icon: Store },
+    { label: 'Riders available or busy', scope: 'Right now', value: data && data.riders.availableRiders + data.riders.busyRiders, icon: Bike },
+    { label: 'Outlets accepting orders', scope: 'Right now', value: data?.restaurants.acceptingOrdersOutlets, icon: Store },
   ];
 
   return (
@@ -25,7 +26,7 @@ export function KpiCards({ data, isLoading, isError, onRetry }: {
             <span className="rounded-lg bg-[#EAF2EC] text-[#24533F] p-2 shrink-0"><Icon size={16} /></span>
           </div>
           <p className="mt-2 text-xl md:text-2xl font-bold break-words">{isLoading ? '…' : value ?? '—'}</p>
-          <p className="mt-1 text-xs text-slate-600">{scope}</p>
+          <p className="mt-1 text-xs text-[#5F6E66]">{scope}</p>
         </div>
       ))}
     </div>

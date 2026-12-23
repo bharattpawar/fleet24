@@ -1,203 +1,69 @@
-import React from 'react';
-import { ShoppingBag, Bike, Store, AlertCircle } from 'lucide-react';
 import type { OverviewMetricsResponse } from '@/types/dashboard';
+import { ErrorNote } from '@/components/ui/ListTools';
 
-interface OperationalSnapshotProps {
+type Row = [label: string, value: number | undefined, watch?: boolean];
+
+/** Counts of orders, riders and restaurants. A number that needs someone to look is shown in red when it is above 0. */
+export function OperationalSnapshot({ data, isLoading, isError, onRetry }: {
   data?: OverviewMetricsResponse;
   isLoading: boolean;
   isError: boolean;
   onRetry: () => void;
-}
+}) {
+  if (isError) return <div className="admin-panel"><ErrorNote onRetry={onRetry}>The counts did not load.</ErrorNote></div>;
 
-export const OperationalSnapshot: React.FC<OperationalSnapshotProps> = ({
-  data,
-  isLoading,
-  isError,
-  onRetry,
-}) => {
-  if (isError) {
-    return (
-      <div className="p-6 rounded-xl bg-[#FFFFFF] border border-[#E0E9E2] space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold  text-[#17211B]">
-            Operational Snapshot
-          </h2>
-          <button
-            onClick={onRetry}
-            className="text-xs font-semibold text-[#24533F] hover:underline cursor-pointer"
-          >
-            Retry
-          </button>
-        </div>
-        <div className="p-4 rounded-lg bg-[#9A431F]/10 border border-[#9A431F]/20 flex items-center gap-2 text-xs text-[#9A431F]">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>Failed to retrieve operational state from backend.</span>
-        </div>
-      </div>
-    );
-  }
-
-  const orders = data?.orders;
-  const riders = data?.riders;
-  const restaurants = data?.restaurants;
-  const deliveries = data?.deliveries;
+  const { orders, riders, restaurants, deliveries } = data ?? {};
+  const groups: { title: string; total: string; rows: Row[] }[] = [
+    {
+      title: 'Orders', total: orders ? `${orders.totalOrders} in period` : '',
+      rows: [
+        ['In the kitchen', orders?.processingOrders],
+        ['Waiting for a rider', orders?.awaitingRiderAssignment, true],
+        ['Delivered', orders?.completedOrders],
+        ['Cancelled by customer', orders?.cancelledOrders],
+        ['Rejected by kitchen', orders?.rejectedOrders],
+      ],
+    },
+    {
+      title: 'Riders', total: riders ? `${riders.totalRiders} registered` : '',
+      rows: [
+        ['Available', riders?.availableRiders],
+        ['On a delivery', riders?.busyRiders],
+        ['Offline', riders?.offlineRiders],
+        ['KYC to check', riders?.pendingVerification, true],
+        ['Suspended', riders?.suspendedRiders],
+      ],
+    },
+    {
+      title: 'Restaurants', total: restaurants ? `${restaurants.totalRestaurants} registered` : '',
+      rows: [
+        ['Active', restaurants?.activeRestaurants],
+        ['Not active', restaurants?.inactiveRestaurants],
+        ['Outlets', restaurants?.totalOutlets],
+        ['Outlets accepting orders', restaurants?.acceptingOrdersOutlets],
+        ['Deliveries on the way', deliveries?.activeDeliveries],
+      ],
+    },
+  ];
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-bold  text-[#17211B]">
-          Operational Snapshot
-        </h2>
-        <span className="text-[11px] tabular-nums text-slate-600">
-          Real-time Platform State
-        </span>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Orders Pipeline */}
-        <div className="p-5 rounded-xl bg-[#FFFFFF] border border-[#E0E9E2] space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <ShoppingBag className="w-4 h-4 text-[#24533F]" />
-              <span className="text-xs font-bold  text-[#17211B]">
-                Orders Pipeline
-              </span>
-            </div>
-            <span className="text-xs tabular-nums font-bold text-[#24533F]">
-              {isLoading ? '...' : orders?.totalOrders || 0}
-            </span>
+    <section aria-label="Orders, riders and restaurants" className="grid gap-3 md:grid-cols-3">
+      {groups.map((group) => (
+        <div key={group.title} className="admin-panel p-4">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="text-sm font-bold">{group.title}</h2>
+            <span className="text-xs text-[#5F6E66]">{group.total}</span>
           </div>
-
-          <div className="space-y-2 text-xs">
-            <div className="flex items-center justify-between py-1 border-b border-[#E0E9E2]">
-              <span className="text-slate-600">Processing / In Kitchen</span>
-              <span className="tabular-nums text-[#17211B] font-semibold">
-                {isLoading ? '...' : orders?.processingOrders || 0}
-              </span>
-            </div>
-            <div className="flex items-center justify-between py-1 border-b border-[#E0E9E2]">
-              <span className="text-slate-600">Awaiting Rider Assign</span>
-              <span className="tabular-nums text-[#9A431F] font-semibold">
-                {isLoading ? '...' : orders?.awaitingRiderAssignment || 0}
-              </span>
-            </div>
-            <div className="flex items-center justify-between py-1 border-b border-[#E0E9E2]">
-              <span className="text-slate-600">Successfully Delivered</span>
-              <span className="tabular-nums text-[#24533F] font-semibold">
-                {isLoading ? '...' : orders?.completedOrders || 0}
-              </span>
-            </div>
-            <div className="flex items-center justify-between py-1 border-b border-[#E0E9E2]">
-              <span className="text-slate-600">Cancelled by Customer</span>
-              <span className="tabular-nums text-slate-600 font-semibold">
-                {isLoading ? '...' : orders?.cancelledOrders || 0}
-              </span>
-            </div>
-            <div className="flex items-center justify-between py-1">
-              <span className="text-slate-600">Rejected by Kitchen</span>
-              <span className="tabular-nums text-[#9A431F] font-semibold">
-                {isLoading ? '...' : orders?.rejectedOrders || 0}
-              </span>
-            </div>
-          </div>
+          <dl className="mt-2 divide-y divide-[#E0E9E2] text-sm">
+            {group.rows.map(([label, value, watch]) => (
+              <div key={label} className="flex justify-between gap-2 py-1.5">
+                <dt className="text-[#5F6E66]">{label}</dt>
+                <dd className={`font-semibold ${watch && value ? 'text-[#8A2318]' : ''}`}>{isLoading ? '…' : value ?? '—'}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
-
-        {/* Delivery Fleet Availability */}
-        <div className="p-5 rounded-xl bg-[#FFFFFF] border border-[#E0E9E2] space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Bike className="w-4 h-4 text-[#24533F]" />
-              <span className="text-xs font-bold  text-[#17211B]">
-                Fleet Status
-              </span>
-            </div>
-            <span className="text-xs tabular-nums font-bold text-[#24533F]">
-              {isLoading ? '...' : riders?.totalRiders || 0} registered
-            </span>
-          </div>
-
-          <div className="space-y-2 text-xs">
-            <div className="flex items-center justify-between py-1 border-b border-[#E0E9E2]">
-              <span className="text-slate-600">Available for Dispatch</span>
-              <span className="tabular-nums text-[#24533F] font-semibold">
-                {isLoading ? '...' : riders?.availableRiders || 0}
-              </span>
-            </div>
-            <div className="flex items-center justify-between py-1 border-b border-[#E0E9E2]">
-              <span className="text-slate-600">Busy on Active Delivery</span>
-              <span className="tabular-nums text-[#17211B] font-semibold">
-                {isLoading ? '...' : riders?.busyRiders || 0}
-              </span>
-            </div>
-            <div className="flex items-center justify-between py-1 border-b border-[#E0E9E2]">
-              <span className="text-slate-600">Offline Fleet</span>
-              <span className="tabular-nums text-slate-600 font-semibold">
-                {isLoading ? '...' : riders?.offlineRiders || 0}
-              </span>
-            </div>
-            <div className="flex items-center justify-between py-1 border-b border-[#E0E9E2]">
-              <span className="text-slate-600">Pending KYC Verification</span>
-              <span className="tabular-nums text-[#9A431F] font-semibold">
-                {isLoading ? '...' : riders?.pendingVerification || 0}
-              </span>
-            </div>
-            <div className="flex items-center justify-between py-1">
-              <span className="text-slate-600">Suspended Riders</span>
-              <span className="tabular-nums text-[#9A431F] font-semibold">
-                {isLoading ? '...' : riders?.suspendedRiders || 0}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Restaurant Directory */}
-        <div className="p-5 rounded-xl bg-[#FFFFFF] border border-[#E0E9E2] space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Store className="w-4 h-4 text-[#24533F]" />
-              <span className="text-xs font-bold  text-[#17211B]">
-                Restaurant Outlets
-              </span>
-            </div>
-            <span className="text-xs tabular-nums font-bold text-[#24533F]">
-              {isLoading ? '...' : restaurants?.totalRestaurants || 0} brands
-            </span>
-          </div>
-
-          <div className="space-y-2 text-xs">
-            <div className="flex items-center justify-between py-1 border-b border-[#E0E9E2]">
-              <span className="text-slate-600">Active Brands</span>
-              <span className="tabular-nums text-[#24533F] font-semibold">
-                {isLoading ? '...' : restaurants?.activeRestaurants || 0}
-              </span>
-            </div>
-            <div className="flex items-center justify-between py-1 border-b border-[#E0E9E2]">
-              <span className="text-slate-600">Total Onboarded Outlets</span>
-              <span className="tabular-nums text-[#17211B] font-semibold">
-                {isLoading ? '...' : restaurants?.totalOutlets || 0}
-              </span>
-            </div>
-            <div className="flex items-center justify-between py-1 border-b border-[#E0E9E2]">
-              <span className="text-slate-600">Currently Accepting Orders</span>
-              <span className="tabular-nums text-[#24533F] font-semibold">
-                {isLoading ? '...' : restaurants?.acceptingOrdersOutlets || 0}
-              </span>
-            </div>
-            <div className="flex items-center justify-between py-1 border-b border-[#E0E9E2]">
-              <span className="text-slate-600">Inactive Brands</span>
-              <span className="tabular-nums text-slate-600 font-semibold">
-                {isLoading ? '...' : restaurants?.inactiveRestaurants || 0}
-              </span>
-            </div>
-            <div className="flex items-center justify-between py-1">
-              <span className="text-slate-600">Active Live Deliveries</span>
-              <span className="tabular-nums text-[#24533F] font-semibold">
-                {isLoading ? '...' : deliveries?.activeDeliveries || 0}
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+      ))}
+    </section>
   );
-};
+}

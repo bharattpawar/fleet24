@@ -8,11 +8,8 @@ export const AdminProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ c
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-charcoal flex flex-col items-center justify-center text-white space-y-3">
-        <Loader2 className="w-8 h-8 animate-spin text-lime" />
-        <p className="text-xs font-semibold tracking-wider uppercase text-muted-foreground">
-          Authenticating Administrator Session...
-        </p>
+      <div role="status" className="grid min-h-dvh place-items-center bg-[#F3F7EE] text-sm text-[#5F6E66]">
+        <span className="flex items-center gap-2"><Loader2 className="h-5 w-5 animate-spin text-[#24533F]" aria-hidden="true" />Checking your sign-in…</span>
       </div>
     );
   }

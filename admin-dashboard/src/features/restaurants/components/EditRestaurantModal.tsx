@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { restaurantsApi } from '@/lib/api/restaurants';
-import { Edit3, AlertCircle } from 'lucide-react';
+import { FormActions, FormError, Modal } from '@/components/ui/Dialog';
+import { FormRow } from '@/components/ui/Fields';
+import { IMAGE_SLOTS } from '@/components/media/checkImageFile';
 
 interface EditRestaurantModalProps {
   isOpen: boolean;
@@ -48,96 +50,15 @@ export const EditRestaurantModal: React.FC<EditRestaurantModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 z-60">
-      <div className="bg-[#FFFFFF] border border-[#24533F] rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
-        <div className="flex items-center gap-2 text-[#24533F]">
-          <Edit3 className="w-5 h-5" />
-          <h3 className="text-sm font-bold text-[#17211B]">Edit Restaurant Profile</h3>
-        </div>
-
-        {error && (
-          <div className="p-3 bg-[#9A431F]/15 border border-[#9A431F]/30 rounded-xl text-xs text-[#9A431F] flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            updateMutation.mutate();
-          }}
-          className="space-y-3"
-        >
-          <div>
-            <label className="text-[11px] font-semibold text-slate-600 mb-1 block">
-              Restaurant Name *
-            </label>
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F]"
-            />
-          </div>
-
-          <div>
-            <label className="text-[11px] font-semibold text-slate-600 mb-1 block">
-              Logo URL
-            </label>
-            <input
-              type="url"
-              value={logoUrl}
-              onChange={(e) => setLogoUrl(e.target.value)}
-              className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F]"
-            />
-          </div>
-
-          <div>
-            <label className="text-[11px] font-semibold text-slate-600 mb-1 block">
-              Owner User Account UUID
-            </label>
-            <input
-              type="text"
-              value={ownerId}
-              placeholder="e.g. 00000000-0000-0000-0000-000000000001"
-              onChange={(e) => setOwnerId(e.target.value)}
-              className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F] tabular-nums"
-            />
-          </div>
-
-          <div>
-            <label className="text-[11px] font-semibold text-slate-600 mb-1 block">
-              Description
-            </label>
-            <textarea
-              rows={3}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F]"
-            />
-          </div>
-
-          <div className="flex items-center justify-end gap-3 pt-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-3 py-1.5 text-xs text-slate-600 hover:text-[#17211B] cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={updateMutation.isPending || !name.trim()}
-              className="px-4 py-1.5 rounded-lg bg-[#24533F] text-white text-xs font-bold hover:bg-[#24533F]/80 disabled:opacity-50 cursor-pointer"
-            >
-              {updateMutation.isPending ? 'Saving...' : 'Save Profile'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+    <Modal title="Edit profile" close={onClose} locked={updateMutation.isPending}>
+      <form onSubmit={(e) => { e.preventDefault(); setError(null); updateMutation.mutate(); }} className="space-y-4">
+        <FormRow label="Name"><input type="text" required value={name} onChange={(e) => setName(e.target.value)} className="admin-control w-full" /></FormRow>
+        <FormRow label="Logo link (optional)" hint={`A web link to a square picture. Best size ${IMAGE_SLOTS.dish.hint}, under 500 KB.`}><input type="url" value={logoUrl} onChange={(e) => setLogoUrl(e.target.value)} className="admin-control w-full" /></FormRow>
+        <FormRow label="Owner account ID (optional)" hint="The ID of the owner's Fleet24 account."><input type="text" value={ownerId} onChange={(e) => setOwnerId(e.target.value)} className="admin-control w-full" /></FormRow>
+        <FormRow label="Description (optional)"><textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} className="admin-control w-full" /></FormRow>
+        <FormError>{error}</FormError>
+        <FormActions label="Save changes" pending={updateMutation.isPending} disabled={!name.trim()} onCancel={onClose} />
+      </form>
+    </Modal>
   );
 };
-

@@ -34,6 +34,8 @@ describe('CustomerHomeScreen', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Add restaurant rail toggle' }));
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    expect(api.put).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Publish now' }));
 
     await waitFor(() => expect(api.put).toHaveBeenCalled());
     const [, body] = api.put.mock.calls[0];

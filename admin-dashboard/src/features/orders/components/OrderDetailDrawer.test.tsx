@@ -188,16 +188,16 @@ describe('OrderDetailDrawer', () => {
 
     expect(await screen.findByText('Payment amount')).toBeVisible();
     expect(screen.queryByText('Captured amount')).toBeNull();
-    const cancelButton = await screen.findByText('Administrative Cancel & Refund');
+    const cancelButton = await screen.findByText('Cancel order');
     fireEvent.click(cancelButton);
 
     // Modal opens
-    expect(screen.getByText('Cancel Order & Release Fleet')).toBeDefined();
+    expect(screen.getByText('Cancel this order?')).toBeDefined();
 
     const reasonInput = screen.getByPlaceholderText('Reason (e.g. restaurant unable to prepare, customer address unreachable)...');
     fireEvent.change(reasonInput, { target: { value: 'Customer requested cancellation due to delay' } });
 
-    const confirmButton = screen.getByText('Confirm Cancellation');
+    const confirmButton = screen.getByText('Cancel order now');
     fireEvent.click(confirmButton);
 
     await waitFor(() => {

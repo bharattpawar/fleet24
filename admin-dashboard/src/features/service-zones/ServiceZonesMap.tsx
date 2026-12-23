@@ -97,11 +97,7 @@ export function ServiceZonesMap({ zones, draft, onPickCenter }: Props) {
   }
 
   if (failed) {
-    return (
-      <p className="text-sm" style={{ color: 'var(--admin-muted)' }}>
-        Map preview needs <code>VITE_GOOGLE_MAPS_API_KEY</code>. Zones still work without it.
-      </p>
-    );
+    return <p className="text-sm text-[#5F6E66]">The map is not available here. You can still add and edit areas with the search or the coordinates.</p>;
   }
   if (latitude === undefined || longitude === undefined) {
     return <p className="text-sm">No service areas to display. Search for a place to add an area.</p>;

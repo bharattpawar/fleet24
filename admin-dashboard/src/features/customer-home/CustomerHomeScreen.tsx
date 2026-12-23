@@ -1,32 +1,15 @@
 import { useEffect, useState } from 'react';
 import { isAxiosError } from 'axios';
 import { apiClient } from '@/lib/api/client';
-import { imageRefUrl } from '@/lib/api/media';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { ImageField } from '@/components/media/ImageField';
+import { IMAGE_SLOTS } from '@/components/media/checkImageFile';
+import { Badge } from '@/components/ui/Badge';
+import { ConfirmDialog, FormError } from '@/components/ui/Dialog';
+import { EmptyNote, ErrorNote, LoadingNote } from '@/components/ui/ListTools';
+import { HomePreview } from './HomePreview';
+import type { Catalog, Kind, RailFilter, Section, Shortcut, ShortcutAction, Target, TargetType } from './sections';
 import { starterLayout } from './starterLayout';
-
-type TargetType = 'category' | 'restaurant' | 'outlet' | 'dish';
-type Kind = 'shortcuts' | 'search_hints' | 'banner' | 'tiles' | 'rail' | 'category' | 'row';
-type RailFilter = 'all' | 'offers' | 'fast' | 'offers100' | 'fast10';
-type ShortcutAction = 'food' | 'offers' | 'fast' | 'veg' | 'favourites' | 'orders' | 'profile' | 'instant' | 'dineout' | 'scenes';
-type Shortcut = { title: string; image: string; alt?: string; badge?: string; action: ShortcutAction };
-type Target = { type: TargetType; id: string; title?: string; subtitle?: string; image?: string; alt?: string };
-type Section = {
-  kind: Kind;
-  title: string;
-  image?: string;
-  imageLeft?: string;
-  imageAlt?: string;
-  cta?: string;
-  eyebrow?: string;
-  subtitle?: string;
-  hidden?: boolean;
-  tabs?: { label: string; filter: RailFilter }[];
-  hints?: string[];
-  shortcuts?: Shortcut[];
-  targets: Target[];
-};
-type Catalog = Record<TargetType, { id: string; name: string }[]>;
 
 const KIND_LABEL: Record<Kind, string> = {
   shortcuts: 'Service shortcuts',
@@ -89,15 +72,31 @@ const field = 'admin-control w-full';
 export function CustomerHomeScreen() {
   const [catalog, setCatalog] = useState<Catalog>();
   const [sections, setSections] = useState<Section[]>([]);
-  const [preview, setPreview] = useState(false);
+  // On a narrow window the phone preview takes the editor's place; on a wide one both are visible.
+  const [previewOnly, setPreviewOnly] = useState(false);
+  const [open, setOpen] = useState<number | null>(null);
+  const [ask, setAsk] = useState<{ kind: 'publish' } | { kind: 'remove'; index: number } | null>(null);
+  const [saved, setSaved] = useState('[]');
   const [busy, setBusy] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  useEffect(() => {
+  const unsaved = JSON.stringify(sections) !== saved;
+
+  function load() {
+    setLoadFailed(false);
     apiClient.get<{ draft: Section[]; catalog: Catalog }>('/admin/customer-home')
-      .then(({ data }) => { setCatalog(data.catalog); setSections(data.draft); })
-      .catch(() => setError('Could not load Customer Home. Refresh to retry.'));
-  }, []);
+      .then(({ data }) => { setCatalog(data.catalog); setSections(data.draft); setSaved(JSON.stringify(data.draft)); })
+      .catch(() => setLoadFailed(true));
+  }
+  useEffect(load, []);
+
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [unsaved]);
 
   function update(index: number, change: Partial<Section>) {
     setSections(items => items.map((item, i) => i === index ? { ...item, ...change } : item));
@@ -109,9 +108,12 @@ export function CustomerHomeScreen() {
     setNotice('');
     try {
       await apiClient.put('/admin/customer-home', { sections, publish });
+      setSaved(JSON.stringify(sections));
+      setAsk(null);
       setNotice(publish ? 'Customer Home published. Customers see it on their next refresh.' : 'Draft saved.');
     } catch (err) {
       const message = isAxiosError(err) ? err.response?.data?.message : undefined;
+      setAsk(null);
       setError(typeof message === 'string' ? message : 'Could not save Customer Home.');
     } finally {
       setBusy(false);
@@ -126,89 +128,77 @@ export function CustomerHomeScreen() {
     if (!catalog) return;
     if (sections.length && !window.confirm('Replace the current draft with the starter layout? The live app is unchanged until you publish.')) return;
     setSections(starterLayout(catalog) as Section[]);
+    setOpen(null);
     setNotice('Starter layout loaded into the draft. Edit the offer texts, then Publish.');
   }
 
+  function addSection(kind: Kind) {
+    setSections([...sections, blankSection(kind)]);
+    setOpen(sections.length);
+  }
+
+  function moveSection(index: number, offset: number) {
+    setSections(move(sections, index, offset));
+    if (open === index) setOpen(index + offset);
+    else if (open === index + offset) setOpen(index);
+  }
+
+  function removeSection(index: number) {
+    setSections(sections.filter((_, i) => i !== index));
+    setOpen(null);
+    setAsk(null);
+  }
+
   return (
-    <div className="mx-auto max-w-4xl space-y-4">
-      <p className="text-sm">
-        Everything on the customer app Home comes from here: banners, offer tiles, cuisine photos, rails and search texts.
-        Per-restaurant discount text and cover photos are set on each outlet (Restaurants → outlet → Home offer).
+    <div className="mx-auto max-w-7xl space-y-4">
+      <p className="max-w-3xl text-sm text-[#5F6E66]">
+        Banners, offer tiles, cuisine photos and search texts for the customer app Home.
+        Discount text and cover photos for one restaurant are set on its outlet, in Outlets → Edit details.
       </p>
-      {error && <p role="alert" className="text-red-800">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
-      {!catalog ? !error && <p>Loading Customer Home…</p> : (
+      {loadFailed ? <div className="admin-panel"><ErrorNote onRetry={load}>Could not load Customer Home.</ErrorNote></div> : !catalog ? (
+        <div className="admin-panel"><LoadingNote>Loading Customer Home…</LoadingNote></div>
+      ) : (
         <>
-          <div className="flex flex-wrap gap-2">
-            <button className="admin-control" onClick={() => setPreview(!preview)}>{preview ? 'Edit draft' : 'Preview draft'}</button>
+          <div className="admin-panel sticky -top-4 z-10 flex flex-wrap items-center gap-2 p-3">
+            <button className="admin-primary" disabled={busy} onClick={() => setAsk({ kind: 'publish' })}>Publish</button>
             <button className="admin-control" disabled={busy} onClick={() => void save(false)}>Save draft</button>
-            <button className="admin-primary" disabled={busy} onClick={() => void save(true)}>Publish</button>
             <button className="admin-control" disabled={busy} onClick={loadStarter}>Load starter layout</button>
+            {unsaved && <Badge tone="wait">Unsaved changes</Badge>}
+            <button className="admin-control ml-auto xl:hidden" aria-pressed={previewOnly} onClick={() => setPreviewOnly(!previewOnly)}>{previewOnly ? 'Edit draft' : 'Preview draft'}</button>
           </div>
-          {preview ? (
-            <div className="space-y-4">
-              <p className="text-sm">Draft preview. Delivery location and live availability decide which cards each customer sees.</p>
-              {sections.filter(section => !section.hidden).map((section, i) => (
-                <article key={i} className="admin-panel overflow-hidden">
-                  {(section.image || section.imageLeft) && (
-                    <div className="flex h-32 gap-1 bg-slate-900">
-                      {section.imageLeft && <img className="h-full flex-1 object-contain" src={imageRefUrl(section.imageLeft) ?? ''} alt="" />}
-                      {section.image && <img className="h-full flex-1 object-contain" src={imageRefUrl(section.image) ?? ''} alt={section.imageAlt ?? ''} />}
-                    </div>
-                  )}
-                  <div className="space-y-1 p-4">
-                    <p className="text-xs uppercase">{KIND_LABEL[section.kind]}{section.eyebrow ? ` · ${section.eyebrow}` : ''}</p>
-                    <h2 className="font-semibold">{section.title}</h2>
-                    {section.subtitle && <p>{section.subtitle}</p>}
-                    {section.cta && <p className="font-medium">{section.cta} →</p>}
-                    {section.hints && <p className="text-sm">{section.hints.map(hint => `Search for “${hint}”`).join(' · ')}</p>}
-                    {section.tabs && <p className="text-sm">{section.tabs.map(tab => tab.label).join(' | ')}</p>}
-                    {section.shortcuts && (
-                      <div className="flex gap-2">
-                        {section.shortcuts.map((item, j) => (
-                          <div key={j} className={`w-20 rounded-lg p-1 text-center text-xs font-bold ${j === 0 ? 'bg-white text-slate-900 ring-1 ring-slate-300' : 'bg-slate-900 text-white'}`}>
-                            <img className="mx-auto h-10 w-10 object-contain" src={imageRefUrl(item.image) ?? ''} alt={item.alt ?? ''} />{item.title}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    {section.kind === 'tiles' ? (
-                      <div className="flex gap-2 overflow-x-auto">
-                        {section.targets.map((tile, j) => (
-                          <div key={j} className="w-32 shrink-0 rounded border">
-                            {tile.image && <img className="h-20 w-full object-contain" src={imageRefUrl(tile.image) ?? ''} alt={tile.alt ?? ''} />}
-                            <p className="px-2 text-sm font-semibold">{tile.title}</p>
-                            <p className="px-2 pb-2 text-xs">{tile.subtitle}</p>
-                          </div>
-                        ))}
-                      </div>
-                    ) : section.targets.length > 0 && <p className="text-sm">{section.targets.map(name).join(' · ')}</p>}
-                  </div>
-                </article>
-              ))}
-            </div>
-          ) : (
-            <fieldset disabled={busy} className="space-y-4">
-              <div className="flex flex-wrap gap-2">
+          <FormError>{error}</FormError>
+          {notice && <p role="status" className="rounded-lg border border-[#BBD6C6] bg-[#E6F1EA] px-3 py-2 text-sm text-[#1F4937]">{notice}</p>}
+          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
+            <fieldset disabled={busy} className={`min-w-0 space-y-3 ${previewOnly ? 'max-xl:hidden' : ''}`}>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-[#5F6E66]">Add</span>
                 {(Object.keys(KIND_LABEL) as Kind[]).map(kind => (
                   <button
                     key={kind}
-                    className="admin-control"
+                    className="admin-control admin-small"
+                    aria-label={`Add ${KIND_LABEL[kind].toLowerCase()}`}
                     disabled={(kind === 'search_hints' && hasHints) || (kind === 'shortcuts' && hasShortcuts)}
-                    onClick={() => setSections([...sections, blankSection(kind)])}
-                  >Add {KIND_LABEL[kind].toLowerCase()}</button>
+                    onClick={() => addSection(kind)}
+                  >{KIND_LABEL[kind]}</button>
                 ))}
               </div>
+              {sections.length === 0 && <div className="admin-panel"><EmptyNote title="The draft is empty">Add a section above, or load the starter layout.</EmptyNote></div>}
               {sections.map((section, i) => (
-                <article key={i} className="admin-panel space-y-3 p-4">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <strong className="mr-auto">{KIND_LABEL[section.kind]}</strong>
-                    <label><input type="checkbox" checked={Boolean(section.hidden)} onChange={e => update(i, { hidden: e.target.checked })} /> Hidden</label>
-                    <button className="admin-control" disabled={i === 0} onClick={() => setSections(move(sections, i, -1))}>Move up</button>
-                    <button className="admin-control" disabled={i === sections.length - 1} onClick={() => setSections(move(sections, i, 1))}>Move down</button>
-                    <button className="admin-control" onClick={() => setSections(sections.filter((_, index) => index !== i))}>Remove</button>
+                <article key={i} className="admin-panel">
+                  <div className="flex flex-wrap items-center gap-2 p-3">
+                    <button type="button" className="mr-auto flex min-h-[34px] min-w-0 cursor-pointer items-center gap-2 rounded text-left" aria-expanded={open === i} onClick={() => setOpen(open === i ? null : i)}>
+                      {open === i ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
+                      <strong className="shrink-0">{KIND_LABEL[section.kind]}</strong>
+                      <span className="truncate text-[#5F6E66]">{section.kind === 'search_hints' ? section.hints?.filter(Boolean).join(', ') : section.title}</span>
+                      {section.hidden && <Badge>Hidden</Badge>}
+                    </button>
+                    <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={Boolean(section.hidden)} onChange={e => update(i, { hidden: e.target.checked })} /> Hidden</label>
+                    <button className="admin-control admin-small" aria-label={`Move ${KIND_LABEL[section.kind].toLowerCase()} up`} disabled={i === 0} onClick={() => moveSection(i, -1)}>Up</button>
+                    <button className="admin-control admin-small" aria-label={`Move ${KIND_LABEL[section.kind].toLowerCase()} down`} disabled={i === sections.length - 1} onClick={() => moveSection(i, 1)}>Down</button>
+                    <button className="admin-control admin-small admin-danger-outline" onClick={() => setAsk({ kind: 'remove', index: i })}>Remove</button>
                   </div>
-                  <p className="text-sm">{KIND_HELP[section.kind]}</p>
+                  {open === i && <div className="space-y-3 border-t border-[#E0E9E2] p-4">
+                  <p className="text-sm text-[#5F6E66]">{KIND_HELP[section.kind]}</p>
                   <label className="block">{section.kind === 'search_hints' ? 'Internal name' : 'Title'}
                     <input className={field} maxLength={100} value={section.title} onChange={e => update(i, { title: e.target.value })} />
                   </label>
@@ -219,17 +209,17 @@ export function CustomerHomeScreen() {
                     <label className="block">Button label <input className={field} maxLength={40} placeholder="Order now" value={section.cta ?? ''} onChange={e => update(i, { cta: e.target.value })} /></label>
                   </>}
                   {section.kind === 'banner' && (
-                    <ImageField label="Left food photo" optional value={section.imageLeft} onChange={ref => update(i, { imageLeft: ref })}
-                      aspect={{ width: 1, height: 1, hint: '800 × 800, transparent PNG/WebP' }} />
+                    <ImageField label="Second photo, on the left" optional value={section.imageLeft} onChange={ref => update(i, { imageLeft: ref })}
+                      aspect={{ width: 1, height: 1, hint: '800 × 800, transparent PNG or WebP' }} />
                   )}
                   {(section.kind === 'banner' || section.kind === 'category') && (
                     <ImageField
-                      label={section.kind === 'banner' ? 'Right food photo' : 'Round photo'}
+                      label={section.kind === 'banner' ? 'Banner photo' : 'Round photo'}
                       value={section.image}
                       onChange={ref => update(i, { image: ref })}
                       alt={section.imageAlt}
                       onAltChange={text => update(i, { imageAlt: text })}
-                      aspect={{ width: 1, height: 1, hint: '800 × 800' }}
+                      aspect={section.kind === 'banner' ? IMAGE_SLOTS.banner : IMAGE_SLOTS.dish}
                     />
                   )}
 
@@ -250,7 +240,7 @@ export function CustomerHomeScreen() {
                               </label>
                             </div>
                             <ImageField label="Picture" value={item.image} onChange={ref => change({ image: ref })} alt={item.alt} onAltChange={text => change({ alt: text })}
-                              aspect={{ width: 1, height: 1, hint: '256 × 256, transparent PNG/WebP' }} />
+                              aspect={{ width: 1, height: 1, hint: '256 × 256, transparent PNG or WebP' }} />
                             <div className="flex gap-2">
                               <button className="admin-control" disabled={!j} onClick={() => update(i, { shortcuts: move(section.shortcuts!, j, -1) })}>Left</button>
                               <button className="admin-control" disabled={j === section.shortcuts!.length - 1} onClick={() => update(i, { shortcuts: move(section.shortcuts!, j, 1) })}>Right</button>
@@ -305,11 +295,11 @@ export function CustomerHomeScreen() {
                           <label className="block">Tile title <input className={field} maxLength={40} placeholder="Flat 50% OFF" value={target.title ?? ''} onChange={e => change({ title: e.target.value })} /></label>
                           <label className="block">Tile sub-line (optional) <input className={field} maxLength={40} placeholder="On top biryanis" value={target.subtitle ?? ''} onChange={e => change({ subtitle: e.target.value })} /></label>
                           <ImageField label="Tile picture" value={target.image} onChange={ref => change({ image: ref })} alt={target.alt} onAltChange={text => change({ alt: text })}
-                            aspect={{ width: 1, height: 1, hint: '400 × 400, transparent PNG/WebP' }} />
+                            aspect={{ width: 1, height: 1, hint: '400 × 400, transparent PNG or WebP' }} />
                         </>}
                         <div className="flex flex-wrap gap-2">
                           <select aria-label="Destination type" className="admin-control" value={target.type} onChange={e => change({ type: e.target.value as TargetType, id: '' })}>
-                            {types.map(type => <option key={type}>{type}</option>)}
+                            {types.map(type => <option key={type} value={type}>{type}</option>)}
                           </select>
                           <select aria-label="Destination" className="admin-control min-w-0 max-w-full" value={target.id} onChange={e => change({ id: e.target.value })}>
                             <option value="">Choose destination</option>
@@ -331,11 +321,27 @@ export function CustomerHomeScreen() {
                       </div>
                     );
                   })}
+                  </div>}
                 </article>
               ))}
             </fieldset>
-          )}
+            <aside className={`space-y-2 xl:sticky xl:top-[56px] xl:max-h-[calc(100dvh-140px)] xl:overflow-y-auto ${previewOnly ? '' : 'max-xl:hidden'}`}>
+              <h3 className="text-sm font-bold">Phone preview (360 wide)</h3>
+              <p className="text-xs text-[#5F6E66]">Follows the new Home layout. It shows this draft, saved or not.</p>
+              <HomePreview sections={sections} name={name} />
+            </aside>
+          </div>
         </>
+      )}
+      {ask?.kind === 'publish' && (
+        <ConfirmDialog title="Publish Customer Home?" confirmLabel="Publish now" pendingLabel="Publishing…" pending={busy} onConfirm={() => void save(true)} onCancel={() => setAsk(null)}>
+          <p>Every customer sees this layout on their next refresh. It replaces what is live now.</p>
+        </ConfirmDialog>
+      )}
+      {ask?.kind === 'remove' && (
+        <ConfirmDialog title={`Remove ${KIND_LABEL[sections[ask.index].kind].toLowerCase()}?`} confirmLabel="Remove section" danger onConfirm={() => removeSection(ask.index)} onCancel={() => setAsk(null)}>
+          <p>{sections[ask.index].title ? `“${sections[ask.index].title}”` : 'This section'} leaves the draft. The live app does not change until you publish. To only pause it, tick Hidden instead.</p>
+        </ConfirmDialog>
       )}
     </div>
   );

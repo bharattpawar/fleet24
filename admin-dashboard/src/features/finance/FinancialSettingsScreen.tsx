@@ -1,10 +1,16 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { financialSettingsApi, type SettingsPayload, type SettingsVersion } from '@/lib/api/financialSettings';
-import { Fields, RecordDrawer, ist, money } from './TransactionsScreen';
+import { Badge, type BadgeTone } from '@/components/ui/Badge';
+import { ConfirmDialog, FormError, RecordDrawer } from '@/components/ui/Dialog';
+import { Fields } from '@/components/ui/Fields';
+import { EmptyNote, ErrorNote, LoadingNote, Pager } from '@/components/ui/ListTools';
+import { ist, money } from '@/lib/format';
 import { riderTables, sections, type SettingsField } from './settingsFields';
 
 type Values = Record<string, string>;
+const STATUS_TONES: Record<string, BadgeTone> = { draft: 'wait', scheduled: 'info', active: 'good', published: 'good' };
+const VersionBadge = ({ status }: { status: string }) => <Badge tone={STATUS_TONES[status]}><span className="capitalize">{status}</span></Badge>;
 const allFields = sections.flatMap((section) => section.fields.map((field) => ({
   ...field, key: section.key + '.' + field.key,
 })));
@@ -57,6 +63,7 @@ function SettingsEditor({ baseline, initial, version, close }: {
   const [errors, setErrors] = useState<Values>({});
   const [notice, setNotice] = useState('');
   const [confirm, setConfirm] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [schedule, setSchedule] = useState(false);
   const [effective, setEffective] = useState(() => version?.effectiveFrom
     ? new Date(Date.parse(version.effectiveFrom) + 19800000).toISOString().slice(0, 16) : '');
@@ -123,8 +130,10 @@ function SettingsEditor({ baseline, initial, version, close }: {
   const scheduleTime = effective ? new Date(effective + ':00+05:30') : null;
   const validSchedule = !schedule || Boolean(scheduleTime && scheduleTime.getTime() > Date.now());
   const failure = save.error || preview.error || publish.error;
+  const problems = Object.keys(errors).length;
 
-  return <RecordDrawer title={saved ? `Version ${saved.versionNumber} · ${saved.status}` : 'New settings draft'} close={close}>
+  return <RecordDrawer wide title={saved ? `Version ${saved.versionNumber}` : 'New settings draft'} badges={saved && <VersionBadge status={saved.status} />}
+    close={() => { if (dirty && changes.length > 0) setLeaving(true); else close(); }}>
     <fieldset disabled={!editable || pending || confirm} className="space-y-4">
       {sections.map((section) => <section className="admin-panel space-y-3 p-3" key={section.key}>
         <h3 className="font-semibold">{section.title}</h3>
@@ -153,6 +162,7 @@ function SettingsEditor({ baseline, initial, version, close }: {
       <button className="admin-primary" onClick={() => { const payload = parse(true); if (payload) save.mutate(payload); }}>
         {save.isPending ? 'Saving…' : 'Save draft'}
       </button>
+      {problems > 0 && <p className="text-sm font-semibold text-red-800">{problems === 1 ? 'Fix the field marked in red.' : `Fix the ${problems} fields marked in red.`}</p>}
       <section className="admin-panel space-y-3 p-3">
         <h3 className="font-semibold">Calculation preview</h3>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -207,8 +217,11 @@ function SettingsEditor({ baseline, initial, version, close }: {
         </div>
       </>}
     </section>}
-    {notice && <p role="status">{notice}</p>}
-    {failure && <p role="alert" className="text-red-800">{errorText(failure)}</p>}
+    {notice && <p role="status" className="rounded-lg border border-[#BBD6C6] bg-[#E6F1EA] px-3 py-2 text-sm text-[#1F4937]">{notice}</p>}
+    <FormError>{failure && errorText(failure)}</FormError>
+    {leaving && <ConfirmDialog danger title="Leave without saving?" confirmLabel="Leave" cancelLabel="Keep editing" onConfirm={close} onCancel={() => setLeaving(false)}>
+      <p>{changes.length === 1 ? '1 change is' : `${changes.length} changes are`} not saved.</p>
+    </ConfirmDialog>}
   </RecordDrawer>;
 }
 
@@ -219,14 +232,14 @@ export function FinancialSettingsScreen() {
   const history = useQuery({ queryKey: ['finance', 'settings', 'history', page], queryFn: () => financialSettingsApi.history(page), refetchInterval: 60000 });
   const current = active.data;
   const values = current ? readValues(current.settings) : null;
-  return <div className="mx-auto max-w-7xl space-y-4">
-    <section className="admin-panel space-y-3 p-5">
+  return <div className="space-y-3">
+    <section className="admin-panel space-y-3 p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div><h2 className="font-bold">Active settings</h2>{current && <p className="text-sm">Version {current.versionNumber} · {current.effectiveFrom ? `Effective ${ist(current.effectiveFrom)} IST` : 'Default configuration'}</p>}</div>
         <button className="admin-primary" disabled={!current || active.isError} onClick={() => setEditor('new')}>New draft</button>
       </div>
-      {active.isPending && <p role="status">Loading active settings…</p>}
-      {active.isError && <p role="alert">{errorText(active.error)} <button className="admin-control" onClick={() => active.refetch()}>Retry</button></p>}
+      {active.isPending && <LoadingNote>Loading active settings…</LoadingNote>}
+      {active.isError && <ErrorNote onRetry={() => active.refetch()}>{errorText(active.error)}</ErrorNote>}
       {values && <div className="grid gap-3 lg:grid-cols-2">
         {sections.map((section) => <details className="rounded-lg border border-[#E0E9E2] p-3" key={section.key}>
           <summary className="cursor-pointer font-semibold">{section.title}</summary>
@@ -239,22 +252,22 @@ export function FinancialSettingsScreen() {
         </details>)}
       </div>}
     </section>
-    <section className="admin-panel p-5">
-      <h2 className="font-bold">Version history</h2>
-      {history.isPending && <p role="status">Loading history…</p>}
-      {history.isError && <p role="alert">{errorText(history.error)} <button className="admin-control" onClick={() => history.refetch()}>Retry</button></p>}
-      {history.data?.items.length === 0 && <p className="mt-2 text-sm">No saved versions.</p>}
-      {history.data?.items.map((version) => <div key={version.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E0E9E2] py-3 text-sm">
-        <span>Version {version.versionNumber} · <strong className="capitalize">{version.status}</strong></span>
-        <span>{version.effectiveFrom ? `${ist(version.effectiveFrom)} IST` : 'Effective time unset'}</span>
-        <span className="break-all">{version.changeReason}</span>
-        {version.status === 'draft' && <button className="admin-control" disabled={!current || active.isError} onClick={() => setEditor(version)}>Edit draft</button>}
-      </div>)}
-      {history.data && <div className="mt-3 flex items-center gap-3 text-sm">
-        <button className="admin-control" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
-        <span>Page {page} of {history.data.pagination.totalPages}</span>
-        <button className="admin-control" disabled={page >= history.data.pagination.totalPages} onClick={() => setPage(page + 1)}>Next</button>
-      </div>}
+    <section className="admin-panel overflow-hidden">
+      <h2 className="px-4 py-3 font-bold">Version history</h2>
+      {history.isPending && <LoadingNote>Loading history…</LoadingNote>}
+      {history.isError && <ErrorNote onRetry={() => history.refetch()}>{errorText(history.error)}</ErrorNote>}
+      {history.data?.items.length === 0 && <EmptyNote title="No saved versions yet" />}
+      {Boolean(history.data?.items.length) && <div className="overflow-x-auto"><table className="w-full text-left">
+        <thead><tr><th>Version</th><th>Status</th><th>Effective (IST)</th><th>Reason</th><th><span className="sr-only">Action</span></th></tr></thead>
+        <tbody>{history.data!.items.map((version) => <tr key={version.id}>
+          <td className="font-semibold">{version.versionNumber}</td>
+          <td><VersionBadge status={version.status} /></td>
+          <td className="whitespace-nowrap">{version.effectiveFrom ? ist(version.effectiveFrom) : 'Not set'}</td>
+          <td className="break-words">{version.changeReason}</td>
+          <td className="text-right">{version.status === 'draft' && <button type="button" className="admin-control admin-small whitespace-nowrap" disabled={!current || active.isError} onClick={() => setEditor(version)}>Edit draft</button>}</td>
+        </tr>)}</tbody>
+      </table></div>}
+      {history.data && <Pager page={page} totalPages={history.data.pagination.totalPages} onPage={setPage} />}
     </section>
     {editor && current && <SettingsEditor baseline={current.settings} initial={editor === 'new' ? current.settings : editor.settingsPayload}
       version={editor === 'new' ? undefined : editor} close={() => setEditor(null)} />}

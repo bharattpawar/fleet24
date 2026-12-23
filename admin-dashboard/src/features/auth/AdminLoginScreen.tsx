@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, Navigate } from 'react-router-dom';
-import { ShieldCheck, Phone, KeyRound, Loader2, AlertCircle } from 'lucide-react';
 import { GoogleLogin } from '@react-oauth/google';
 import { useAdminAuth } from './AdminAuthContext';
 import { ADMIN_ENV } from '@/config/env';
+import { FormError } from '@/components/ui/Dialog';
+import { FormRow } from '@/components/ui/Fields';
 
 export const AdminLoginScreen: React.FC = () => {
   const { isAuthenticated, isAdmin, requestOtp, verifyOtp, loginWithGoogle, isLoading } = useAdminAuth();
@@ -14,6 +15,12 @@ export const AdminLoginScreen: React.FC = () => {
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
   const [error, setError] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setTimeout(() => setCooldown(cooldown - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
 
   if (isAuthenticated && isAdmin) {
     return <Navigate to="/overview" replace />;
@@ -26,35 +33,25 @@ export const AdminLoginScreen: React.FC = () => {
   const handleGoogleSuccess = async (credentialResponse: any) => {
     setError(null);
     if (!credentialResponse?.credential) {
-      setError('Google Sign-In failed to return credentials.');
+      setError('Google did not finish the sign-in. Try again.');
       return;
     }
     try {
       await loginWithGoogle(credentialResponse.credential);
       navigate('/overview');
     } catch (err: any) {
-      setError(err?.response?.data?.message || err?.message || 'Google authentication failed.');
+      setError(err?.response?.data?.message || err?.message || 'Google sign-in did not work.');
     }
   };
 
-  const handleRequestOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const sendCode = async () => {
     setError(null);
     try {
       const res = await requestOtp(phone.trim());
       setStep('otp');
       setCooldown(res.cooldownSeconds);
-      const timer = setInterval(() => {
-        setCooldown((prev) => {
-          if (prev <= 1) {
-            clearInterval(timer);
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
     } catch (err: any) {
-      setError(err?.response?.data?.message || err?.message || 'Failed to send OTP.');
+      setError(err?.response?.data?.message || err?.message || 'The code was not sent.');
     }
   };
 
@@ -65,146 +62,59 @@ export const AdminLoginScreen: React.FC = () => {
       await verifyOtp(phone.trim(), otp.trim());
       navigate('/overview');
     } catch (err: any) {
-      setError(err?.response?.data?.message || err?.message || 'Invalid or expired OTP.');
+      setError(err?.response?.data?.message || err?.message || 'This code is wrong or too old.');
     }
   };
 
   return (
-    <div className="min-h-screen bg-charcoal flex flex-col justify-center items-center p-4">
-      <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl p-8 border border-white/10 space-y-6">
-        {/* Header Branding */}
-        <div className="text-center space-y-2">
-          <div className="w-12 h-12 bg-forest text-white rounded-2xl mx-auto flex items-center justify-center font-black shadow-md">
-            <ShieldCheck className="w-7 h-7" />
-          </div>
-          <h1 className="text-2xl font-black text-charcoal tracking-tight">Fleet24 Super Admin</h1>
-          <p className="text-xs text-muted-foreground">
-            Platform governance, logistics control, and financial settlement console
-          </p>
+    <main className="grid min-h-dvh place-items-center bg-[#F3F7EE] p-4 text-[#17211B]">
+      <div className="w-full max-w-sm space-y-5 rounded-xl border border-[#E0E9E2] bg-white p-6 shadow-sm">
+        <div className="text-center">
+          <span className="mx-auto grid h-11 w-11 place-items-center rounded-xl bg-[#D9F078] text-lg font-bold text-[#193B2C]" aria-hidden="true">F</span>
+          <h1 className="mt-3 text-xl font-bold">Fleet24 admin</h1>
+          <p className="text-sm text-[#5F6E66]">Sign in with an admin account.</p>
         </div>
 
-        {error && (
-          <div className="p-3 bg-red-50 text-red-700 text-xs rounded-xl border border-red-200 flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
+        <FormError>{error}</FormError>
 
-        {/* Google One-Click Login & Sign-Up */}
-        <div className="space-y-3">
-          {ADMIN_ENV.isGoogleSignInEnabled ? (
-            <div className="flex justify-center w-full">
-              <GoogleLogin
-                onSuccess={handleGoogleSuccess}
-                onError={() => setError('Google Sign-In was cancelled or failed.')}
-                useOneTap
-                theme="outline"
-                size="large"
-                shape="pill"
-                text="continue_with"
-                width="100%"
-              />
-            </div>
-          ) : (
-            <div className="p-3 bg-amber-50 text-amber-800 text-xs rounded-xl border border-amber-200 text-center">
-              Google Sign-In unavailable: configure <code>VITE_GOOGLE_CLIENT_ID</code>.
-            </div>
-          )}
-
-          <div className="relative flex items-center justify-center my-3">
-            <div className="border-t border-border w-full" />
-            <span className="shrink-0 whitespace-nowrap bg-white px-3 text-[11px] text-muted-foreground uppercase tracking-wider font-semibold">
-              Or with phone OTP
-            </span>
-            <div className="border-t border-border w-full" />
+        {ADMIN_ENV.isGoogleSignInEnabled && step === 'phone' && <>
+          <div className="flex w-full justify-center">
+            <GoogleLogin
+              onSuccess={handleGoogleSuccess}
+              onError={() => setError('Google sign-in was cancelled or did not work.')}
+              useOneTap
+              theme="outline"
+              size="large"
+              shape="pill"
+              text="continue_with"
+              width="100%"
+            />
           </div>
-        </div>
+          <div className="flex items-center gap-3 text-xs text-[#5F6E66]">
+            <span className="h-px flex-1 bg-[#E0E9E2]" />or use your phone<span className="h-px flex-1 bg-[#E0E9E2]" />
+          </div>
+        </>}
 
         {step === 'phone' ? (
-          <form onSubmit={handleRequestOtp} className="space-y-4">
-            <div>
-              <label className="block text-sm font-semibold text-charcoal mb-1">
-                Admin Mobile Number
-              </label>
-              <div className="relative">
-                <Phone className="w-4 h-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="tel"
-                  required
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+91 98xxxxxxxx"
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-border text-sm text-charcoal focus:outline-none focus:ring-2 focus:ring-forest/20 focus:border-forest font-mono"
-                />
-              </div>
-              <p className="text-xs text-muted-foreground mt-1">
-                Enter your authorized 10-digit platform administrator mobile number.
-              </p>
-            </div>
-
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="w-full py-2.5 bg-forest hover:bg-forest/90 text-white font-bold text-sm rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
-            >
-              {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}
-              Send Admin Verification Code
-            </button>
+          <form key="phone" className="space-y-4" onSubmit={(e) => { e.preventDefault(); void sendCode(); }}>
+            <FormRow label="Mobile number" hint="The number of your admin account.">
+              <input type="tel" autoComplete="tel" inputMode="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 98xxxxxxxx" className="admin-control w-full" />
+            </FormRow>
+            <button type="submit" disabled={isLoading} className="admin-primary w-full">{isLoading ? 'Sending…' : 'Send code'}</button>
           </form>
         ) : (
-          <form onSubmit={handleVerifyOtp} className="space-y-4">
-            <div>
-              <div className="flex justify-between items-center mb-1">
-                <label className="block text-sm font-semibold text-charcoal">
-                  Enter 6-Digit OTP
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setStep('phone')}
-                  className="text-[11px] text-forest hover:underline font-semibold"
-                >
-                  Change Number
-                </button>
-              </div>
-              <div className="relative">
-                <KeyRound className="w-4 h-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  maxLength={6}
-                  required
-                  value={otp}
-                  onChange={(e) => setOtp(e.target.value)}
-                  placeholder="123456"
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-border text-sm text-charcoal focus:outline-none focus:ring-2 focus:ring-forest/20 focus:border-forest font-mono tracking-widest text-center"
-                />
-              </div>
-              <p className="text-xs text-muted-foreground mt-1">
-                Sent to <span className="font-semibold text-charcoal">{phone}</span>
-              </p>
+          <form key="code" className="space-y-4" onSubmit={handleVerifyOtp}>
+            <FormRow label="6-digit code" hint={`Sent to ${phone}`}>
+              <input type="text" inputMode="numeric" autoComplete="one-time-code" autoFocus maxLength={6} required value={otp} onChange={(e) => setOtp(e.target.value)} className="admin-control w-full tracking-widest" />
+            </FormRow>
+            <button type="submit" disabled={isLoading || otp.length < 6} className="admin-primary w-full">{isLoading ? 'Checking…' : 'Sign in'}</button>
+            <div className="flex flex-wrap justify-between gap-2">
+              <button type="button" className="admin-control" onClick={() => { setStep('phone'); setOtp(''); setError(null); }}>Change number</button>
+              <button type="button" className="admin-control" disabled={isLoading || cooldown > 0} onClick={() => void sendCode()}>{cooldown > 0 ? `Send again in ${cooldown}s` : 'Send again'}</button>
             </div>
-
-            <button
-              type="submit"
-              disabled={isLoading || otp.length < 6}
-              className="w-full py-2.5 bg-forest hover:bg-forest/90 text-white font-bold text-sm rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
-            >
-              {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}
-              Verify & Enter Console
-            </button>
-
-            {cooldown > 0 && (
-              <p className="text-center text-[11px] text-muted-foreground">
-                Resend code in <span className="font-bold">{cooldown}s</span>
-              </p>
-            )}
           </form>
         )}
-
-        <div className="p-3 bg-ivory rounded-xl border border-border text-center text-[11px] text-muted-foreground">
-          Restricted system. Access logged and strictly restricted to authorized Fleet24 administrators.
-        </div>
       </div>
-    </div>
+    </main>
   );
 };
-

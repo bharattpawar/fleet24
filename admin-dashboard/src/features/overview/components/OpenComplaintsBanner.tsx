@@ -14,12 +14,12 @@ export function OpenComplaintsBanner() {
   const open = summary.data?.openComplaints ?? 0;
   if (open === 0) return null;
   return (
-    <div className="admin-panel flex flex-wrap items-center justify-between gap-2 border-l-4 border-l-amber-500 p-4 text-sm" role="status">
+    <div className="admin-panel flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm" role="status">
       <span className="flex items-center gap-2 font-semibold">
-        <MessageSquareWarning className="h-4 w-4 text-amber-600" />
+        <MessageSquareWarning className="h-4 w-4 text-[#6E4703]" aria-hidden="true" />
         {open} customer {open === 1 ? 'complaint is' : 'complaints are'} waiting for a response
       </span>
-      <Link className="admin-control" to="/feedback">Open complaints</Link>
+      <Link className="admin-control admin-small" to="/feedback">Open complaints</Link>
     </div>
   );
 }

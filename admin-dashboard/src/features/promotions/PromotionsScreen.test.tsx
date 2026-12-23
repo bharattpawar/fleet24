@@ -59,6 +59,8 @@ describe('PromotionsScreen', () => {
   it('pauses a coupon', async () => {
     render(<PromotionsScreen />);
     fireEvent.click(await screen.findByRole('button', { name: 'Pause SAVE50' }));
+    expect(promotionsApi.update).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Pause coupon' }));
     await waitFor(() => expect(promotionsApi.update).toHaveBeenCalledWith('p1', { isActive: false }));
   });
 });

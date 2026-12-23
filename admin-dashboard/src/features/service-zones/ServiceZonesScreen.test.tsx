@@ -58,6 +58,7 @@ describe('ServiceZonesScreen', () => {
     vi.mocked(serviceZonesApi.update).mockResolvedValue({ ...kp3, isActive: false });
     render(<ServiceZonesScreen />);
     fireEvent.click(await screen.findByRole('button', { name: 'Pause Knowledge Park III' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pause area' }));
     await waitFor(() => expect(serviceZonesApi.update).toHaveBeenCalledWith('z3', { isActive: false }));
   });
 });

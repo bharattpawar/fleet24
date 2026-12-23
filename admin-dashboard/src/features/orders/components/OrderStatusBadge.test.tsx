@@ -5,29 +5,29 @@ import { OrderStatusBadge } from './OrderStatusBadge';
 describe('OrderStatusBadge', () => {
   it('renders order lifecycle badges accurately', () => {
     render(<OrderStatusBadge type="order" status="delivered" />);
-    expect(screen.getByText('DELIVERED')).toBeDefined();
+    expect(screen.getByText('Delivered')).toBeDefined();
 
     render(<OrderStatusBadge type="order" status="out_for_delivery" />);
-    expect(screen.getByText('OUT FOR DELIVERY')).toBeDefined();
+    expect(screen.getByText('Out for delivery')).toBeDefined();
 
     render(<OrderStatusBadge type="order" status="cancelled" />);
-    expect(screen.getByText('CANCELLED')).toBeDefined();
+    expect(screen.getByText('Cancelled')).toBeDefined();
   });
 
   it('renders payment status badges accurately', () => {
     render(<OrderStatusBadge type="payment" status="captured" />);
-    expect(screen.getByText('PAID')).toBeDefined();
+    expect(screen.getByText('Paid')).toBeDefined();
 
     render(<OrderStatusBadge type="payment" status="refunded" />);
-    expect(screen.getByText('REFUNDED')).toBeDefined();
+    expect(screen.getByText('Refunded')).toBeDefined();
   });
 
   it('renders delivery status badges accurately', () => {
     render(<OrderStatusBadge type="delivery" status="completed" />);
-    expect(screen.getByText('DELIVERED')).toBeDefined();
+    expect(screen.getByText('Delivered')).toBeDefined();
 
     render(<OrderStatusBadge type="delivery" status="unassigned" />);
-    expect(screen.getByText('UNASSIGNED')).toBeDefined();
+    expect(screen.getByText('Unassigned')).toBeDefined();
   });
 });
 
