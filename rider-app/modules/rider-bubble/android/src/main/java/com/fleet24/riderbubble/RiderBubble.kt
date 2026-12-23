@@ -43,8 +43,15 @@ internal class RiderBubble(private val context: Context) {
     y = context.resources.displayMetrics.heightPixels / 3
   }
 
-  fun show() {
-    if (view != null) return
+  fun show(keepScreenOn: Boolean) {
+    val keepOn = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+    val flags = if (keepScreenOn) params.flags or keepOn else params.flags and keepOn.inv()
+    val changed = flags != params.flags
+    params.flags = flags
+    view?.let {
+      if (changed) windows.updateViewLayout(it, params)
+      return
+    }
     val created = createView()
     try {
       windows.addView(created, params)

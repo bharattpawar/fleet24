@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.WindowManager
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -54,7 +55,11 @@ class RiderBubbleModule : Module() {
       )
     }
 
-    /** 0 turns it off. A delivery also keeps the processor on, so updates go out with the screen off. */
+    /**
+     * 0 turns it off. A delivery also keeps the screen from switching itself off, in this app and
+     * behind others: with the screen off, Infinix phones freeze the app even with a floating window.
+     * The processor stays on too, for phones that do let the app run then.
+     */
     Function("setMode") { intervalMs: Int, isDelivering: Boolean ->
       main.post {
         enabled = intervalMs > 0
@@ -93,13 +98,23 @@ class RiderBubbleModule : Module() {
     main.removeCallbacks(tick)
     if (enabled && !inForeground) main.postDelayed(tick, tickMs)
     holdWakeLock(enabled && keepAwake && !inForeground)
+    keepScreenOn(enabled && keepAwake)
 
-    val appContext = appContext.reactContext?.applicationContext ?: return
-    if (enabled && !inForeground && Settings.canDrawOverlays(appContext)) {
-      val current = bubble ?: RiderBubble(appContext).also { bubble = it }
-      current.show()
+    val context = appContext.reactContext?.applicationContext ?: return
+    if (enabled && !inForeground && Settings.canDrawOverlays(context)) {
+      val current = bubble ?: RiderBubble(context).also { bubble = it }
+      current.show(keepAwake)
     } else {
       bubble?.hide()
+    }
+  }
+
+  private fun keepScreenOn(keep: Boolean) {
+    val window = appContext.currentActivity?.window ?: return
+    if (keep) {
+      window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    } else {
+      window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
   }
 
