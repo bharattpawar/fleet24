@@ -14,7 +14,8 @@ const FLICK_VELOCITY = 0.8;
 interface BottomSheetProps {
   visible: boolean;
   title: string;
-  onClose: () => void;
+  /** Return false to keep the sheet open: a dragged sheet then slides back up. */
+  onClose: () => void | boolean;
   /** Stays fixed under the scrolling content. */
   footer?: React.ReactNode;
   /** Long forms use the whole allowed height, so the sheet does not jump as fields appear. */
@@ -55,8 +56,9 @@ function SheetContent({ title, onClose, footer, full, children, progress, reduce
       onMoveShouldSetPanResponder: (_, gesture) => gesture.dy > 4 && gesture.dy > Math.abs(gesture.dx),
       onPanResponderMove: (_, gesture) => drag.setValue(Math.max(0, gesture.dy)),
       onPanResponderRelease: (_, gesture) => {
-        if (gesture.dy > CLOSE_DISTANCE || (gesture.dy > 0 && gesture.vy > FLICK_VELOCITY)) onClose();
-        else settle();
+        if (gesture.dy > CLOSE_DISTANCE || (gesture.dy > 0 && gesture.vy > FLICK_VELOCITY)) {
+          if (onClose() === false) settle();
+        } else settle();
       },
       onPanResponderTerminate: settle,
     });
@@ -69,7 +71,7 @@ function SheetContent({ title, onClose, footer, full, children, progress, reduce
   const travel = progress.interpolate({ inputRange: [0, 1], outputRange: [height || windowHeight, 0] });
 
   return (
-    <Modal transparent visible animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
+    <Modal transparent visible animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={() => { onClose(); }}>
       <KeyboardAvoidingView style={styles.root} behavior="padding">
         {/* The scrim only fades; it never travels with the sheet. */}
         <Animated.View style={[styles.scrim, { opacity: progress }]}>
@@ -101,7 +103,7 @@ function SheetContent({ title, onClose, footer, full, children, progress, reduce
               </TouchableOpacity>
             </View>
           </View>
-          <ScrollView style={[styles.body, full && styles.fill]} contentContainerStyle={styles.bodyContent} bounces={false} keyboardShouldPersistTaps="handled">
+          <ScrollView style={[styles.body, full && styles.bodyFull]} contentContainerStyle={styles.bodyContent} bounces={false} keyboardShouldPersistTaps="handled">
             {children}
           </ScrollView>
           {footer ? <View style={styles.footer}>{footer}</View> : null}
@@ -129,6 +131,7 @@ const styles = appStyles({
   title: { flex: 1, fontSize: 20, lineHeight: 26, fontWeight: '800', color: colors.textPrimary },
   close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   body: { flexGrow: 0, flexShrink: 1 },
+  bodyFull: { flexGrow: 1, flexBasis: 0 },
   bodyContent: { paddingHorizontal: spacing.xl, paddingTop: spacing.xs },
   footer: { paddingHorizontal: spacing.xl, paddingTop: spacing.xl, gap: spacing.md },
 });
