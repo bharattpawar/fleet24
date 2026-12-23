@@ -113,4 +113,13 @@ describe('PaymentsController hosted checkout page', () => {
     expect(res.body).toContain("rzp.on('payment.failed'");
     expect(res.body).toContain('status=failed&orderId=');
   });
+
+  it('returns to the app without a cross-origin form post', async () => {
+    const controller = makeController('production');
+    const res = makeRes();
+    await controller.renderCheckout('order-1', { query: {} } as any, res);
+    expect(res.body).not.toContain('<form');
+    expect(res.body).toContain('razorpay_signature=');
+    expect(res.body).toContain('window.location.href = target');
+  });
 });

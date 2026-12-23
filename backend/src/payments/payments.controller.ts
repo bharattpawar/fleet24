@@ -206,14 +206,6 @@ export class PaymentsController {
     <button class="btn" id="payBtn" type="button">Pay &#8377;${escapeHtml(order.totalPayable)}</button>
   </div>
 
-  <form id="redirectForm" method="POST" action="/api/v1/payments/redirect-callback" style="display:none;">
-    <input type="hidden" name="orderId" value="${escapeHtml(order.id)}">
-    <input type="hidden" name="returnUrl" value="${escapeHtml(returnUrl)}">
-    <input type="hidden" name="razorpay_payment_id" id="f_payment_id">
-    <input type="hidden" name="razorpay_order_id" id="f_order_id">
-    <input type="hidden" name="razorpay_signature" id="f_signature">
-  </form>
-
   <script nonce="${nonce}">
     var config = ${toInlineScriptLiteral(checkoutConfig)};
     function openRazorpay() {
@@ -226,10 +218,17 @@ export class PaymentsController {
         "description": "Order #" + config.orderNumber,
         "order_id": config.providerOrderId,
         "handler": function (response) {
-          document.getElementById('f_payment_id').value = response.razorpay_payment_id;
-          document.getElementById('f_order_id').value = response.razorpay_order_id;
-          document.getElementById('f_signature').value = response.razorpay_signature;
-          document.getElementById('redirectForm').submit();
+          // Go straight back to the app. A form POST from this no-referrer page carries "Origin: null", which CORS rejects.
+          var sep = config.returnUrl.indexOf('?') === -1 ? '?' : '&';
+          var target = config.returnUrl + sep + "orderId=" + encodeURIComponent(config.orderId) +
+            "&razorpay_payment_id=" + encodeURIComponent(response.razorpay_payment_id) +
+            "&razorpay_order_id=" + encodeURIComponent(response.razorpay_order_id) +
+            "&razorpay_signature=" + encodeURIComponent(response.razorpay_signature);
+          var btn = document.getElementById('payBtn');
+          btn.removeEventListener('click', openRazorpay);
+          btn.textContent = 'Return to Fleet24';
+          btn.addEventListener('click', function() { window.location.href = target; });
+          window.location.href = target;
         },
         "modal": {
           "ondismiss": function() {

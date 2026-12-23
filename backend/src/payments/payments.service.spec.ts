@@ -176,8 +176,45 @@ describe('PaymentsService - Step 1 Verification', () => {
       });
       const gatewayOrders = (service as any).razorpayClient.orders;
       gatewayOrders.fetch.mockResolvedValue({ status: 'paid' });
+      gatewayOrders.fetchPayments = jest.fn().mockRejectedValue(new Error('Unavailable'));
       await expect(service.createPaymentSession('customer', 'order')).rejects.toThrow('Payment is being confirmed');
       expect(gatewayOrders.create).not.toHaveBeenCalled();
+    });
+
+    describe('retrying an order Razorpay reports as paid', () => {
+      const captured = { id: 'pay_1', status: 'captured', order_id: 'order_test', amount: 10000, currency: 'INR' };
+      let finalize: jest.SpyInstance;
+
+      const retryWith = (item: object) => {
+        mockDb.query.orders.findFirst.mockResolvedValue({
+          id: 'order', status: 'pending_payment', totalPayable: '100.00',
+        });
+        mockDb.query.payments.findFirst.mockResolvedValue({
+          id: 'payment', status: 'pending', providerOrderId: 'order_test', amount: '100.00', currency: 'INR',
+        });
+        const gatewayOrders = (service as any).razorpayClient.orders;
+        gatewayOrders.fetch.mockResolvedValue({ status: 'paid' });
+        gatewayOrders.fetchPayments = jest.fn().mockResolvedValue({ items: [item] });
+        finalize = jest.spyOn(service, 'finalizeCapturedPayment').mockResolvedValue({ orderStatus: 'placed' } as any);
+        return service.createPaymentSession('customer', 'order');
+      };
+
+      it('places the order from the matching captured payment', async () => {
+        await expect(retryWith(captured)).rejects.toThrow('Your order is confirmed');
+        expect(finalize).toHaveBeenCalledWith(
+          expect.objectContaining({ orderId: 'order', paymentId: 'payment', providerPaymentId: 'pay_1' }),
+        );
+      });
+
+      it.each([
+        ['not captured', { status: 'authorized' }],
+        ['a different amount', { amount: 100 }],
+        ['another currency', { currency: 'USD' }],
+        ['another order', { order_id: 'order_other' }],
+      ])('does not place the order when the payment is for %s', async (_name, change) => {
+        await expect(retryWith({ ...captured, ...change })).rejects.toThrow('Payment is being confirmed');
+        expect(finalize).not.toHaveBeenCalled();
+      });
     });
 
     it('requires provider confirmation even in test mode', async () => {

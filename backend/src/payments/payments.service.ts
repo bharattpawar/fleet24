@@ -256,6 +256,10 @@ export class PaymentsService {
       const remoteOrder = await this.razorpayClient.orders.fetch(existingPayment.providerOrderId)
         .catch(() => { throw new BadRequestException('Could not check the previous payment. Please try again shortly.'); });
       if (remoteOrder.status === 'paid') {
+        // The customer paid but neither the app return nor a webhook reached us: settle it from Razorpay's own record.
+        if (await this.settlePaidProviderOrder(existingPayment, order.id)) {
+          throw new BadRequestException('Payment received. Your order is confirmed.');
+        }
         throw new BadRequestException('Payment is being confirmed. Refresh your order shortly.');
       }
 
@@ -331,6 +335,33 @@ export class PaymentsService {
       this.logger.error(`Error creating Razorpay order for ${order.orderNumber}: ${msg}`);
       throw new InternalServerErrorException('Failed to create payment session with gateway.');
     }
+  }
+
+  /** Finalizes a payment only when Razorpay itself lists a matching captured payment for its order. */
+  private async settlePaidProviderOrder(
+    payment: { id: string; amount: string; currency: string; providerOrderId: string | null },
+    orderId: string,
+  ): Promise<boolean> {
+    const listed = await this.razorpayClient.orders
+      .fetchPayments(payment.providerOrderId)
+      .catch(() => null);
+    const captured = listed?.items?.find(
+      (item: any) =>
+        item.status === 'captured' &&
+        item.order_id === payment.providerOrderId &&
+        item.amount === this.convertRupeesToPaise(payment.amount) &&
+        item.currency === payment.currency,
+    );
+    if (!captured) return false;
+
+    const finalized = await this.finalizeCapturedPayment({
+      orderId,
+      paymentId: payment.id,
+      providerPaymentId: captured.id,
+      rawGatewayMetadata: captured,
+      source: 'client_verify',
+    });
+    return finalized.orderStatus === 'placed';
   }
 
   /**
