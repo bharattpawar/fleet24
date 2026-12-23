@@ -10,5 +10,5 @@ Research (summary): admin-dashboard guides ([AdminLTE](https://adminlte.io/blog/
 5. **Colour.** Greens `#24533F` / `#3F7D5C`, lime accent `#D9F078`, cream canvas `#F3F7EE`; focus rings use the mid green.
 6. **Motion.** Hover/focus colour changes 160ms, page fade 200ms, popovers/drawer 160-200ms, one easing curve. All animation is reduced to ~0 under `prefers-reduced-motion`. No press-scale or slide-up page transitions.
 
-## Known follow-ups
-Screens still use inline Tailwind for buttons/badges; extracting shared `Button`/`Badge`/`EmptyState` components would be the next step.
+## Shared pieces
+Use these before writing a new one: `Badge`, `Dialog` (drawer, modal, confirm and reason dialogs), `Fields` (detail rows, sections, form rows), `ListTools` (tabs, search, refresh, loading, empty and error notes, pager) in `src/components/ui`, and `src/lib/format.ts` for dates and money.
