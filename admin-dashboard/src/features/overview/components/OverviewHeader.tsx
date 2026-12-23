@@ -29,7 +29,7 @@ export function OverviewHeader({ selectedPeriod, onPeriodChange, lastUpdated, is
       </div>
       <div className="flex items-center gap-3">
         <span className="text-xs text-[#5F6E66]">
-          {lastUpdated ? `Updated ${lastUpdated.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}` : 'Loading…'}
+          {lastUpdated ? `Updated ${lastUpdated.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}` : 'Not updated yet'}
         </span>
         <button className="admin-control" title="Refresh All Overview Data" onClick={onRefresh} disabled={isRefreshing}>
           <RefreshCw size={15} className={isRefreshing ? 'animate-spin' : ''} /> Refresh
