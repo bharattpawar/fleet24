@@ -1,7 +1,31 @@
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'path';
+import fs from 'fs';
+
+// Policy pages with unfilled ADD-… placeholders must never be published, so they
+// are left out of the build until the real details are filled in.
+function dropUnfinishedPolicyPages(): Plugin {
+  let legalDir = '';
+  return {
+    name: 'drop-unfinished-policy-pages',
+    apply: 'build',
+    configResolved(config) {
+      legalDir = path.resolve(config.root, config.build.outDir, 'legal');
+    },
+    closeBundle() {
+      if (!fs.existsSync(legalDir)) return;
+      const unfinished = fs
+        .readdirSync(legalDir)
+        .some((file) => fs.readFileSync(path.join(legalDir, file), 'utf8').includes('ADD-'));
+      if (unfinished) {
+        fs.rmSync(legalDir, { recursive: true, force: true });
+        this.warn('Policy pages still contain ADD- placeholders; left out of this build.');
+      }
+    },
+  };
+}
 
 // https://vite.dev/config/
 export default defineConfig(({ command, mode }) => {
@@ -26,7 +50,7 @@ export default defineConfig(({ command, mode }) => {
   }
 
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), dropUnfinishedPolicyPages()],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, './src'),
