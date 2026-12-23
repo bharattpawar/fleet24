@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { restaurantsApi } from '@/lib/api/restaurants';
 import type { RestaurantOutlet } from '@/types/restaurants';
-import { MapPin, Phone, ShieldAlert, CheckCircle2, AlertCircle, ToggleLeft, ToggleRight, Radio, Settings } from 'lucide-react';
+import { Badge } from '@/components/ui/Badge';
+import { ConfirmDialog } from '@/components/ui/Dialog';
+import { EmptyNote } from '@/components/ui/ListTools';
 import { OutletDeliverySettingsModal } from './OutletDeliverySettingsModal';
 
 interface OutletManagementTableProps {
@@ -19,7 +21,6 @@ export const OutletManagementTable: React.FC<OutletManagementTableProps> = ({
   const queryClient = useQueryClient();
   const [deliverySettingsOutlet, setDeliverySettingsOutlet] = useState<RestaurantOutlet | null>(null);
   const [overrideModalOutlet, setOverrideModalOutlet] = useState<RestaurantOutlet | null>(null);
-  const [overrideReason, setOverrideReason] = useState<string>('');
   const [targetIsActive, setTargetIsActive] = useState<boolean>(true);
   const [targetIsAccepting, setTargetIsAccepting] = useState<boolean>(true);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -42,7 +43,6 @@ export const OutletManagementTable: React.FC<OutletManagementTableProps> = ({
       queryClient.invalidateQueries({ queryKey: ['admin', 'restaurant', restaurantId] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'restaurants'] });
       setOverrideModalOutlet(null);
-      setOverrideReason('');
       setActionError(null);
     },
     onError: (err: any) => {
@@ -56,234 +56,72 @@ export const OutletManagementTable: React.FC<OutletManagementTableProps> = ({
     setOverrideModalOutlet(outlet);
     setTargetIsActive(outlet.isActive);
     setTargetIsAccepting(outlet.isAcceptingOrders);
-    setOverrideReason('');
     setActionError(null);
   };
 
-  if (!outlets || outlets.length === 0) {
-    return (
-      <div className="p-8 text-center bg-[#F5F8F5] rounded-xl border border-[#E0E9E2]">
-        <MapPin className="w-6 h-6 text-slate-600 mx-auto mb-2" />
-        <p className="text-xs text-slate-600">No physical outlets configured for this restaurant brand.</p>
-      </div>
-    );
-  }
+  if (!outlets?.length) return <div className="admin-panel"><EmptyNote title="No outlets yet">An outlet is the place that cooks and takes orders.</EmptyNote></div>;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {isRestaurantSuspended && (
-        <div className="p-3 rounded-lg bg-[#9A431F]/15 border border-[#9A431F]/30 flex items-start gap-2.5 text-xs text-[#9A431F]">
-          <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
-          <div>
-            <span className="font-bold">Parent Restaurant Brand is Suspended:</span> All outlets are restricted from taking customer orders by platform policy.
-          </div>
-        </div>
+        <p role="status" className="rounded-lg border border-[#E9B4AA] bg-[#FBE7E3] px-3 py-2 text-sm text-[#8A2318]">
+          <strong>Parent restaurant brand is suspended.</strong> None of its outlets can take orders.
+        </p>
       )}
-
-      {actionError && (
-        <div className="p-3 rounded-lg bg-[#9A431F]/15 border border-[#9A431F]/30 flex items-center gap-2 text-xs text-[#9A431F]">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{actionError}</span>
-        </div>
-      )}
-
-      <div className="overflow-x-auto rounded-xl border border-[#E0E9E2] bg-[#FFFFFF]">
-        <table className="w-full text-left text-xs">
-          <thead className="bg-[#F5F8F5] border-b border-[#E0E9E2] text-[10px] tabular-nums  text-slate-600">
-            <tr>
-              <th className="px-4 py-3">Outlet Name & Address</th>
-              <th className="px-4 py-3">Contact</th>
-              <th className="px-4 py-3">Radius (KM)</th>
-              <th className="px-4 py-3">Catalog Status</th>
-              <th className="px-4 py-3">Accepting Orders</th>
-              <th className="px-4 py-3 text-right">Actions</th>
-            </tr>
+      <div className="admin-panel overflow-x-auto">
+        <table className="admin-table-fit w-full text-left">
+          <thead>
+            <tr><th>Outlet</th><th className="num">Radius</th><th>Shown in app</th><th>Orders</th><th><span className="sr-only">Actions</span></th></tr>
           </thead>
-          <tbody className="divide-y divide-[#E0E9E2]">
-            {outlets.map((outlet) => {
-              return (
-                <tr key={outlet.id} className="hover:bg-slate-50 transition-colors">
-                  <td className="px-4 py-3 space-y-0.5">
-                    <div className="font-bold text-[#17211B] flex items-center gap-1.5">
-                      <MapPin className="w-3.5 h-3.5 text-[#24533F]" />
-                      <span>{outlet.name}</span>
-                    </div>
-                    <div className="text-[11px] text-slate-600 max-w-xs truncate">
-                      {outlet.address}
-                    </div>
-                  </td>
-
-                  <td className="px-4 py-3 tabular-nums text-[11px] text-slate-600">
-                    <div className="flex items-center gap-1">
-                      <Phone className="w-3 h-3 text-slate-600" />
-                      <span>{outlet.phone}</span>
-                    </div>
-                  </td>
-
-                  <td className="px-4 py-3 tabular-nums text-[11px] text-slate-600">
-                    {outlet.deliveryRadiusKm} km
-                  </td>
-
-                  <td className="px-4 py-3">
-                    {outlet.isActive ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] tabular-nums font-semibold bg-[#24533F] text-white">
-                        <CheckCircle2 className="w-3 h-3" /> ACTIVE
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] tabular-nums font-semibold bg-slate-100 text-slate-600 border border-[#E0E9E2]">
-                        INACTIVE
-                      </span>
-                    )}
-                  </td>
-
-                  <td className="px-4 py-3">
-                    {outlet.isAcceptingOrders ? (
-                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] tabular-nums font-semibold bg-[#EAF2EC] text-[#24533F] border border-[#24533F]">
-                        <Radio className="w-2.5 h-2.5 animate-pulse text-[#24533F]" /> ACCEPTING
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] tabular-nums font-semibold bg-[#9A431F]/15 text-[#9A431F] border border-[#9A431F]/30">
-                        PAUSED
-                      </span>
-                    )}
-                  </td>
-
-                  <td className="px-4 py-3 text-right">
-                    <div className="flex items-center justify-end gap-2">
-                      <button
-                        onClick={() => setDeliverySettingsOutlet(outlet)}
-                        className="px-2.5 py-1 rounded bg-[#F5F8F5] hover:bg-black/60 text-[11px] font-semibold text-slate-600 border border-[#E0E9E2] transition-colors cursor-pointer inline-flex items-center gap-1"
-                        title="Configure Delivery Radius & Location"
-                      >
-                        <Settings className="w-3 h-3 text-[#24533F]" />
-                        <span>Delivery</span>
-                      </button>
-                      <button
-                        onClick={() => handleOpenOverride(outlet)}
-                        className="px-2.5 py-1 rounded bg-[#EAF2EC] hover:bg-[#24533F] text-[11px] font-semibold text-[#24533F] border border-[#24533F] transition-colors cursor-pointer"
-                      >
-                        Override
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
+          <tbody>
+            {outlets.map((outlet) => (
+              <tr key={outlet.id}>
+                <td>
+                  <div className="font-bold">{outlet.name}</div>
+                  <div className="text-xs text-[#5F6E66]">{outlet.address}</div>
+                  <div className="text-xs text-[#5F6E66]">{outlet.phone}</div>
+                </td>
+                <td className="num">{outlet.deliveryRadiusKm} km</td>
+                <td><Badge tone={outlet.isActive ? 'good' : 'none'}>{outlet.isActive ? 'ACTIVE' : 'INACTIVE'}</Badge></td>
+                <td><Badge tone={outlet.isAcceptingOrders ? 'good' : 'wait'}>{outlet.isAcceptingOrders ? 'ACCEPTING' : 'PAUSED'}</Badge></td>
+                <td>
+                  <div className="flex justify-end gap-2 whitespace-nowrap">
+                    <button type="button" className="admin-control admin-small" onClick={() => setDeliverySettingsOutlet(outlet)}>Edit details</button>
+                    <button type="button" className="admin-control admin-small" title="Switch this outlet on or off" onClick={() => handleOpenOverride(outlet)}>Override</button>
+                  </div>
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
 
-      {/* Outlet Delivery Settings Modal */}
       {deliverySettingsOutlet && (
-        <OutletDeliverySettingsModal
-          isOpen={Boolean(deliverySettingsOutlet)}
-          onClose={() => setDeliverySettingsOutlet(null)}
-          outlet={deliverySettingsOutlet}
-          restaurantId={restaurantId}
-        />
+        <OutletDeliverySettingsModal isOpen onClose={() => setDeliverySettingsOutlet(null)} outlet={deliverySettingsOutlet} restaurantId={restaurantId} />
       )}
 
-      {/* Super Admin Operational Override Modal */}
       {overrideModalOutlet && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-[#FFFFFF] border border-[#24533F] rounded-2xl max-w-md w-full p-6 space-y-5 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#E0E9E2] pb-3">
-              <div>
-                <h3 className="text-sm font-bold text-[#17211B]">
-                  Super Admin Operational Override
-                </h3>
-                <p className="text-[11px] tabular-nums text-[#24533F] mt-0.5">
-                  {overrideModalOutlet.name}
-                </p>
-              </div>
-              <button
-                onClick={() => setOverrideModalOutlet(null)}
-                className="text-slate-600 hover:text-[#17211B] text-xs cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="space-y-4 text-xs">
-              {/* Toggle 1: Catalog Active */}
-              <div className="flex items-center justify-between p-3 rounded-lg bg-[#F5F8F5] border border-[#E0E9E2]">
-                <div>
-                  <div className="font-semibold text-[#17211B]">Outlet Catalog Active (isActive)</div>
-                  <div className="text-[10px] text-slate-600">Controls public search visibility</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setTargetIsActive(!targetIsActive)}
-                  className="cursor-pointer"
-                >
-                  {targetIsActive ? (
-                    <ToggleRight className="w-7 h-7 text-[#24533F]" />
-                  ) : (
-                    <ToggleLeft className="w-7 h-7 text-slate-600" />
-                  )}
-                </button>
-              </div>
-
-              {/* Toggle 2: Accepting Orders */}
-              <div className="flex items-center justify-between p-3 rounded-lg bg-[#F5F8F5] border border-[#E0E9E2]">
-                <div>
-                  <div className="font-semibold text-[#17211B]">Accepting Customer Orders</div>
-                  <div className="text-[10px] text-slate-600">Controls cart checkout capability</div>
-                </div>
-                <button
-                  type="button"
-                  disabled={isRestaurantSuspended && !targetIsAccepting}
-                  onClick={() => setTargetIsAccepting(!targetIsAccepting)}
-                  className="cursor-pointer disabled:opacity-30"
-                >
-                  {targetIsAccepting ? (
-                    <ToggleRight className="w-7 h-7 text-[#24533F]" />
-                  ) : (
-                    <ToggleLeft className="w-7 h-7 text-slate-600" />
-                  )}
-                </button>
-              </div>
-
-              {/* Mandatory Reason */}
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-semibold text-slate-600">
-                  Administrative Override Reason
-                </label>
-                <textarea
-                  value={overrideReason}
-                  onChange={(e) => setOverrideReason(e.target.value)}
-                  placeholder="Reason for changing live outlet operations (e.g. food safety audit, power outage, owner request)..."
-                  rows={2}
-                  className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F]"
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <button
-                onClick={() => setOverrideModalOutlet(null)}
-                className="px-3 py-1.5 text-xs text-slate-600 hover:text-[#17211B] cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                disabled={updateOperationsMutation.isPending}
-                onClick={() =>
-                  updateOperationsMutation.mutate({
-                    outletId: overrideModalOutlet.id,
-                    isActive: targetIsActive,
-                    isAcceptingOrders: targetIsAccepting,
-                  })
-                }
-                className="px-4 py-1.5 rounded-lg bg-[#24533F] text-white text-xs font-bold hover:bg-[#24533F]/80 disabled:opacity-50 cursor-pointer"
-              >
-                {updateOperationsMutation.isPending ? 'Applying...' : 'Apply Live Override'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <ConfirmDialog
+          title="Super Admin Operational Override"
+          confirmLabel="Apply Live Override"
+          pendingLabel="Applying…"
+          pending={updateOperationsMutation.isPending}
+          disabled={targetIsActive === overrideModalOutlet.isActive && targetIsAccepting === overrideModalOutlet.isAcceptingOrders}
+          error={actionError}
+          onConfirm={() => updateOperationsMutation.mutate({ outletId: overrideModalOutlet.id, isActive: targetIsActive, isAcceptingOrders: targetIsAccepting })}
+          onCancel={() => { setOverrideModalOutlet(null); setActionError(null); }}
+        >
+          <p>This changes <strong>{overrideModalOutlet.name}</strong> for customers straight away.</p>
+          <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-[#E0E9E2] p-3">
+            <input type="checkbox" className="mt-1" checked={targetIsActive} onChange={(event) => setTargetIsActive(event.target.checked)} />
+            <span><span className="block font-semibold">Show in the customer app</span><span className="block text-xs text-[#5F6E66]">Off: customers cannot find this outlet.</span></span>
+          </label>
+          <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-[#E0E9E2] p-3">
+            <input type="checkbox" className="mt-1" checked={targetIsAccepting} disabled={isRestaurantSuspended && !targetIsAccepting} onChange={(event) => setTargetIsAccepting(event.target.checked)} />
+            <span><span className="block font-semibold">Accept orders</span><span className="block text-xs text-[#5F6E66]">Off: customers can look but cannot order.</span></span>
+          </label>
+        </ConfirmDialog>
       )}
     </div>
   );
 };
-

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { AlertCircle, X } from 'lucide-react';
 
 /** Native modal: keeps focus inside, closes on Escape and gives focus back to the button that opened it. */
@@ -102,5 +102,39 @@ export function ConfirmDialog({ title, children, confirmLabel, pendingLabel = 'S
         </button>
       </div>
     </Modal>
+  );
+}
+
+/** A blocking change (suspend, reject) that must say why. */
+export function ReasonDialog({ title, children, placeholder, confirmLabel, pendingLabel, pending, error, onConfirm, onCancel }: {
+  title: string;
+  children: ReactNode;
+  placeholder: string;
+  confirmLabel: string;
+  pendingLabel: string;
+  pending: boolean;
+  error?: string | null;
+  onConfirm: (reason: string) => void;
+  onCancel: () => void;
+}) {
+  const [reason, setReason] = useState('');
+  return (
+    <ConfirmDialog danger title={title} confirmLabel={confirmLabel} pendingLabel={pendingLabel} pending={pending} disabled={!reason.trim()} error={error} onConfirm={() => onConfirm(reason)} onCancel={onCancel}>
+      {children}
+      <label className="block font-semibold">
+        Reason (required)
+        <textarea rows={3} value={reason} onChange={event => setReason(event.target.value)} placeholder={placeholder} className="admin-control mt-1 w-full font-normal" />
+      </label>
+    </ConfirmDialog>
+  );
+}
+
+/** Cancel and submit at the end of a form inside a Modal. */
+export function FormActions({ label, pendingLabel = 'Saving…', pending, disabled, onCancel }: { label: string; pendingLabel?: string; pending: boolean; disabled?: boolean; onCancel: () => void }) {
+  return (
+    <div className="flex flex-wrap justify-end gap-2 border-t border-[#E0E9E2] pt-4">
+      <button type="button" className="admin-control" disabled={pending} onClick={onCancel}>Cancel</button>
+      <button type="submit" className="admin-primary" disabled={pending || disabled}>{pending ? pendingLabel : label}</button>
+    </div>
   );
 }

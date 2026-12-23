@@ -2,7 +2,9 @@ import { hasOutletCoordinates, OutletPlaceSearch } from './OutletPlaceSearch';
 import React, { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { restaurantsApi } from '@/lib/api/restaurants';
-import { Store, Plus, AlertCircle } from 'lucide-react';
+import { FormActions, FormError, Modal } from '@/components/ui/Dialog';
+import { FormRow } from '@/components/ui/Fields';
+import { IMAGE_SLOTS } from '@/components/media/checkImageFile';
 
 interface AddRestaurantModalProps {
   isOpen: boolean;
@@ -75,7 +77,7 @@ export const AddRestaurantModal: React.FC<AddRestaurantModalProps> = ({
     onError: (err: any) => {
       const msg = err?.response?.data?.message || err?.message || 'Failed to complete restaurant setup.';
       if (createdRestaurantId) {
-        setError(`Restaurant brand was created successfully, but outlet initialization failed: ${msg}. You can adjust outlet details and retry, or add the outlet directly from restaurant details.`);
+        setError(`The restaurant was created, but its outlet was not: ${msg}. Fix the outlet details and try again.`);
       } else {
         setError(msg);
       }
@@ -101,232 +103,51 @@ export const AddRestaurantModal: React.FC<AddRestaurantModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-      <div className="bg-[#FFFFFF] border border-[#24533F] rounded-2xl max-w-xl w-full p-6 space-y-5 shadow-2xl overflow-hidden">
-        <div className="flex items-center gap-3 pb-3 border-b border-[#E0E9E2]">
-          <div className="w-9 h-9 rounded-xl bg-[#24533F] text-white flex items-center justify-center font-bold">
-            <Store className="w-5 h-5" />
+    <Modal title="Add restaurant" close={onClose} wide locked={createMutation.isPending}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!hasOutletCoordinates(latitude, longitude)) {
+            setError('Enter valid latitude and longitude or select an address.');
+            return;
+          }
+          createMutation.mutate();
+        }}
+        className="space-y-6"
+      >
+        <section className="space-y-4">
+          <h3 className="text-sm font-bold">1. Restaurant</h3>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormRow label="Name"><input type="text" required value={name} onChange={(e) => setName(e.target.value)} className="admin-control w-full" /></FormRow>
+            <FormRow label="Slug (optional)" hint="Used in its link. Left empty, it is made from the name."><input type="text" placeholder="royal-biryani-house" value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase())} className="admin-control w-full" /></FormRow>
           </div>
-          <div>
-            <h2 className="text-base font-bold text-[#17211B]">Onboard New Restaurant</h2>
-            <p className="text-[11px] text-slate-600">
-              Create restaurant brand and initialize primary operating outlet in Super Admin directory
-            </p>
+          <FormRow label="Logo link (optional)" hint={`A web link to a square picture. Best size ${IMAGE_SLOTS.dish.hint}, under 500 KB.`}><input type="url" value={logoUrl} onChange={(e) => setLogoUrl(e.target.value)} className="admin-control w-full" /></FormRow>
+          <FormRow label="Owner account ID (optional)" hint="The ID of the owner's Fleet24 account. You can add it later."><input type="text" value={ownerId} onChange={(e) => setOwnerId(e.target.value)} className="admin-control w-full" /></FormRow>
+          <FormRow label="Description (optional)"><textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} className="admin-control w-full" /></FormRow>
+        </section>
+
+        <section className="space-y-4 border-t border-[#E0E9E2] pt-5">
+          <h3 className="text-sm font-bold">2. First outlet</h3>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormRow label="Outlet name"><input type="text" required placeholder="Alpha 1 outlet" value={outletName} onChange={(e) => setOutletName(e.target.value)} className="admin-control w-full" /></FormRow>
+            <FormRow label="Phone"><input type="tel" required placeholder="+919876543210" value={outletPhone} onChange={(e) => setOutletPhone(e.target.value)} className="admin-control w-full" /></FormRow>
           </div>
-        </div>
-
-        {error && (
-          <div className="p-3 bg-[#9A431F]/15 border border-[#9A431F]/30 rounded-xl text-xs text-[#9A431F] flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{error}</span>
+          <OutletPlaceSearch onSelect={(place) => {
+            setOutletAddress(place.formattedAddress);
+            setLatitude(String(place.latitude));
+            setLongitude(String(place.longitude));
+          }} />
+          <FormRow label="Full address"><textarea rows={2} required value={outletAddress} onChange={(e) => setOutletAddress(e.target.value)} className="admin-control w-full" /></FormRow>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <FormRow label="Latitude"><input type="number" step="any" value={latitude} onChange={(e) => setLatitude(e.target.value)} className="admin-control w-full" /></FormRow>
+            <FormRow label="Longitude"><input type="number" step="any" value={longitude} onChange={(e) => setLongitude(e.target.value)} className="admin-control w-full" /></FormRow>
+            <FormRow label="Delivery radius (km)" hint="0.5 to 25"><input type="number" step="0.5" min="0.5" max="25" required value={deliveryRadiusKm} onChange={(e) => setDeliveryRadiusKm(e.target.value)} className="admin-control w-full" /></FormRow>
           </div>
-        )}
+        </section>
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!hasOutletCoordinates(latitude, longitude)) {
-              setError('Enter valid latitude and longitude or select an address.');
-              return;
-            }
-            createMutation.mutate();
-          }}
-          className="space-y-4 max-h-[520px] overflow-y-auto pr-1"
-        >
-          {/* Restaurant Brand Info */}
-          <div className="space-y-3">
-            <span className="text-[10px] font-bold  text-[#24533F]">
-              1. Brand & Identity
-            </span>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div>
-                <label className="text-[11px] font-semibold text-slate-600 mb-1 block">
-                  Restaurant Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Royal Biryani House"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F]"
-                />
-              </div>
-
-              <div>
-                <label className="text-[11px] font-semibold text-slate-600 mb-1 block">
-                  Custom Slug (optional)
-                </label>
-                <input
-                  type="text"
-                  placeholder="royal-biryani-house"
-                  value={slug}
-                  onChange={(e) => setSlug(e.target.value.toLowerCase())}
-                  className="w-full text-xs p-2.5 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F] tabular-nums"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="text-[11px] font-semibold text-slate-600 mb-1 block">
-                Brand Logo URL
-              </label>
-              <input
-                type="url"
-                placeholder="https://images.unsplash.com/..."
-                value={logoUrl}
-                onChange={(e) => setLogoUrl(e.target.value)}
-                className="w-full text-xs p-2.5 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F]"
-              />
-            </div>
-
-            <div>
-              <label className="text-[11px] font-semibold text-slate-600 mb-1 block">
-                Owner User Account UUID (optional)
-              </label>
-              <input
-                type="text"
-                placeholder="e.g. 00000000-0000-0000-0000-000000000001"
-                value={ownerId}
-                onChange={(e) => setOwnerId(e.target.value)}
-                className="w-full text-xs p-2.5 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F] tabular-nums"
-              />
-            </div>
-
-            <div>
-              <label className="text-[11px] font-semibold text-slate-600 mb-1 block">
-                Brand Description
-              </label>
-              <textarea
-                rows={2}
-                placeholder="Authentic Hyderabadi biryani, kebabs, and Mughlai curries..."
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                className="w-full text-xs p-2.5 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F]"
-              />
-            </div>
-          </div>
-
-          {/* Primary Outlet Information */}
-          <div className="space-y-3 pt-2 border-t border-[#E0E9E2]">
-            <span className="text-[10px] font-bold  text-[#24533F]">
-              2. Primary Operating Outlet
-            </span>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div>
-                <label className="text-[11px] font-semibold text-slate-600 mb-1 block">
-                  Outlet Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Indiranagar Kitchen"
-                  value={outletName}
-                  onChange={(e) => setOutletName(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F]"
-                />
-              </div>
-
-              <div>
-                <label className="text-[11px] font-semibold text-slate-600 mb-1 block">
-                  Outlet Phone (+91) *
-                </label>
-                <input
-                  type="tel"
-                  required
-                  placeholder="+919876543210"
-                  value={outletPhone}
-                  onChange={(e) => setOutletPhone(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F] tabular-nums"
-                />
-              </div>
-            </div>
-
-            <OutletPlaceSearch onSelect={(place) => {
-              setOutletAddress(place.formattedAddress);
-              setLatitude(String(place.latitude));
-              setLongitude(String(place.longitude));
-            }} />
-            <div>
-              <label className="text-[11px] font-semibold text-slate-600 mb-1 block">
-                Kitchen Address *
-              </label>
-              <textarea
-                rows={2}
-                required
-                placeholder="Building, street, city and postal code"
-                value={outletAddress}
-                onChange={(e) => setOutletAddress(e.target.value)}
-                className="w-full text-xs p-2.5 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F]"
-              />
-            </div>
-
-            <div className="grid grid-cols-3 gap-3">
-              <div>
-                <label className="text-[11px] font-semibold text-slate-600 mb-1 block">
-                  Latitude *
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  value={latitude}
-                  onChange={(e) => setLatitude(e.target.value)}
-                  className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F] tabular-nums"
-                />
-              </div>
-
-              <div>
-                <label className="text-[11px] font-semibold text-slate-600 mb-1 block">
-                  Longitude *
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  value={longitude}
-                  onChange={(e) => setLongitude(e.target.value)}
-                  className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F] tabular-nums"
-                />
-              </div>
-
-              <div>
-                <label className="text-[11px] font-semibold text-slate-600 mb-1 block">
-                  Delivery Radius (km) *
-                </label>
-                <input
-                  type="number"
-                  step="0.5"
-                  min="0.5"
-                  max="25"
-                  required
-                  value={deliveryRadiusKm}
-                  onChange={(e) => setDeliveryRadiusKm(e.target.value)}
-                  className="w-full text-xs p-2 rounded-lg bg-[#F5F8F5] border border-[#24533F] text-[#17211B] focus:outline-none focus:border-[#24533F] tabular-nums"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#E0E9E2]">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-xs text-slate-600 hover:text-[#17211B] cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={createMutation.isPending || !name.trim() || !outletAddress.trim()}
-              className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-[#24533F] text-white text-xs font-bold hover:bg-[#24533F]/80 transition-colors disabled:opacity-50 cursor-pointer shadow-md"
-            >
-              <Plus className="w-4 h-4" />
-              <span>{createMutation.isPending ? 'Onboarding...' : 'Onboard Restaurant'}</span>
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <FormError>{error}</FormError>
+        <FormActions label="Add restaurant" pendingLabel="Adding…" pending={createMutation.isPending} disabled={!name.trim() || !outletAddress.trim()} onCancel={onClose} />
+      </form>
+    </Modal>
   );
 };

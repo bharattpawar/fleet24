@@ -20,3 +20,14 @@ export function Section({ title, aside, children }: { title: string; aside?: Rea
     </section>
   );
 }
+
+/** Label above one form control; clicking the label focuses the control. */
+export function FormRow({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <label className="block text-sm">
+      <span className="mb-1 block font-semibold">{label}</span>
+      {children}
+      {hint && <span className="mt-1 block text-xs text-[#5F6E66]">{hint}</span>}
+    </label>
+  );
+}

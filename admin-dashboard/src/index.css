@@ -112,6 +112,8 @@ body {
 .admin-content :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):focus { border-color: var(--admin-green-mid); box-shadow: 0 0 0 3px #3f7d5c26; outline: none; }
 .admin-content table { min-width: 640px; font-size: var(--fs-md); border-collapse: collapse; }
 .admin-content thead { color: var(--admin-muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .5px; background: #F8FAF6; }
+/* Screen-reader-only headings stay inside the table's own sideways scroll */
+.admin-content table { position: relative; }
 /* Small tables inside a card: no forced width, so they do not spill out of it. */
 .admin-content table.admin-table-fit { min-width: 0; }
 .admin-content :is(td, th).num { text-align: right; white-space: nowrap; }
