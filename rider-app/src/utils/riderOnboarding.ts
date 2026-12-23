@@ -62,6 +62,19 @@ export function validateRiderForm(form: RiderRegistrationForm): RiderFormErrors 
   return errors;
 }
 
+/** The sign-up form, one screen per entry. The fields say where each error is fixed. */
+export const REGISTRATION_STEPS: Array<{ title: string; fields: Array<keyof RiderRegistrationForm> }> = [
+  { title: 'You', fields: ['fullName'] },
+  { title: 'Vehicle', fields: ['vehicleType'] },
+  { title: 'Documents', fields: ['vehicleNumber', 'licenseNumber'] },
+];
+
+/** The first step that still has something to fix, or null when the form can be sent. */
+export function firstStepWithError(errors: RiderFormErrors): number | null {
+  const step = REGISTRATION_STEPS.findIndex(({ fields }) => fields.some((field) => errors[field]));
+  return step === -1 ? null : step;
+}
+
 /** Uppercase, no spaces: "up 16 ab 1234" -> "UP16AB1234". Keeps hyphens people type in licences. */
 export function normalizeId(value: string): string {
   return value.replace(/\s+/g, '').toUpperCase();

@@ -18,6 +18,7 @@ import { RiderAccountScreen } from './src/screens/RiderAccountScreen';
 import { RiderLoginScreen } from './src/screens/RiderLoginScreen';
 import { RiderRegistrationScreen } from './src/screens/RiderRegistrationScreen';
 import { RiderApplicationStatusScreen } from './src/screens/RiderApplicationStatusScreen';
+import { RiderApprovedScreen } from './src/screens/RiderApprovedScreen';
 import { riderGate, type RiderVehicleType } from './src/utils/riderOnboarding';
 import { StartupSplash } from './src/components/motion/StartupSplash';
 import { appStyles } from './src/theme/appStyles';
@@ -25,15 +26,7 @@ import { appStyles } from './src/theme/appStyles';
 const MainNavigator: React.FC = () => {
   const { isAuthenticated, isLoading, isMockSession, needsRegistration, profile } = useRiderAuth();
   const [isEditingApplication, setIsEditingApplication] = useState(false);
-
-  if (isLoading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={colors.primary} />
-        <Text style={styles.loadingText}>Opening Fleet24 Rider…</Text>
-      </View>
-    );
-  }
+  const [wasWaiting, setWasWaiting] = useState(false);
 
   // New riders register, then wait for admin approval before reaching the rider app.
   const gate = riderGate({
@@ -43,6 +36,19 @@ const MainNavigator: React.FC = () => {
     isEditingApplication,
     verificationStatus: profile?.verificationStatus ?? null,
   });
+  // A profile that is still loading also reads as "pending", so only a real answer counts.
+  const isWaiting = gate === 'pending' && profile?.verificationStatus === 'pending';
+  if (isWaiting && !wasWaiting) setWasWaiting(true);
+  if (gate === 'login' && wasWaiting) setWasWaiting(false);
+
+  if (isLoading) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color={colors.primary} />
+        <Text style={styles.loadingText}>Opening Fleet24 Rider…</Text>
+      </View>
+    );
+  }
 
   if (gate === 'login') {
     return <RiderLoginScreen />;
@@ -70,6 +76,9 @@ const MainNavigator: React.FC = () => {
   if (gate === 'pending' || gate === 'rejected') {
     return <RiderApplicationStatusScreen onEditApplication={() => setIsEditingApplication(true)} />;
   }
+
+  // Approved while the app was open: say so once, before Home.
+  if (wasWaiting) return <RiderApprovedScreen onContinue={() => setWasWaiting(false)} />;
 
   return <RiderTabs />;
 };
@@ -128,12 +137,12 @@ function RiderTabs() {
 }
 
 function AppExperience({ fontsReady }: { fontsReady: boolean }) {
-  const { isLoading } = useRiderAuth();
+  const { isLoading, activeDelivery } = useRiderAuth();
   return (
     <View style={styles.container}>
       <MainNavigator />
       <ConfirmSheetHost />
-      <StartupSplash ready={fontsReady && !isLoading} />
+      <StartupSplash ready={fontsReady && !isLoading} isUrgent={!!activeDelivery} />
     </View>
   );
 }

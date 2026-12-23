@@ -1,64 +1,105 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TextInput,
-  TouchableOpacity,
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  ScrollView,
-  Platform,
-  useWindowDimensions,
-} from 'react-native';
+import { Animated, KeyboardAvoidingView, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
-import { colors } from '../theme/tokens';
-import { riderApi } from '../api/riderApi';
-import { useRiderAuth } from '../context/RiderAuthContext';
+import { ApiError } from '../api/client';
 import { IS_MOCK_LOGIN_ENABLED } from '../api/mockData';
+import { riderApi } from '../api/riderApi';
+import { PushIn } from '../components/motion/PushIn';
+import { Button } from '../components/ui/Button';
+import { CODE_LENGTH, CodeInput } from '../components/ui/CodeInput';
+import { Field } from '../components/ui/Field';
+import { useRiderAuth } from '../context/RiderAuthContext';
+import { useBackPress } from '../hooks/useBackPress';
+import { useSecondsLeft } from '../hooks/useSecondsLeft';
+import { useShake } from '../hooks/useShake';
 import { appStyles } from '../theme/appStyles';
+import { borderRadius, colors, spacing } from '../theme/tokens';
 
 export const RiderLoginScreen: React.FC = () => {
   const { loginWithMock, loginWithOtp } = useRiderAuth();
-
-  const [error, setError] = useState<string | null>(null);
+  const [step, setStep] = useState<'phone' | 'code'>('phone');
+  const [hasMoved, setHasMoved] = useState(false);
   const [phone, setPhone] = useState('');
-  const [otp, setOtp] = useState('');
-  const [step, setStep] = useState<'phone' | 'otp'>('phone');
+  const [code, setCode] = useState('');
+  const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  /** The number that has a code, and when the server allows another one. */
+  const [sent, setSent] = useState({ phone: '', resendAt: 0 });
+  const secondsLeft = useSecondsLeft(sent.resendAt);
+  const { shake, shakeStyle } = useShake();
 
-  const handleContinue = async () => {
+  const goTo = (next: 'phone' | 'code') => {
+    setCode('');
+    setError(null);
+    setHasMoved(true);
+    setStep(next);
+  };
+
+  useBackPress(() => {
+    if (step === 'phone') return false;
+    if (!isLoading) goTo('phone');
+    return true;
+  });
+
+  const sendCode = async () => {
     if (isLoading) return;
     setError(null);
-    const cleanDigits = phone.replace(/[^0-9]/g, '');
-
-    // 1. Validate that the number contains exactly 10 digits
-    if (cleanDigits.length !== 10) {
+    if (phone.length !== 10) {
       setError('Please enter a valid 10-digit mobile number.');
       return;
     }
-
+    // Back to the same number too soon: the code already sent still works, and the server refuses a new one.
+    if (step === 'phone' && sent.phone === phone && secondsLeft > 0) {
+      goTo('code');
+      return;
+    }
     setIsLoading(true);
-
     try {
-      const formattedPhone = `+91${cleanDigits}`;
-      await riderApi.requestOtp(formattedPhone);
-      setStep('otp');
+      const reply = await riderApi.requestOtp(`+91${phone}`);
+      setSent({ phone, resendAt: Date.now() + (reply?.cooldownSeconds ?? 0) * 1000 });
+      if (step === 'phone') goTo('code');
+      else setCode('');
     } catch (err: any) {
-      setError(err.message || 'Could not authenticate. Please check connection.');
+      setError(err?.message || 'Could not send the code. Check your internet and try again.');
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleQuickMock = async () => {
+  const verify = async (value: string) => {
     if (isLoading) return;
+    if (value.length < CODE_LENGTH) {
+      setError('Please enter the 6-digit verification code.');
+      return;
+    }
     setError(null);
-    const cleanDigits = phone.replace(/[^0-9]/g, '') || '9888847327';
     setIsLoading(true);
     try {
-      await loginWithMock(cleanDigits);
+      await loginWithOtp(`+91${phone}`, value);
+    } catch (err: any) {
+      setError(err?.message || 'Incorrect verification code. Please check.');
+      shake();
+      // A refused code has to be typed again; a lost connection does not.
+      if (err instanceof ApiError && err.status >= 400 && err.status < 500) setCode('');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const changeCode = (value: string) => {
+    // Ignored rather than locked: locking the field would close the keyboard on every wrong code.
+    if (isLoading) return;
+    setError(null);
+    setCode(value);
+    if (value.length === CODE_LENGTH && code.length < CODE_LENGTH) void verify(value);
+  };
+
+  const openPreview = async () => {
+    if (isLoading) return;
+    setError(null);
+    setIsLoading(true);
+    try {
+      await loginWithMock(phone || '9888847327');
     } catch {
       setError('Could not open offline preview.');
     } finally {
@@ -66,96 +107,57 @@ export const RiderLoginScreen: React.FC = () => {
     }
   };
 
-  const handleVerifyOtp = async () => {
-    if (isLoading) return;
-    setError(null);
-    if (!otp || otp.length < 6) {
-      setError('Please enter the 6-digit verification code.');
-      return;
-    }
-
-    setIsLoading(true);
-    try {
-      const cleanDigits = phone.replace(/[^0-9]/g, '');
-      const formattedPhone = `+91${cleanDigits}`;
-      await loginWithOtp(formattedPhone, otp);
-    } catch (err: any) {
-      setError(err.message || 'Incorrect verification code. Please check.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const isOtp = step === 'otp';
-  const { width } = useWindowDimensions();
-  const wide = width >= 800;
-
   return (
-    <SafeAreaView style={styles.screen}>
-      <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <View style={[styles.layout, wide && styles.layoutWide]}>
-            <View style={[styles.hero, wide && styles.heroWide]}>
+    <SafeAreaView style={styles.safe}>
+      <KeyboardAvoidingView style={styles.frame} behavior="padding">
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <View style={styles.hero}>
+            <View style={styles.brand}>
               <Text style={styles.wordmark}>Fleet24<Text style={styles.dot}> •</Text></Text>
               <Text style={styles.partner}>Delivery partner</Text>
-              <Text accessibilityRole="header" style={[styles.heading, wide && styles.headingWide]}>
-                Sign in as a rider
-              </Text>
             </View>
-            <View style={[styles.form, wide && styles.formWide]}>
-              {isOtp && (
-                <TouchableOpacity accessibilityRole="button" style={styles.link} disabled={isLoading} onPress={() => {
-                  setOtp('');
-                  setError(null);
-                  setStep('phone');
-                }}>
-                  <Text style={styles.linkText}>Change number</Text>
-                </TouchableOpacity>
-              )}
-              <Text style={styles.intro}>{isOtp ? `Enter the verification code sent to +91 ${phone}.` : 'Enter your registered mobile number.'}</Text>
-              <Text style={styles.label}>{isOtp ? 'Verification code' : 'Mobile number'}</Text>
-              <View style={styles.field}>
-                {!isOtp && <Text style={styles.prefix}>+91</Text>}
-                <TextInput
-                  accessibilityLabel={isOtp ? 'Verification code' : 'Mobile number'}
-                  style={styles.input}
-                  value={isOtp ? otp : phone}
-                  onChangeText={value => {
-                    setError(null);
-                    if (isOtp) setOtp(value.replace(/\D/g, ''));
-                    else setPhone(value.replace(/\D/g, ''));
-                  }}
-                  placeholder={isOtp ? 'Enter 6-digit code' : 'Enter mobile number'}
-                  placeholderTextColor={colors.textSecondary}
-                  keyboardType={isOtp ? 'number-pad' : 'phone-pad'}
-                  autoComplete={isOtp ? 'one-time-code' : 'tel-national'}
-                  editable={!isLoading}
-                  maxLength={isOtp ? 6 : 10}
-                  onSubmitEditing={isOtp ? handleVerifyOtp : handleContinue}
-                />
-              </View>
-              {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityState={{ disabled: isLoading, busy: isLoading }}
-                style={[styles.button, isLoading && styles.busy]}
-                disabled={isLoading}
-                onPress={isOtp ? handleVerifyOtp : handleContinue}
-              >
-                {isLoading ? <ActivityIndicator color={colors.textWhite} /> : (
-                  <>
-                    <Text style={styles.buttonText}>{isOtp ? 'Verify and sign in' : 'Continue'}</Text>
-                    <Ionicons name="arrow-forward" size={21} color={colors.textWhite} />
-                  </>
-                )}
-              </TouchableOpacity>
-              {!isOtp && IS_MOCK_LOGIN_ENABLED && (
-                <TouchableOpacity accessibilityRole="button" style={styles.link} disabled={isLoading} onPress={handleQuickMock}>
-                  <Text style={styles.linkText}>Open offline preview</Text>
-                </TouchableOpacity>
-              )}
-            </View>
+            <Text accessibilityRole="header" style={styles.heading}>Sign in as a rider</Text>
           </View>
+
+          <PushIn key={step} direction={!hasMoved ? 'none' : step === 'code' ? 'forward' : 'back'}>
+            {step === 'phone' ? (
+              <View style={styles.form}>
+                <Field label="Your registered mobile number" accessibilityLabel="Mobile number" prefix="+91" large value={phone} error={error}
+                  onChangeText={(value) => {
+                    setError(null);
+                    setPhone(value.replace(/\D/g, ''));
+                  }}
+                  keyboardType="phone-pad" autoComplete="tel-national" maxLength={10} editable={!isLoading} onSubmitEditing={sendCode} />
+                <Button title="Continue" height={64} loading={isLoading} onPress={sendCode} />
+                {IS_MOCK_LOGIN_ENABLED && (
+                  <TouchableOpacity accessibilityRole="button" style={styles.link} disabled={isLoading} onPress={openPreview}>
+                    <Text style={styles.linkText}>Open offline preview</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            ) : (
+              <View style={styles.form}>
+                <View>
+                  <Text style={styles.label}>Enter the code sent to +91{'\u00A0'}{phone}</Text>
+                  <TouchableOpacity accessibilityRole="button" style={styles.link} disabled={isLoading} onPress={() => goTo('phone')}>
+                    <Text style={styles.linkText}>Change number</Text>
+                  </TouchableOpacity>
+                </View>
+                <Animated.View style={shakeStyle}>
+                  <CodeInput value={code} onChange={changeCode} hasError={!!error} />
+                </Animated.View>
+                {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+                <Button title="Verify and sign in" height={64} loading={isLoading} onPress={() => verify(code)} />
+                {secondsLeft > 0 ? (
+                  <Text style={styles.resend}>No code yet? Send again in {secondsLeft} s</Text>
+                ) : (
+                  <TouchableOpacity accessibilityRole="button" style={[styles.link, styles.resendLink]} disabled={isLoading} onPress={sendCode}>
+                    <Text style={styles.linkText}>Send the code again</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
+          </PushIn>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -163,28 +165,21 @@ export const RiderLoginScreen: React.FC = () => {
 };
 
 const styles = appStyles({
-  screen: { flex: 1, backgroundColor: colors.background },
-  scroll: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 36 },
-  layout: { width: '100%', maxWidth: 460, alignSelf: 'center' },
-  layoutWide: { maxWidth: 1120, flexDirection: 'row', alignItems: 'center' },
-  hero: { padding: 24, paddingBottom: 28, borderRadius: 28, backgroundColor: colors.surfaceDark, overflow: 'hidden' },
-  heroWide: { flex: 1, marginRight: 32, padding: 40, minHeight: 440, justifyContent: 'center' },
-  wordmark: { color: '#FFFFFF', fontSize: 30, fontWeight: '900', letterSpacing: -1.2, marginBottom: 28 },
-  dot: { color: colors.limeAccent, fontSize: 22 },
-  partner: { alignSelf: 'flex-start', color: colors.surfaceDark, backgroundColor: colors.limeAccent, overflow: 'hidden', fontSize: 12, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, marginBottom: 14 },
-  heading: { color: '#FFFFFF', fontFamily: 'InstrumentSerifItalic', fontSize: 50, lineHeight: 52 },
-  headingWide: { fontFamily: 'InstrumentSerifItalic', fontSize: 72, lineHeight: 72 },
-  form: { marginTop: 16, padding: 20, borderRadius: 24, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, boxShadow: '0px 10px 32px rgba(25,59,44,0.06)' },
-  formWide: { flex: 1, marginTop: 0, padding: 32 },
-  intro: { color: colors.textPrimary, fontSize: 17, lineHeight: 24, fontWeight: '600', marginBottom: 18 },
-  label: { color: colors.textSecondary, fontSize: 13, fontWeight: '700', marginBottom: 8, marginTop: 2 },
-  field: { flexDirection: 'row', alignItems: 'center', borderWidth: 1.5, borderColor: colors.border, borderRadius: 14, backgroundColor: colors.background },
-  prefix: { color: colors.primary, fontSize: 17, fontWeight: '800', paddingHorizontal: 14, borderRightWidth: 1, borderColor: colors.border },
-  input: { flex: 1, minWidth: 0, minHeight: 54, paddingHorizontal: 14, fontSize: 16, color: colors.textPrimary, borderRadius: 12 },
-  button: { minHeight: 54, marginTop: 16, padding: 12, borderRadius: 12, backgroundColor: colors.primary, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
-  busy: { opacity: 0.7 },
-  buttonText: { color: colors.textWhite, fontSize: 17, fontWeight: '800' },
-  error: { color: colors.error, marginTop: 8, fontSize: 14 },
-  link: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' },
-  linkText: { color: colors.primary, textDecorationLine: 'underline', fontWeight: '600' },
+  safe: { flex: 1, backgroundColor: colors.background },
+  frame: { flex: 1 },
+  content: { flexGrow: 1, width: '100%', maxWidth: 520, alignSelf: 'center', padding: spacing.lg, gap: spacing.xxl },
+  // Short on purpose: the field and its button must stay above the keyboard.
+  hero: { padding: spacing.xl, borderRadius: borderRadius.xl, backgroundColor: colors.primaryDark },
+  brand: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  wordmark: { fontSize: 26, lineHeight: 32, fontWeight: '800', letterSpacing: -0.8, color: colors.textWhite },
+  dot: { fontSize: 20, color: colors.limeAccent },
+  partner: { overflow: 'hidden', paddingHorizontal: 10, paddingVertical: 4, borderRadius: borderRadius.full, fontSize: 14, lineHeight: 20, fontWeight: '800', color: colors.primaryDark, backgroundColor: colors.limeAccent },
+  heading: { fontFamily: 'InstrumentSerifItalic', fontSize: 42, lineHeight: 46, color: colors.textWhite, marginTop: spacing.xl },
+  form: { gap: spacing.lg },
+  label: { fontSize: 18, lineHeight: 25, fontWeight: '600', color: colors.textPrimary },
+  error: { fontSize: 16, lineHeight: 22, fontWeight: '600', color: colors.error },
+  link: { minHeight: 48, alignSelf: 'flex-start', justifyContent: 'center' },
+  linkText: { fontSize: 16, lineHeight: 22, fontWeight: '800', color: colors.primary, textDecorationLine: 'underline' },
+  resend: { minHeight: 48, paddingVertical: 13, fontSize: 16, lineHeight: 22, color: colors.textSecondary, textAlign: 'center' },
+  resendLink: { alignSelf: 'center' },
 });
