@@ -45,6 +45,15 @@ describe('ImageField', () => {
     expect(screen.getByText(/looks best around 800 × 800/)).toBeInTheDocument();
   });
 
+  it('states the best size and warns above 500 KB without blocking the upload', async () => {
+    media.uploadImage.mockResolvedValue({ id: 'm2', ref: 'media:m2', width: 1200, height: 600, mimeType: 'image/png', sizeBytes: 600 * 1024 });
+    render(<Harness />);
+    expect(screen.getByText('Best size 800 × 800, under 500 KB')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Upload image'), { target: { files: [new File([new Uint8Array(600 * 1024)], 'big.png', { type: 'image/png' })] } });
+    expect(await screen.findByText(/This file is 600 KB/)).toBeInTheDocument();
+    expect(screen.getByTestId('value')).toHaveTextContent('media:m2');
+  });
+
   it('rejects other file types without uploading', async () => {
     render(<Harness />);
     const file = new File(['%PDF'], 'menu.pdf', { type: 'application/pdf' });

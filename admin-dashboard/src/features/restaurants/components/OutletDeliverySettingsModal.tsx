@@ -4,6 +4,7 @@ import { restaurantsApi } from '@/lib/api/restaurants';
 import type { RestaurantOutlet } from '@/types/restaurants';
 import { Settings, AlertCircle } from 'lucide-react';
 import { ImageField } from '@/components/media/ImageField';
+import { IMAGE_SLOTS } from '@/components/media/checkImageFile';
 
 interface OutletDeliverySettingsModalProps {
   isOpen: boolean;
@@ -178,7 +179,7 @@ export const OutletDeliverySettingsModal: React.FC<OutletDeliverySettingsModalPr
               optional
               value={coverImageUrl}
               onChange={setCoverImageUrl}
-              aspect={{ width: 4, height: 3, hint: '1200 × 900' }}
+              aspect={IMAGE_SLOTS.cover}
             />
           </fieldset>
 
