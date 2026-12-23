@@ -76,3 +76,35 @@ export function earningDetails(record: RiderEarningRecord): EarningDetails {
     }),
   };
 }
+
+const dayStart = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+
+/** Keeps the server's order and starts a new group whenever the day changes. */
+export function groupByDay<T extends { createdAt: string }>(records: T[], now = new Date()): { key: string; label: string | null; items: T[] }[] {
+  const days: { key: string; label: string | null; items: T[] }[] = [];
+  for (const record of records) {
+    const date = new Date(record.createdAt);
+    const isKnown = !Number.isNaN(date.getTime());
+    const key = isKnown ? String(dayStart(date)) : 'unknown';
+    const last = days.at(-1);
+    if (last?.key === key) {
+      last.items.push(record);
+      continue;
+    }
+    const daysAgo = Math.round((dayStart(now) - dayStart(date)) / 86_400_000);
+    const label = !isKnown ? null
+      : daysAgo === 0 ? 'Today'
+      : daysAgo === 1 ? 'Yesterday'
+      : date.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
+    days.push({ key, label, items: [record] });
+  }
+  return days;
+}
+
+/** Why this amount cannot be withdrawn, or null when it can. */
+export function payoutProblem(amount: string, available: number): string | null {
+  const number = parseFloat(amount);
+  if (Number.isNaN(number) || number <= 0) return 'Please enter a valid payout amount.';
+  if (number > available) return `You can withdraw up to ₹${available.toFixed(2)}.`;
+  return null;
+}

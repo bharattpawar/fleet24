@@ -1,433 +1,114 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  Alert,
-  TextInput,
-  ActivityIndicator,
-  Platform,
-} from 'react-native';
+import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, spacing, borderRadius } from '../theme/tokens';
+import { EditProfileSheet } from '../components/EditProfileSheet';
+import { confirm } from '../components/ui/ConfirmSheet';
+import { showToast } from '../components/ui/Toast';
 import { useRiderAuth } from '../context/RiderAuthContext';
-import { riderApi } from '../api/riderApi';
 import { appStyles } from '../theme/appStyles';
-import { orNotAdded } from '../utils/riderDisplay';
+import { borderRadius, colors, spacing } from '../theme/tokens';
+import { NOT_ADDED, orNotAdded } from '../utils/riderDisplay';
+import { VEHICLE_OPTIONS } from '../utils/riderOnboarding';
 
 export const RiderAccountScreen: React.FC = () => {
-  const { profile, isMockSession, refreshProfile, logout } = useRiderAuth();
-
+  const { profile, activeDelivery, logout } = useRiderAuth();
   const [isEditing, setIsEditing] = useState(false);
-  const [fullName, setFullName] = useState(profile?.fullName || '');
-  const [vehicleNumber, setVehicleNumber] = useState(profile?.vehicleNumber || '');
-  const [vehicleType, setVehicleType] = useState(profile?.vehicleType || 'motorcycle');
-  const [licenseNumber, setLicenseNumber] = useState(profile?.licenseNumber || '');
-  const [isSaving, setIsSaving] = useState(false);
-
-  const handleSaveProfile = async () => {
-    setIsSaving(true);
-    try {
-      if (isMockSession) {
-        await new Promise((r) => setTimeout(r, 300));
-        if (profile) {
-          profile.fullName = fullName;
-          profile.vehicleNumber = vehicleNumber;
-          profile.vehicleType = vehicleType;
-          profile.licenseNumber = licenseNumber;
-        }
-        setIsEditing(false);
-        Alert.alert('Success', 'Profile updated successfully.');
-        return;
-      }
-
-      await riderApi.updateProfile({
-        fullName,
-        vehicleNumber,
-        vehicleType,
-        licenseNumber,
-      });
-      await refreshProfile();
-      setIsEditing(false);
-      Alert.alert('Success', 'Profile updated successfully.');
-    } catch (err: any) {
-      Alert.alert('Error', err.message || 'Failed to update profile');
-    } finally {
-      setIsSaving(false);
-    }
-  };
+  const isApproved = profile?.verificationStatus === 'approved';
+  const vehicle = VEHICLE_OPTIONS.find((option) => option.value === profile?.vehicleType)?.label ?? profile?.vehicleType?.replace(/_/g, ' ');
+  const edit = () => setIsEditing(true);
 
   const handleLogout = () => {
-    if (Platform.OS === 'web') {
-      const confirmed = window.confirm('Are you sure you want to log out of Fleet24 Rider?');
-      if (confirmed) {
-        logout();
-      }
+    if (activeDelivery) {
+      showToast({ title: 'You have an active delivery', message: 'Finish it before you log out.' });
       return;
     }
-    Alert.alert('Logout', 'Are you sure you want to log out of Fleet24 Rider?', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Log Out', style: 'destructive', onPress: logout },
-    ]);
+    confirm({
+      title: 'Log out?',
+      message: 'You go offline and stop getting orders until you log in again.',
+      confirmLabel: 'Log out',
+      destructive: true,
+      onConfirm: logout,
+    });
   };
-
-  const verificationStatus = profile?.verificationStatus || 'pending';
-  const isApproved = verificationStatus === 'approved';
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Rider Account</Text>
-        <Text style={styles.headerSub}>Profile & Operational Status</Text>
+        <Text accessibilityRole="header" style={styles.title}>Account</Text>
       </View>
-
-      <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
-        {/* Verification Status Card */}
-        <View
-          style={[
-            styles.statusBanner,
-            isApproved ? styles.statusApproved : styles.statusPending,
-          ]}
-        >
-          <Ionicons
-            name={isApproved ? 'shield-checkmark' : 'time'}
-            size={22}
-            color={isApproved ? colors.online : colors.warning}
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+        <Section title="You">
+          <Row icon="person-outline" label="Name" value={orNotAdded(profile?.fullName)} onEdit={edit} />
+          <Row icon="call-outline" label="Phone" value={orNotAdded(profile?.user?.phone)} />
+          <Row icon="mail-outline" label="Email" value={orNotAdded(profile?.user?.email)} />
+        </Section>
+        <Section title="Vehicle">
+          <Row icon="bicycle-outline" label="Vehicle type" value={orNotAdded(vehicle)} onEdit={edit} />
+          <Row icon="pricetag-outline" label="Vehicle number" value={orNotAdded(profile?.vehicleNumber)} onEdit={edit} />
+        </Section>
+        <Section title="Documents">
+          {/* The server does not accept a new licence number from this screen. */}
+          <Row icon="card-outline" label="Driving licence" value={orNotAdded(profile?.licenseNumber)} />
+          <Row
+            icon={isApproved ? 'shield-checkmark-outline' : 'time-outline'}
+            label="Verification"
+            value={isApproved ? 'Verified' : 'Fleet24 is checking your details'}
           />
-          <View style={styles.statusBannerText}>
-            <Text style={styles.statusBannerTitle}>
-              {isApproved ? 'VERIFIED DELIVERY PARTNER' : 'VERIFICATION PENDING'}
-            </Text>
-            <Text style={styles.statusBannerDesc}>
-              {isApproved
-                ? 'Your documents and vehicle are verified.'
-                : 'Your profile documents are undergoing administrative review.'}
-            </Text>
-          </View>
-        </View>
-
-        {/* Profile Details Card */}
-        <View style={styles.card}>
-          <View style={styles.cardHeader}>
-            <Text style={styles.cardTitle}>Personal Information</Text>
-            {!isEditing && (
-              <TouchableOpacity onPress={() => setIsEditing(true)}>
-                <Text style={styles.editLink}>Edit</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-
-          <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>FULL NAME</Text>
-            {isEditing ? (
-              <TextInput
-                style={styles.input}
-                value={fullName}
-                onChangeText={setFullName}
-                placeholder="Enter full name"
-              />
-            ) : (
-              <Text style={styles.fieldValue}>{orNotAdded(profile?.fullName)}</Text>
-            )}
-          </View>
-
-          <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>PHONE NUMBER</Text>
-            <Text style={styles.fieldValue}>{orNotAdded(profile?.user?.phone)}</Text>
-          </View>
-
-          <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>EMAIL ADDRESS</Text>
-            <Text style={styles.fieldValue}>{orNotAdded(profile?.user?.email)}</Text>
-          </View>
-        </View>
-
-        {/* Vehicle & Logistics Card */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Vehicle & Logistics</Text>
-
-          <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>VEHICLE TYPE</Text>
-            {isEditing ? (
-              <View style={styles.vehicleTypeRow}>
-                {['motorcycle', 'scooter', 'ev_2w', 'bicycle'].map((type) => (
-                  <TouchableOpacity
-                    key={type}
-                    style={[
-                      styles.vehicleChip,
-                      vehicleType === type ? styles.vehicleChipSelected : null,
-                    ]}
-                    onPress={() => setVehicleType(type)}
-                  >
-                    <Text
-                      style={[
-                        styles.vehicleChipText,
-                        vehicleType === type ? styles.vehicleChipTextSelected : null,
-                      ]}
-                    >
-                      {type.toUpperCase().replace('_', ' ')}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            ) : (
-              <Text style={styles.fieldValue}>
-                {orNotAdded(profile?.vehicleType?.toUpperCase().replace('_', ' '))}
-              </Text>
-            )}
-          </View>
-
-          <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>REGISTRATION NUMBER</Text>
-            {isEditing ? (
-              <TextInput
-                style={styles.input}
-                value={vehicleNumber}
-                onChangeText={setVehicleNumber}
-                placeholder="UP16 XX 0000"
-                autoCapitalize="characters"
-              />
-            ) : (
-              <Text style={styles.fieldValue}>{orNotAdded(profile?.vehicleNumber)}</Text>
-            )}
-          </View>
-
-          <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>DRIVING LICENSE</Text>
-            {isEditing ? (
-              <TextInput
-                style={styles.input}
-                value={licenseNumber}
-                onChangeText={setLicenseNumber}
-                placeholder="DL-XXXXXXXX"
-                autoCapitalize="characters"
-              />
-            ) : (
-              <Text style={styles.fieldValue}>{orNotAdded(profile?.licenseNumber)}</Text>
-            )}
-          </View>
-
-          {isEditing && (
-            <View style={styles.editActions}>
-              <TouchableOpacity
-                style={styles.cancelButton}
-                onPress={() => setIsEditing(false)}
-                disabled={isSaving}
-              >
-                <Text style={styles.cancelButtonText}>Cancel</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.saveButton}
-                onPress={handleSaveProfile}
-                disabled={isSaving}
-              >
-                {isSaving ? (
-                  <ActivityIndicator color={colors.textWhite} size="small" />
-                ) : (
-                  <Text style={styles.saveButtonText}>Save Changes</Text>
-                )}
-              </TouchableOpacity>
-            </View>
-          )}
-        </View>
-
-        {/* Logout Button */}
-        <TouchableOpacity style={styles.logoutButton} onPress={handleLogout} activeOpacity={0.85}>
-          <Ionicons name="log-out-outline" size={20} color={colors.error} />
-          <Text style={styles.logoutButtonText}>LOG OUT OF PARTNER APP</Text>
+        </Section>
+        <TouchableOpacity accessibilityRole="button" onPress={handleLogout} activeOpacity={0.8} style={styles.logout}>
+          <Ionicons name="log-out-outline" size={24} color={colors.error} />
+          <Text style={styles.logoutText}>Log out</Text>
         </TouchableOpacity>
       </ScrollView>
+      <EditProfileSheet visible={isEditing} onClose={() => setIsEditing(false)} />
     </SafeAreaView>
   );
 };
 
-const styles = appStyles({
-  safeArea: {
-    flex: 1,
-    backgroundColor: colors.surfaceDark,
-  },
-  header: {
-    backgroundColor: colors.surfaceDark,
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.lg,
-  },
-  headerTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: colors.textWhite,
-  },
-  headerSub: {
-    fontSize: 12,
-    color: 'rgba(255, 255, 255, 0.7)',
-    fontWeight: '500',
-    marginTop: 2,
-  },
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  contentContainer: {
-    padding: spacing.lg,
-    paddingBottom: spacing.xxxl,
-  },
-  statusBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    padding: spacing.md,
-    borderRadius: borderRadius.md,
-    marginBottom: spacing.md,
-    borderWidth: 1,
-  },
-  statusApproved: {
-    backgroundColor: colors.surfaceGreen,
-    borderColor: 'rgba(40, 84, 63, 0.25)',
-  },
-  statusPending: {
-    backgroundColor: colors.warningLight,
-    borderColor: 'rgba(217, 144, 88, 0.3)',
-  },
-  statusBannerText: {
-    flex: 1,
-  },
-  statusBannerTitle: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: colors.textPrimary,
-    letterSpacing: 0.5,
-  },
-  statusBannerDesc: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    marginTop: 2,
-    lineHeight: 16,
-  },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: borderRadius.md,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginBottom: spacing.md,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: spacing.md,
-  },
-  cardTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: colors.textPrimary,
-    marginBottom: spacing.sm,
-  },
-  editLink: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.primary,
-  },
-  fieldGroup: {
-    marginVertical: spacing.xs,
-  },
-  fieldLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.textSecondary,
-    letterSpacing: 0.4,
-  },
-  fieldValue: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.textPrimary,
-    marginTop: 2,
-  },
-  input: {
-    backgroundColor: colors.surfaceMuted,
-    borderRadius: borderRadius.sm,
-    paddingHorizontal: spacing.md,
-    height: 42,
-    fontSize: 14,
-    color: colors.textPrimary,
-    marginTop: 4,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  vehicleTypeRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.xs,
-    marginTop: 6,
-  },
-  vehicleChip: {
-    backgroundColor: colors.surfaceMuted,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 6,
-    borderRadius: borderRadius.xs,
-  },
-  vehicleChipSelected: {
-    backgroundColor: colors.primary,
-  },
-  vehicleChipText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.textSecondary,
-  },
-  vehicleChipTextSelected: {
-    color: colors.textWhite,
-  },
-  editActions: {
-    flexDirection: 'row',
-    gap: spacing.md,
-    marginTop: spacing.md,
-  },
-  cancelButton: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: 44,
-    borderRadius: borderRadius.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  cancelButtonText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.textSecondary,
-  },
-  saveButton: {
-    flex: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: 44,
-    borderRadius: borderRadius.sm,
-    backgroundColor: colors.primary,
-  },
-  saveButtonText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.textWhite,
-  },
-  logoutButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    height: 50,
-    backgroundColor: colors.errorLight,
-    borderRadius: borderRadius.md,
-    marginTop: spacing.sm,
-  },
-  logoutButtonText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: colors.error,
-    letterSpacing: 0.5,
-  },
-});
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <View>
+      <Text accessibilityRole="header" style={styles.section}>{title}</Text>
+      <View style={styles.card}>{children}</View>
+    </View>
+  );
+}
 
+function Row({ icon, label, value, onEdit }: { icon: keyof typeof Ionicons.glyphMap; label: string; value: string; onEdit?: () => void }) {
+  const isMissing = value === NOT_ADDED;
+  const content = (
+    <>
+      <Ionicons name={icon} size={24} color={colors.primary} />
+      <View style={styles.rowCopy}>
+        <Text style={styles.rowLabel}>{label}</Text>
+        <Text style={[styles.rowValue, isMissing && styles.rowMissing]}>{value}</Text>
+      </View>
+      {onEdit && <Text style={styles.edit}>{isMissing ? 'Add' : 'Edit'}</Text>}
+    </>
+  );
+  if (!onEdit) return <View accessible style={styles.row}>{content}</View>;
+  return (
+    <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${label}: ${value}`} accessibilityHint={isMissing ? 'Adds it' : 'Changes it'} onPress={onEdit} activeOpacity={0.8} style={styles.row}>
+      {content}
+    </TouchableOpacity>
+  );
+}
+
+const styles = appStyles({
+  safeArea: { flex: 1, backgroundColor: colors.background },
+  header: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, width: '100%', maxWidth: 680, alignSelf: 'center' },
+  title: { fontSize: 26, lineHeight: 32, fontWeight: '800', color: colors.primaryDark },
+  scroll: { flex: 1 },
+  content: { paddingHorizontal: spacing.md, paddingBottom: spacing.xxxl, gap: spacing.lg, width: '100%', maxWidth: 680, alignSelf: 'center' },
+  section: { fontSize: 16, lineHeight: 22, fontWeight: '800', color: colors.textSecondary, marginLeft: spacing.xs, marginBottom: spacing.sm },
+  card: { borderRadius: borderRadius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  row: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
+  rowCopy: { flex: 1, minWidth: 0 },
+  rowLabel: { fontSize: 14, lineHeight: 20, color: colors.textSecondary },
+  rowValue: { fontSize: 17, lineHeight: 23, fontWeight: '800', color: colors.textPrimary },
+  rowMissing: { fontWeight: '600', color: colors.textSecondary },
+  edit: { fontSize: 16, lineHeight: 22, fontWeight: '800', color: colors.primary },
+  logout: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, borderRadius: borderRadius.md, borderWidth: 1.5, borderColor: colors.error, backgroundColor: colors.surface },
+  logoutText: { fontSize: 17, lineHeight: 23, fontWeight: '800', color: colors.error },
+});
