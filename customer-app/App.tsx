@@ -217,7 +217,7 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
 
   return (
     <EatListProvider authVisible={isAuthModalVisible} onRequireAuth={() => setIsAuthModalVisible(true)} onOpenList={() => handleTabChange('eatlist')}>
-    <SafeAreaView edges={['top', 'left', 'right']} style={[styles.container, onHome && styles.homeTop]}>
+    <SafeAreaView edges={trackingOrderId ? ['left', 'right'] : ['top', 'left', 'right']} style={[styles.container, onHome && styles.homeTop]}>
       <StatusBar style={onHome ? 'light' : 'dark'} />
 
       {onHome && <VerticalSwitch value={vertical} onChange={chooseVertical} />}

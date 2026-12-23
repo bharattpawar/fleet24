@@ -6,7 +6,9 @@ import {
   Modal,
   TouchableOpacity,
   ScrollView,
+  Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, spacing, borderRadius } from '../theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
 import { LocationPicker, PickedAddress } from './location/LocationPicker';
@@ -52,6 +54,7 @@ export const AddressSelectionModal: React.FC<AddressSelectionModalProps> = ({
   repinAddress,
   onClose,
 }) => {
+  const insets = useSafeAreaInsets();
   const [picker, setPicker] = useState<null | { mode: 'create' } | { mode: 'repin'; address: Address }>(null);
 
   useEffect(() => {
@@ -93,6 +96,8 @@ export const AddressSelectionModal: React.FC<AddressSelectionModalProps> = ({
       presentationStyle="pageSheet"
       onRequestClose={() => (picker ? setPicker(null) : onClose())}
     >
+      {/* Android draws this sheet full screen, under the status bar and camera. */}
+      <View style={[styles.sheet, Platform.OS === 'android' && { paddingTop: insets.top }]}>
       {picker ? (
         <LocationPicker
           initial={picker.mode === 'repin' ? picker.address : undefined}
@@ -173,6 +178,7 @@ export const AddressSelectionModal: React.FC<AddressSelectionModalProps> = ({
           </ScrollView>
         </View>
       )}
+      </View>
     </Modal>
   );
 };
@@ -202,6 +208,7 @@ const styles = appStyles({
     flex: 1,
     backgroundColor: colors.background,
   },
+  sheet: { flex: 1, backgroundColor: '#FFFFFF' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
