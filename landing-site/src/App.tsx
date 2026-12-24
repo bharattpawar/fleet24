@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { SITE, hasLaunchUpdates } from './config';
 import { ArrowIcon } from './icons';
 import { Phone } from './Phone';
-import { clamp01, prefersReducedMotion, usePullBack, useScrollFrame, useScrub, useStack } from './motion';
+import { Ride } from './Ride';
+import { clamp01, prefersReducedMotion, usePullBack, useScrollFrame, useStack } from './motion';
 
 const img = (name: string, widths: number[]) => ({
   src: `/images/${name}-${widths[0]}.webp`,
@@ -350,7 +351,6 @@ function Partners() {
 /* ---------- Close ---------- */
 
 function Close() {
-  const markRef = useScrub<HTMLSpanElement>(55, 0);
   return (
     <section className="close" aria-labelledby="close-title">
       <div className="wrap close__copy">
@@ -363,9 +363,7 @@ function Close() {
           </div>
         )}
       </div>
-      <div className="close__mark" aria-hidden="true">
-        <span ref={markRef}>Fleet24</span>
-      </div>
+      <Ride />
     </section>
   );
 }

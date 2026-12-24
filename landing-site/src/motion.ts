@@ -118,21 +118,6 @@ function promote(el: HTMLElement, progress: number) {
   el.style.willChange = progress > 0 && progress < 1 ? 'transform' : '';
 }
 
-/** Moves an element by `from` to `to` (percent of its height) while its parent crosses the viewport. */
-export function useScrub<T extends HTMLElement>(from: number, to: number) {
-  const ref = useRef<T>(null);
-  const [enabled] = useState(() => !prefersReducedMotion());
-  useScrollFrame(() => {
-    const el = ref.current;
-    const box = el?.parentElement?.getBoundingClientRect();
-    if (!el || !box) return;
-    // 0 when the parent's top is at the bottom of the screen, 1 once it has passed through
-    const p = clamp01((window.innerHeight - box.top) / box.height);
-    el.style.transform = `translate3d(0, ${(from + (to - from) * p).toFixed(2)}%, 0)`;
-  }, enabled);
-  return ref;
-}
-
 /** The camera pulls back: a cropped image opens out to its full frame as the frame nears mid-screen. */
 export function usePullBack<T extends HTMLElement>() {
   const ref = useRef<T>(null);
