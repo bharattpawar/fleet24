@@ -9,9 +9,12 @@ import { appStyles } from "../../theme/appStyles";
 export function SaveDishButton({
   target,
   compact = false,
+  onOpen,
 }: {
   target: DishSaveTarget;
   compact?: boolean;
+  /** Called as the editor opens, for a sheet that has to make room for it. */
+  onOpen?: () => void;
 }) {
   const ctx = useEatList();
   const request = ctx?.requestMembership;
@@ -30,9 +33,11 @@ export function SaveDishButton({
       style={[s.save, compact && s.compact, saved && s.saved]}
       onPress={(event) => {
         event.stopPropagation();
+        onOpen?.();
         ctx.open(target);
       }}
       activeOpacity={0.8}
+      hitSlop={4}
     >
       <Ionicons
         name={saved ? "bookmark" : "bookmark-outline"}
@@ -54,17 +59,17 @@ const s = appStyles({
     gap: 5,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F5F9F3",
+    backgroundColor: colors.background,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#DFE9DC",
+    borderColor: colors.border,
   },
   compact: {
     minHeight: 40,
     width: 40,
     paddingHorizontal: 0,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
   },
-  saved: { backgroundColor: "#EAF2DC" },
-  saveText: { fontSize: 11, fontWeight: "700", color: colors.primary },
+  saved: { backgroundColor: colors.surfaceLime },
+  saveText: { fontSize: 12, fontWeight: "700", color: colors.primary },
 });

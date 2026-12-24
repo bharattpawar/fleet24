@@ -1,35 +1,31 @@
 import { appStyles } from '../theme/appStyles';
-import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  FlatList,
-  TouchableOpacity,
-  ActivityIndicator,
-  Alert,
-  TextInput,
-  useWindowDimensions,
-} from 'react-native';
-import { colors, spacing } from '../theme/tokens';
-import { Ionicons } from '@expo/vector-icons';
-import { apiRequest } from '../api/client';
-import { MenuItemCard, MenuItemData } from '../components/MenuItemCard';
-import { HomeImage } from '../components/home/HomeImage';
-import { fallbackArt } from '../utils/imageRef';
-import { OutletSummary } from '../components/RestaurantCard';
-import { ItemGridCard } from '../components/ItemGridCard';
-import { useSection } from '../context/SectionContext';
-import { sectionWording } from '../utils/sectionWording';
-import { CartSummaryBar } from '../components/CartSummaryBar';
-import { useCart } from '../context/CartContext';
-import { useMenuCartActions } from '../hooks/useMenuCartActions';
-import { USE_MOCK_DATA, MOCK_MENUS, DEFAULT_MOCK_MENU } from '../api/mockData';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, FlatList, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { formatEta } from '../utils/deliveryEta';
+import { apiRequest } from '../api/client';
+import { USE_MOCK_DATA, MOCK_MENUS, DEFAULT_MOCK_MENU } from '../api/mockData';
+import { CartSummaryBar } from '../components/CartSummaryBar';
+import { VegSwitch } from '../components/home/HomeHeader';
+import { ItemGridCard } from '../components/ItemGridCard';
+import { FoodMenu, type DishActions, type MenuListHandle } from '../components/menu/FoodMenu';
+import { MenuSkeleton } from '../components/menu/MenuSkeleton';
+import { MenuTopBar } from '../components/menu/MenuTopBar';
+import { MENU_MAX_WIDTH, nameGoneAt, ShopHeader } from '../components/menu/ShopHeader';
+import { MenuItemData } from '../components/MenuItemCard';
+import { OutletSummary } from '../components/RestaurantCard';
+import { ScreenEmptyState } from '../components/ScreenEmptyState';
+import { SearchBar } from '../components/ui/SearchBar';
+import { useCart } from '../context/CartContext';
+import { useSection } from '../context/SectionContext';
+import { useAndroidBack } from '../hooks/useAndroidBack';
+import { useMenuCartActions } from '../hooks/useMenuCartActions';
+import { motion } from '../theme/motion';
+import { borderRadius, colors, spacing } from '../theme/tokens';
+import { menuSections } from '../utils/menuSections';
+import { sectionWording } from '../utils/sectionWording';
 
 const GRID_GAP = spacing.md;
-const MAX_WIDTH = 720;
+const MAX_HINTS = 5;
 
 interface RestaurantDetailScreenProps {
   outlet: OutletSummary;
@@ -55,18 +51,19 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
   const isGrocery = section === 'grocery';
   const words = sectionWording(section);
   const { width } = useWindowDimensions();
-  const listWidth = Math.min(width, MAX_WIDTH) - spacing.lg * 2;
-  // Dishes are read one by one; packs are compared side by side.
-  const columns = isGrocery ? Math.max(2, Math.floor(listWidth / 210)) : 1;
-  const itemWidth = Math.floor((listWidth - GRID_GAP * (columns - 1)) / columns);
-  const { cart, addItem, updateQuantity, removeItem, clearCart, retryConfirmation } = useCart();
+  const cartState = useCart();
+  const { cart, guestSync, unconfirmedAdds } = cartState;
   const [items, setItems] = useState<MenuItemData[]>([]);
-  const [categories, setCategories] = useState<string[]>(['All']);
-  const [selectedCategory, setSelectedCategory] = useState<string>('All');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('All');
+  const [query, setQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
   const [reload, setReload] = useState(0);
+  const menu = useRef<MenuListHandle>(null);
+  const grid = useRef<FlatList<MenuItemData>>(null);
+  const searchInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const [scrollY] = useState(() => new Animated.Value(0));
+  const [onScroll] = useState(() => Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: motion.native }));
 
   useEffect(() => {
     let active = true;
@@ -74,28 +71,13 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
       setIsLoading(true);
       setHasError(false);
       if (USE_MOCK_DATA) {
-        const mockItems = MOCK_MENUS[outlet.id] || DEFAULT_MOCK_MENU;
-        setItems(mockItems);
-        const catSet = new Set<string>();
-        mockItems.forEach((i) => {
-          if (i.categoryName) catSet.add(i.categoryName);
-        });
-        setCategories(['All', ...Array.from(catSet)]);
+        setItems(MOCK_MENUS[outlet.id] || DEFAULT_MOCK_MENU);
         setIsLoading(false);
         return;
       }
-
       try {
         const data = await apiRequest<MenuItemData[]>(`/public/outlets/${outlet.id}/menu`);
-        if (!active) return;
-        setItems(data);
-
-        // Extract unique categories
-        const catSet = new Set<string>();
-        data.forEach((i) => {
-          if (i.categoryName) catSet.add(i.categoryName);
-        });
-        setCategories(['All', ...Array.from(catSet)]);
+        if (active) setItems(data);
       } catch {
         if (!active) return;
         setHasError(true);
@@ -108,541 +90,167 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
     return () => { active = false; };
   }, [outlet.id, reload, section]);
 
-  const { handleAddItem, getQuantityForMenu, handleIncrement, handleDecrement } = useMenuCartActions(outlet, {
-    cart,
-    addItem,
-    updateQuantity,
-    removeItem,
-    clearCart,
-    retryConfirmation,
+  const { handleAddItem, getQuantityForMenu, handleIncrement, handleDecrement } = useMenuCartActions(outlet, cartState);
+  // The rows keep the same handlers for good, so a changed quantity draws one row and not the menu.
+  const latest = useRef({ handleAddItem, handleIncrement, handleDecrement });
+  useEffect(() => { latest.current = { handleAddItem, handleIncrement, handleDecrement }; });
+  const actions = useMemo<DishActions>(() => ({
+    add: item => void latest.current.handleAddItem(item),
+    increment: id => latest.current.handleIncrement(id),
+    decrement: id => latest.current.handleDecrement(id),
+  }), []);
+
+  useAndroidBack(() => {
+    if (!query) return false;
+    setQuery('');
+    return true;
   });
 
-  const filteredItems = items.filter((item) => {
-    const matchesCat =
-      selectedCategory === 'All' || item.categoryName === selectedCategory;
-    const matchesSearch =
-      !searchQuery.trim() ||
-      item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (item.description &&
-        item.description.toLowerCase().includes(searchQuery.toLowerCase()));
-    return matchesCat && matchesSearch && (!vegOnly || item.isVeg);
-  });
-  const hiddenNonVeg = vegOnly ? items.filter(item => !item.isVeg).length : 0;
+  const term = query.trim().toLowerCase();
+  const sections = useMemo(() => menuSections(items, { query, vegOnly }), [items, query, vegOnly]);
+  const categories = useMemo(() => [...new Set(items.flatMap(item => item.categoryName ?? []))], [items]);
+  const hints = categories.length ? categories.slice(0, MAX_HINTS) : [isGrocery ? 'items' : 'dishes'];
 
-  const renderHeader = () => (
-    <View style={styles.headerWrapper}>
-      {/* Restaurant Hero Card */}
-      <View style={styles.heroCard}>
-        <View style={styles.imageBox}>
-          <HomeImage source={outlet.coverImageUrl || outlet.logoUrl} fallback={fallbackArt(outlet.restaurantName)} alt={`${outlet.restaurantName} ${words.photo}`} />
-          <View style={styles.imageGradientOverlay} />
+  const header = (
+    <>
+      <ShopHeader outlet={outlet} scrollY={scrollY} />
+      <View style={styles.searchRow}>
+        <SearchBar outlined value={query} onChangeText={setQuery} hints={hints} label={words.menuSearch} inputRef={searchInput} style={styles.search} />
+        {!isGrocery && onToggleVegOnly && <VegSwitch outlined on={vegOnly} onToggle={onToggleVegOnly} />}
+      </View>
+    </>
+  );
 
-          {/* Floating Status Pill */}
-          <View
-            style={[
-              styles.floatingStatusPill,
-              outlet.isAcceptingOrders ? styles.statusOpen : styles.statusClosed,
-            ]}
-          >
-            <View
-              style={[
-                styles.statusDot,
-                outlet.isAcceptingOrders ? styles.dotOpen : styles.dotClosed,
-              ]}
-            />
-            <Text
-              style={[
-                styles.statusText,
-                { color: outlet.isAcceptingOrders ? colors.primaryDark : colors.error },
-              ]}
-            >
-              {outlet.isAcceptingOrders ? 'Open Now' : 'Closed'}
-            </Text>
-          </View>
+  const emptyState = () => {
+    if (hasError) return <ScreenEmptyState compact tone="error" icon="cloud-offline-outline" title={words.menuFailed} subtitle="Check your connection and try again." action="Try again" onPress={() => setReload(value => value + 1)} />;
+    if (vegOnly && onToggleVegOnly && menuSections(items, { query }).length) {
+      return <ScreenEmptyState compact icon="leaf-outline" title={term ? 'No veg dishes match' : 'No veg dishes here'} subtitle="Veg only is on, so other dishes are hidden." action="Show all" onPress={onToggleVegOnly} />;
+    }
+    if (term) return <ScreenEmptyState compact icon={words.emptyIcon} title={words.noItems} subtitle={words.noItemsHint} action="Clear search" onPress={() => setQuery('')} />;
+    return <ScreenEmptyState compact icon={words.emptyIcon} title={isGrocery ? 'No items yet' : 'No dishes yet'} subtitle={`This ${words.shop} hasn’t added anything yet.`} />;
+  };
 
+  const focusSearch = () => {
+    menu.current?.scrollToTop();
+    grid.current?.scrollToOffset({ offset: 0, animated: true });
+    searchInput.current?.focus();
+  };
 
-        </View>
-
-        {/* Info Area */}
-        <View style={styles.heroInfoContent}>
-          <Text style={styles.restaurantName}>{outlet.restaurantName}</Text>
-          <View style={styles.locationRow}>
-            <Ionicons name="location-outline" size={13} color={colors.textSecondary} />
-            <Text style={styles.outletAddress} numberOfLines={2}>
-              {outlet.outletName} • {outlet.address}
-            </Text>
-          </View>
-
-          {/* Delivery Details Pills */}
-          <View style={styles.metaPillsRow}>
-            <View style={styles.metaPill}>
-              <Ionicons name="bicycle-outline" size={12} color={colors.primary} />
-              <Text style={styles.metaPillText}>Up to {outlet.deliveryRadiusKm} km</Text>
-            </View>
-            {formatEta(outlet.deliveryEta) && (
-              <View style={styles.metaPill}>
-                <Ionicons name="time-outline" size={12} color={colors.primary} />
-                <Text style={styles.metaPillText}>{formatEta(outlet.deliveryEta)}</Text>
+  const renderGrid = () => {
+    const listWidth = Math.min(width, MENU_MAX_WIDTH) - spacing.lg * 2;
+    // Packs are compared side by side.
+    const columns = Math.max(2, Math.floor(listWidth / 210));
+    const itemWidth = Math.floor((listWidth - GRID_GAP * (columns - 1)) / columns);
+    const shown = items.filter(item => (selectedCategory === 'All' || item.categoryName === selectedCategory)
+      && (!term || item.name.toLowerCase().includes(term) || item.description?.toLowerCase().includes(term)));
+    return (
+      <Animated.FlatList<MenuItemData>
+        ref={grid}
+        key={columns}
+        numColumns={columns}
+        columnWrapperStyle={styles.gridRow}
+        data={shown}
+        keyExtractor={item => item.id}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        contentContainerStyle={styles.gridContent}
+        ListHeaderComponent={
+          <>
+            {header}
+            {categories.length > 0 && (
+              <FlatList
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                data={['All', ...categories]}
+                keyExtractor={item => item}
+                contentContainerStyle={styles.chips}
+                renderItem={({ item }) => {
+                  const selected = selectedCategory === item;
+                  return (
+                    <TouchableOpacity key={selected ? 'on' : 'off'} style={[styles.chip, selected && styles.chipOn]} onPress={() => setSelectedCategory(item)} accessibilityRole="button" accessibilityState={{ selected }} activeOpacity={0.7}>
+                      <Text style={[styles.chipText, selected && styles.chipTextOn]}>{item}</Text>
+                    </TouchableOpacity>
+                  );
+                }}
+              />
+            )}
+            {shown.length > 0 && (
+              <View style={styles.gridTitleRow}>
+                <Text style={styles.gridTitle} accessibilityRole="header">{selectedCategory === 'All' ? words.menuTitle : selectedCategory}</Text>
+                <Text style={styles.gridCount}>{shown.length} {shown.length === 1 ? 'item' : 'items'}</Text>
               </View>
             )}
-            {typeof outlet.distanceKm === 'number' && <View style={styles.metaPill}><Ionicons name="location-outline" size={12} color={colors.primary} /><Text style={styles.metaPillText}>{outlet.distanceKm.toFixed(1)} km away</Text></View>}
-          </View>
-        </View>
-      </View>
-
-      {/* Menu Search Box */}
-      <View style={styles.searchRow}>
-        <Ionicons name="search" size={16} color={colors.textMuted} style={styles.searchIcon} />
-        <TextInput
-          placeholder={words.menuSearch}
-          placeholderTextColor={colors.textMuted}
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          style={styles.searchInput}
-          returnKeyType="search"
-        />
-        {searchQuery ? (
-          <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <Ionicons name="close-circle" size={16} color={colors.textMuted} />
-          </TouchableOpacity>
-        ) : null}
-      </View>
-
-      {/* Category Pills Slider */}
-      {categories.length > 1 && (
-        <View style={styles.categoryContainer}>
-          <FlatList
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            data={categories}
-            keyExtractor={(item) => item}
-            contentContainerStyle={styles.categoryList}
-            renderItem={({ item }) => {
-              const isSelected = selectedCategory === item;
-              return (
-                <TouchableOpacity
-                  style={[styles.catChip, isSelected && styles.catChipActive]}
-                  onPress={() => setSelectedCategory(item)}
-                  activeOpacity={0.7}
-                >
-                  <Text style={[styles.catChipText, isSelected && styles.catChipTextActive]}>
-                    {item}
-                  </Text>
-                </TouchableOpacity>
-              );
-            }}
+          </>
+        }
+        ListEmptyComponent={isLoading ? <MenuSkeleton gridItemWidth={itemWidth} /> : emptyState()}
+        renderItem={({ item }) => (
+          <ItemGridCard
+            width={itemWidth}
+            item={item}
+            isOutletOpen={outlet.isAcceptingOrders}
+            quantityInCart={getQuantityForMenu(item.id)}
+            onAdd={() => handleAddItem(item)}
+            onIncrement={() => handleIncrement(item.id)}
+            onDecrement={() => handleDecrement(item.id)}
           />
-        </View>
-      )}
-
-      {vegOnly && (
-        <View style={styles.vegNotice}>
-          <Text style={styles.vegNoticeText}>
-            Veg mode is on{hiddenNonVeg ? ` · ${hiddenNonVeg} non-veg ${hiddenNonVeg === 1 ? 'dish' : 'dishes'} hidden` : ''}
-          </Text>
-          {onToggleVegOnly && (
-            <TouchableOpacity onPress={onToggleVegOnly} accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <Text style={styles.vegNoticeAction}>Show all</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-      )}
-
-      {/* Section Headline */}
-      <View style={styles.sectionHeaderRow}>
-        <Text style={styles.sectionTitle}>
-          {selectedCategory === 'All' ? words.menuTitle : selectedCategory}
-        </Text>
-        <Text style={styles.sectionCount}>
-          {filteredItems.length} {filteredItems.length === 1 ? 'item' : 'items'}
-        </Text>
-      </View>
-    </View>
-  );
+        )}
+      />
+    );
+  };
 
   return (
     <View style={styles.container}>
-      {/* Top Floating App Bar */}
-      <View style={[styles.navBar, { paddingTop: insets.top + spacing.sm }]}>
-        <TouchableOpacity
-          onPress={onBack}
-          style={styles.navIconButton}
-          accessibilityRole="button"
-          accessibilityLabel={words.back}
-          activeOpacity={0.7}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        >
-          <Ionicons name="arrow-back" size={20} color={colors.textPrimary} />
-        </TouchableOpacity>
-
-        <Text style={styles.navBarTitle} numberOfLines={1}>
-          {outlet.restaurantName}
-        </Text>
-
-        <TouchableOpacity
-          onPress={onViewCart}
-          style={styles.navIconButton}
-          accessibilityRole="button"
-          accessibilityLabel="View cart"
-          activeOpacity={0.7}
-        >
-          <Ionicons name="cart-outline" size={20} color={colors.textPrimary} />
-          {cart && cart.itemCount > 0 ? (
-            <View style={styles.cartBadge}>
-              <Text style={styles.cartBadgeText}>{cart.itemCount}</Text>
-            </View>
-          ) : null}
-        </TouchableOpacity>
+      <MenuTopBar
+        title={outlet.restaurantName}
+        titleAt={nameGoneAt(width)}
+        scrollY={scrollY}
+        top={insets.top}
+        backLabel={words.back}
+        searchLabel={words.menuSearch}
+        cartCount={cart?.itemCount ?? 0}
+        onBack={onBack}
+        onSearch={focusSearch}
+        onViewCart={onViewCart}
+      />
+      <View style={styles.body}>
+        {isGrocery ? renderGrid() : (
+          <FoodMenu
+            ref={menu}
+            outletId={outlet.id}
+            restaurantName={outlet.restaurantName}
+            isOpen={outlet.isAcceptingOrders}
+            sections={sections}
+            withIndex={!term}
+            featuredDishId={featuredDishId}
+            getQuantity={getQuantityForMenu}
+            actions={actions}
+            overCartBar={Boolean(cart?.items.length || guestSync.unresolved.length || unconfirmedAdds.length)}
+            header={header}
+            empty={isLoading ? <MenuSkeleton /> : emptyState()}
+            onScroll={onScroll}
+          />
+        )}
+        <CartSummaryBar onPress={onViewCart} />
       </View>
-
-      {/* Content List */}
-      {isLoading ? (
-        <View style={styles.centerContainer}>
-          <ActivityIndicator color={colors.primary} size="large" />
-          <Text style={styles.loadingText}>{words.menuLoading}</Text>
-        </View>
-      ) : (
-        <FlatList
-          key={columns}
-          numColumns={columns}
-          columnWrapperStyle={columns > 1 ? styles.gridRow : undefined}
-          data={featuredDishId ? [...filteredItems].sort((a, b) => Number(b.id === featuredDishId) - Number(a.id === featuredDishId)) : filteredItems}
-          keyExtractor={(item) => item.id}
-          ListHeaderComponent={renderHeader}
-          contentContainerStyle={styles.listContent}
-          renderItem={({ item }) => isGrocery ? (
-            <ItemGridCard
-              width={itemWidth}
-              item={item}
-              isOutletOpen={outlet.isAcceptingOrders}
-              quantityInCart={getQuantityForMenu(item.id)}
-              onAdd={() => handleAddItem(item)}
-              onIncrement={() => handleIncrement(item.id)}
-              onDecrement={() => handleDecrement(item.id)}
-            />
-          ) : (
-            <MenuItemCard
-              outletId={outlet.id}
-              restaurantName={outlet.restaurantName}
-              item={item}
-              isOutletOpen={outlet.isAcceptingOrders}
-              quantityInCart={getQuantityForMenu(item.id)}
-              onAdd={() => handleAddItem(item)}
-              onIncrement={() => handleIncrement(item.id)}
-              onDecrement={() => handleDecrement(item.id)}
-            />
-          )}
-          ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Ionicons name={words.emptyIcon} size={44} color={colors.textMuted} />
-              <Text style={styles.emptyTitle}>{hasError ? words.menuFailed : words.noItems}</Text>
-              <Text style={styles.emptySub}>
-                {hasError ? 'Please try again in a moment.' : words.noItemsHint}
-              </Text>
-              {hasError && <TouchableOpacity accessibilityRole="button" onPress={() => setReload(value => value + 1)} style={styles.catChipActive}><Text style={{ color: '#FFFFFF', padding: 14, fontWeight: '700' }}>Try again</Text></TouchableOpacity>}
-            </View>
-          }
-        />
-      )}
-
-      {/* Floating Bottom Cart Bar */}
-      <CartSummaryBar onPress={onViewCart} />
     </View>
   );
 };
 
 const styles = appStyles({
-  vegNotice: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginHorizontal: 16, marginBottom: 10, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, backgroundColor: '#EAF7EF' },
-  vegNoticeText: { flex: 1, color: '#16472A', fontSize: 13, fontWeight: '600' },
-  vegNoticeAction: { color: colors.primary, fontSize: 13, fontWeight: '800' },
-  gridRow: { gap: GRID_GAP, marginBottom: GRID_GAP },
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  navBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.sm + 4,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderLight,
-    zIndex: 10,
-  },
-  navIconButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    elevation: 2,
-  },
-  navBarTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.textPrimary,
-    flex: 1,
-    textAlign: 'center',
-    marginHorizontal: spacing.sm,
-  },
-  cartBadge: {
-    position: 'absolute',
-    top: -4,
-    right: -4,
-    backgroundColor: colors.accent,
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 4,
-  },
-  cartBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  listContent: {
-    paddingHorizontal: spacing.lg,
-    paddingBottom: 110,
-    width: '100%',
-    maxWidth: MAX_WIDTH,
-    alignSelf: 'center',
-  },
-  headerWrapper: {
-    paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
-  },
-  heroCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 24,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: colors.borderLight,
-    shadowColor: colors.charcoal,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 12,
-    elevation: 3,
-    marginBottom: 16,
-  },
-  imageBox: {
-    width: '100%',
-    aspectRatio: 2.1,
-    position: 'relative',
-    backgroundColor: '#EAE7DD',
-  },
-  heroImage: {
-    width: '100%',
-    height: '100%',
-  },
-  imageGradientOverlay: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(0, 0, 0, 0.12)',
-  },
-  floatingStatusPill: {
-    position: 'absolute',
-    top: 14,
-    left: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-    borderWidth: 1,
-  },
-  statusOpen: {
-    backgroundColor: '#FFFFFF',
-    borderColor: colors.borderLight,
-  },
-  statusClosed: {
-    backgroundColor: '#FFFFFF',
-    borderColor: colors.borderLight,
-  },
-  statusDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-  },
-  dotOpen: {
-    backgroundColor: colors.primary,
-  },
-  dotClosed: {
-    backgroundColor: colors.error,
-  },
-  statusText: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.3,
-  },
-  floatingRatingPill: {
-    position: 'absolute',
-    top: 14,
-    right: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: colors.borderLight,
-  },
-  ratingText: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: colors.charcoal,
-  },
-  ratingCount: {
-    fontSize: 11,
-    color: colors.textSecondary,
-  },
-  heroInfoContent: {
-    padding: 20,
-    backgroundColor: colors.primary,
-  },
-  restaurantName: {
-    fontSize: 25,
-    lineHeight: 30,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    letterSpacing: -0.4,
-  },
-  locationRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginTop: 4,
-  },
-  outletAddress: {
-    fontSize: 12,
-    lineHeight: 18,
-    color: '#D9E8DF',
-    flex: 1,
-  },
-  metaPillsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 14,
-  },
-  metaPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: colors.surfaceGreen,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 12,
-  },
-  metaPillText: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: colors.primary,
-  },
-  searchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: colors.borderLight,
-    paddingHorizontal: 16,
-    height: 48,
-    marginBottom: 14,
-  },
-  searchIcon: {
-    marginRight: 8,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 13.5,
-    color: colors.charcoal,
-  },
-  categoryContainer: {
-    marginBottom: 14,
-  },
-  categoryList: {
-    gap: 8,
-    paddingVertical: 2,
-  },
-  catChip: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 20,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: colors.borderLight,
-  },
-  catChipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  catChipText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.charcoal,
-  },
-  catChipTextActive: {
-    color: '#FFFFFF',
-  },
-  sectionHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-    marginTop: 4,
-  },
-  sectionTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: colors.charcoal,
-    letterSpacing: -0.3,
-  },
-  sectionCount: {
-    fontSize: 12.5,
-    color: colors.textSecondary,
-    fontWeight: '600',
-  },
-  centerContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing.xl,
-  },
-  loadingText: {
-    marginTop: spacing.sm,
-    color: colors.textSecondary,
-    fontSize: 13.5,
-  },
-  emptyContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 40,
-  },
-  emptyTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.textPrimary,
-    marginTop: 10,
-  },
-  emptySub: {
-    fontSize: 12.5,
-    color: colors.textSecondary,
-    marginTop: 4,
-    textAlign: 'center',
-    maxWidth: 240,
-  },
+  container: { flex: 1, backgroundColor: colors.background },
+  body: { flex: 1 },
+  searchRow: { flexDirection: 'row', gap: 10, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  search: { flex: 1 },
+  gridContent: { width: '100%', maxWidth: MENU_MAX_WIDTH, alignSelf: 'center', paddingBottom: 110 },
+  gridRow: { gap: GRID_GAP, marginBottom: GRID_GAP, paddingHorizontal: spacing.lg },
+  chips: { gap: spacing.sm, paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
+  chip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.lg, borderRadius: borderRadius.full, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  chipOn: { borderColor: colors.primary, backgroundColor: colors.primary },
+  chipText: { fontSize: 14, lineHeight: 20, fontWeight: '700', color: colors.textPrimary },
+  chipTextOn: { color: colors.surface },
+  gridTitleRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.md, paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
+  gridTitle: { flex: 1, fontSize: 20, lineHeight: 26, fontWeight: '800', letterSpacing: -0.3, color: colors.textPrimary },
+  gridCount: { fontSize: 12, lineHeight: 17, fontWeight: '600', color: colors.textSecondary },
 });

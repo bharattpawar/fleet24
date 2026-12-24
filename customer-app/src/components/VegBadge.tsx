@@ -8,11 +8,14 @@ interface VegBadgeProps {
   size?: number;
 }
 
+/** A dot for veg, a triangle for non-veg, so the mark does not depend on its colour. */
 export const VegBadge: React.FC<VegBadgeProps> = ({ isVeg, size = 16 }) => {
   const color = isVeg ? colors.veg : colors.nonVeg;
 
   return (
     <View
+      accessible
+      accessibilityLabel={isVeg ? 'Veg' : 'Non-veg'}
       style={[
         styles.outer,
         {
@@ -22,16 +25,9 @@ export const VegBadge: React.FC<VegBadgeProps> = ({ isVeg, size = 16 }) => {
         },
       ]}
     >
-      <View
-        style={[
-          styles.inner,
-          {
-            width: size / 2,
-            height: size / 2,
-            backgroundColor: color,
-          },
-        ]}
-      />
+      {isVeg
+        ? <View style={[styles.dot, { width: size / 2, height: size / 2, backgroundColor: color }]} />
+        : <View style={{ borderLeftWidth: size * 0.3, borderRightWidth: size * 0.3, borderBottomWidth: size * 0.5, borderLeftColor: 'transparent', borderRightColor: 'transparent', borderBottomColor: color }} />}
     </View>
   );
 };
@@ -43,7 +39,7 @@ const styles = appStyles({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  inner: {
+  dot: {
     borderRadius: 999,
   },
 });
