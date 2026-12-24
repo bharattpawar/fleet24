@@ -26,7 +26,7 @@ export const home = {
   veg: '#0F8A3C',
   heart: '#E5294F',
   radius: 16,
-  gutter: 8,
+  gutter: 16,
 } as const;
 
 /** Bottom shade that keeps white offer text readable on any food photo. */

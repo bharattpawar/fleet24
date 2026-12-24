@@ -73,7 +73,7 @@ export interface FeedSection {
 }
 
 /** Used only when admin has not published search hints yet. */
-export const DEFAULT_SEARCH_HINT = 'dishes & kitchens';
+export const DEFAULT_SEARCH_HINT = 'dishes';
 
 export function searchHints(sections: FeedSection[]): string[] {
   const hints = sections.find(section => section.kind === 'search_hints')?.hints?.filter(hint => hint.trim()) ?? [];
@@ -132,13 +132,11 @@ export function targetAction(target: FeedTarget | undefined, cards: FeedCard[], 
   return { type: 'outlet', outlet: cards[0].outlet, dishId: cards[0].dish?.id };
 }
 
-/** Shown until admin publishes a shortcut row: only destinations the app really has. */
-export const DEFAULT_SHORTCUTS: FeedShortcut[] = [
-  { title: 'FOOD', image: 'asset:shortcut-food', action: 'food', alt: 'Burger' },
-  { title: 'INSTANT', image: 'asset:shortcut-instant', action: 'instant', alt: 'Fresh groceries in a bag' },
-  { title: 'DINEOUT', image: 'asset:shortcut-dineout', action: 'dineout', alt: 'Restaurant serving cloche' },
-  { title: 'SCENES', image: 'asset:shortcut-scenes', action: 'scenes', alt: 'Live stage microphone' },
-];
+/** Shortcuts that lead somewhere today. A row of one is no choice, so it is left out. */
+export function liveShortcuts(sections: FeedSection[]): FeedShortcut[] {
+  const live = (sections.find(section => section.kind === 'shortcuts')?.shortcuts ?? []).filter(shortcut => !comingSoonFeature(shortcut));
+  return live.length > 1 ? live : [];
+}
 
 /** Shown until admin publishes a restaurant toggle. */
 export const DEFAULT_RAIL_TABS: { label: string; filter: RailFilter }[] = [

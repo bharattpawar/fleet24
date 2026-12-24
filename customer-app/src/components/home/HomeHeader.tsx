@@ -1,13 +1,10 @@
 import { appStyles } from '../../theme/appStyles';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Alert,
   Animated,
-  Platform,
   NativeScrollEvent,
   NativeSyntheticEvent,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
@@ -19,6 +16,9 @@ import { HomeImage } from './HomeImage';
 import { FeedAction, FeedSection, FeedShortcut, targetAction } from '../../utils/homeFeed';
 import { fallbackArt } from '../../utils/imageRef';
 import { home } from '../../theme/homeTheme';
+import { SearchBar } from '../ui/SearchBar';
+import { motion, useReducedMotion } from '../../theme/motion';
+import { colors } from '../../theme/tokens';
 import { useIsActive } from '../../navigation/LayerStack';
 import { useSection } from '../../context/SectionContext';
 import { sectionWording } from '../../utils/sectionWording';
@@ -39,14 +39,14 @@ export function LocationRow({ title, subtitle, onPickLocation, avatarLetter, onA
     <View style={styles.locationRow}>
       <TouchableOpacity style={styles.locationButton} onPress={onPickLocation} accessibilityRole="button" accessibilityLabel={`Delivering to ${title}. Change delivery location`}>
         <View style={styles.locationTitleRow}>
-          <Ionicons name="navigate" size={17} color={home.onHeader} style={{ transform: [{ rotate: '0deg' }] }} />
+          <Ionicons name="location" size={18} color={home.cta} />
           <Text style={styles.locationTitle} numberOfLines={1}>{title}</Text>
           <Ionicons name="chevron-down" size={16} color={home.onHeader} />
         </View>
         <Text style={styles.locationSubtitle} numberOfLines={1}>{subtitle}</Text>
       </TouchableOpacity>
-      <TouchableOpacity style={styles.avatar} onPress={onAvatar} accessibilityRole="button" accessibilityLabel={avatarLetter ? 'Profile' : 'Sign in'}>
-        {avatarLetter ? <Text style={styles.avatarText}>{avatarLetter}</Text> : <Ionicons name="person" size={20} color="#FFFFFF" />}
+      <TouchableOpacity style={styles.avatar} hitSlop={4} onPress={onAvatar} accessibilityRole="button" accessibilityLabel={avatarLetter ? 'Profile' : 'Sign in'}>
+        {avatarLetter ? <Text style={styles.avatarText}>{avatarLetter}</Text> : <Ionicons name="person" size={20} color={home.onCta} />}
       </TouchableOpacity>
     </View>
   );
@@ -89,36 +89,7 @@ export function ShortcutRow({ shortcuts, selected, onPress }: { shortcuts: FeedS
 
 /* ------------------------------------------------------------------ search + veg */
 
-function RotatingHint({ hints }: { hints: string[] }) {
-  const active = useIsActive();
-  const [index, setIndex] = useState(0);
-  const [slide] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    if (hints.length < 2 || !active) return;
-    const timer = setInterval(() => {
-      Animated.timing(slide, { toValue: -1, duration: 200, useNativeDriver: false }).start(() => {
-        setIndex(i => (i + 1) % hints.length);
-        slide.setValue(1);
-        Animated.timing(slide, { toValue: 0, duration: 200, useNativeDriver: false }).start();
-      });
-    }, 2600);
-    return () => clearInterval(timer);
-  }, [active, hints.length, slide]);
-  return (
-    <View style={styles.hintRow} pointerEvents="none">
-      <Text style={styles.hintText}>Search for </Text>
-      <Animated.Text
-        numberOfLines={1}
-        style={[styles.hintText, styles.hintMoving, {
-          opacity: slide.interpolate({ inputRange: [-1, 0, 1], outputRange: [0, 1, 0] }),
-          transform: [{ translateY: slide.interpolate({ inputRange: [-1, 1], outputRange: [-10, 10] }) }],
-        }]}
-      >‘{hints[index % hints.length]}’</Animated.Text>
-    </View>
-  );
-}
-
-export function SearchRow({ query, onQuery, onSubmit, hints, vegMode, onToggleVeg }: {
+export function SearchRow({ query, onQuery, onSubmit, hints, vegMode, onToggleVeg, inputRef }: {
   query: string;
   onQuery: (text: string) => void;
   onSubmit: () => void;
@@ -126,71 +97,85 @@ export function SearchRow({ query, onQuery, onSubmit, hints, vegMode, onToggleVe
   vegMode: boolean;
   /** Left out in Grocery, which has no veg mode. */
   onToggleVeg?: () => void;
+  inputRef?: React.Ref<React.ComponentRef<typeof TextInput>>;
 }) {
   const words = sectionWording(useSection()).search;
-  const [focused, setFocused] = useState(false);
-  const input = useRef<React.ComponentRef<typeof TextInput>>(null);
-  const startVoiceSearch = () => {
-    const browser = globalThis as unknown as { SpeechRecognition?: new () => any; webkitSpeechRecognition?: new () => any };
-    const Recognition = Platform.OS === 'web' && (browser.SpeechRecognition || browser.webkitSpeechRecognition);
-    if (!Recognition) {
-      input.current?.focus();
-      Alert.alert('Voice search', words.voice);
-      return;
-    }
-    const recognition = new Recognition();
-    recognition.lang = 'en-IN';
-    recognition.onresult = (event: any) => onQuery(event.results[0][0].transcript);
-    recognition.onerror = () => input.current?.focus();
-    recognition.start();
-  };
   return (
     <View style={styles.searchRow}>
-      <View style={[styles.searchBox, focused && styles.searchBoxFocused]}>
-        <Ionicons name="search" size={20} color={home.muted} />
-        <View style={styles.searchField}>
-          {!query && <RotatingHint hints={hints} />}
-          <TextInput
-            ref={input}
-            accessibilityLabel={words.label}
-            value={query}
-            onChangeText={onQuery}
-            onSubmitEditing={onSubmit}
-            returnKeyType="search"
-            autoCorrect={false}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
-            style={[styles.searchInput, !query && StyleSheet.absoluteFill]}
-          />
-        </View>
-        {query ? (
-          <TouchableOpacity onPress={() => onQuery('')} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityRole="button" accessibilityLabel="Clear search">
-            <Ionicons name="close-circle" size={20} color={home.muted} />
-          </TouchableOpacity>
-        ) : (
-          <TouchableOpacity style={styles.voice} onPress={startVoiceSearch} accessibilityRole="button" accessibilityLabel="Search by voice">
-            <Ionicons name="mic" size={20} color={home.accent} />
-          </TouchableOpacity>
-        )}
-      </View>
-      {onToggleVeg && <TouchableOpacity
-        style={styles.vegCard}
-        onPress={onToggleVeg}
-        accessibilityRole="switch"
-        accessibilityState={{ checked: vegMode }}
-        accessibilityLabel="Veg only"
-        activeOpacity={0.85}
-      >
-        <Text style={styles.vegLabel}>VEG</Text>
-        <View style={[styles.vegTrack, vegMode && styles.vegTrackOn]}>
-          <View style={[styles.vegKnob, vegMode && styles.vegKnobOn]}>
-            <View style={styles.vegMark}><View style={styles.vegDot} /></View>
-          </View>
-        </View>
-      </TouchableOpacity>}
+      <SearchBar value={query} onChangeText={onQuery} onSubmit={onSubmit} hints={hints} label={words.label} inputRef={inputRef} style={styles.searchBox} />
+      {onToggleVeg && <VegSwitch on={vegMode} onToggle={onToggleVeg} />}
     </View>
   );
 }
+
+export const PINNED_HEIGHT = 60;
+export const BANNER_HEIGHT = 112;
+/** Scroll distance over which the pinned bar arrives. */
+const PIN_OVER = 24;
+
+/**
+ * Search and VEG on a white bar that slides in once the header's own search has scrolled away.
+ * Only the scroll position moves it. Screen readers use the header's search, so this copy is hidden.
+ */
+export function PinnedSearch({ scrollY, pinAt, query, hints, onPress, vegMode, onToggleVeg }: {
+  scrollY: Animated.Value;
+  /** Scroll offset at which the header's search reaches the top. */
+  pinAt: number;
+  query: string;
+  hints: string[];
+  onPress: () => void;
+  vegMode: boolean;
+  onToggleVeg?: () => void;
+}) {
+  const words = sectionWording(useSection()).search;
+  const range = { inputRange: [pinAt, pinAt + PIN_OVER], extrapolate: 'clamp' as const };
+  return (
+    <Animated.View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      aria-hidden
+      style={[styles.pinned, {
+        opacity: scrollY.interpolate({ ...range, outputRange: [0, 1] }),
+        transform: [{ translateY: scrollY.interpolate({ ...range, outputRange: [-PINNED_HEIGHT, 0] }) }],
+      }]}
+    >
+      <SearchBar outlined value={query} hints={hints.slice(0, 1)} label={words.label} onPress={onPress} style={[styles.searchBox, styles.pinnedBox]} />
+      {onToggleVeg && <VegSwitch compact on={vegMode} onToggle={onToggleVeg} />}
+    </Animated.View>
+  );
+}
+
+function VegSwitch({ on, onToggle, compact }: { on: boolean; onToggle: () => void; compact?: boolean }) {
+  const reduced = useReducedMotion();
+  const [position] = useState(() => new Animated.Value(on ? 1 : 0));
+  useEffect(() => {
+    Animated.timing(position, {
+      toValue: on ? 1 : 0,
+      duration: reduced ? 0 : motion.duration.swap,
+      easing: motion.easing.out,
+      useNativeDriver: motion.native,
+    }).start();
+  }, [on, position, reduced]);
+  return (
+    <TouchableOpacity
+      style={[styles.vegCard, compact && styles.pinnedBox]}
+      onPress={onToggle}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: on }}
+      accessibilityLabel="Veg only"
+      activeOpacity={0.85}
+    >
+      <Text style={styles.vegLabel} maxFontSizeMultiplier={1.3}>VEG</Text>
+      <View style={styles.vegTrack}>
+        <Animated.View style={[styles.vegTrackOn, { opacity: position }]} />
+        <Animated.View style={[styles.vegKnob, { transform: [{ translateX: position.interpolate({ inputRange: [0, 1], outputRange: [0, VEG_TRAVEL] }) }] }]}>
+          <View style={styles.vegMark}><View style={styles.vegDot} /></View>
+        </Animated.View>
+      </View>
+    </TouchableOpacity>
+  );
+}
+const VEG_TRAVEL = 16;
 
 /* ------------------------------------------------------------------ banner carousel */
 
@@ -200,13 +185,15 @@ export function BannerCarousel({ banners, onAction }: { banners: FeedSection[]; 
   const spacious = width >= 600;
   const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [page, setPage] = useState(0);
-  const touching = useRef(false);
+  /** A customer who has moved the banners by hand is left alone. */
+  const [touched, setTouched] = useState(false);
   const active = useIsActive();
+  const reduced = useReducedMotion();
+  const autoplay = banners.length > 1 && active && !touched && !reduced;
 
   useEffect(() => {
-    if (banners.length < 2 || !active) return;
+    if (!autoplay) return;
     const timer = setInterval(() => {
-      if (touching.current) return;
       setPage(current => {
         const next = (current + 1) % banners.length;
         scroller.current?.scrollTo({ x: next * slideWidth, animated: true });
@@ -214,11 +201,10 @@ export function BannerCarousel({ banners, onAction }: { banners: FeedSection[]; 
       });
     }, 5000);
     return () => clearInterval(timer);
-  }, [active, banners.length, slideWidth]);
+  }, [autoplay, banners.length, slideWidth]);
 
   if (!banners.length) return null;
   const onScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    touching.current = false;
     setPage(Math.round(e.nativeEvent.contentOffset.x / slideWidth));
   };
 
@@ -229,7 +215,7 @@ export function BannerCarousel({ banners, onAction }: { banners: FeedSection[]; 
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
-        onScrollBeginDrag={() => { touching.current = true; }}
+        onScrollBeginDrag={() => setTouched(true)}
         onMomentumScrollEnd={onScrollEnd}
         scrollEventThrottle={16}
       >
@@ -266,10 +252,25 @@ export function BannerCarousel({ banners, onAction }: { banners: FeedSection[]; 
       </ScrollView>
       {banners.length > 1 && (
         <View style={styles.dots} accessibilityLabel={`Banner ${page + 1} of ${banners.length}`}>
-          {banners.map((_, i) => <View key={i} style={[styles.dot, i === page && styles.dotActive]} />)}
+          {banners.map((_, i) => <BannerDot key={i} active={i === page} />)}
         </View>
       )}
     </View>
+  );
+}
+
+function BannerDot({ active }: { active: boolean }) {
+  const [progress] = useState(() => new Animated.Value(active ? 1 : 0));
+  useEffect(() => {
+    Animated.timing(progress, { toValue: active ? 1 : 0, duration: motion.duration.swap, easing: motion.easing.out, useNativeDriver: motion.native, isInteraction: false }).start();
+  }, [active, progress]);
+  return (
+    <Animated.View
+      style={[styles.dot, {
+        opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }),
+        transform: [{ scaleX: progress.interpolate({ inputRange: [0, 1], outputRange: [0.36, 1] }) }],
+      }]}
+    />
   );
 }
 
@@ -277,7 +278,7 @@ export function BannerCarousel({ banners, onAction }: { banners: FeedSection[]; 
 
 export function PromoTiles({ section, onAction }: { section: FeedSection; onAction: (action: FeedAction) => void }) {
   const { width } = useWindowDimensions();
-  const gap = 8;
+  const gap = 10;
   const tileWidth = Math.floor((width - G * 2 - gap * 3) / 4);
   const spacious = width >= 600;
   return (
@@ -288,7 +289,7 @@ export function PromoTiles({ section, onAction }: { section: FeedSection; onActi
           accessibilityRole="button"
           accessibilityLabel={[tile.title, tile.subtitle].filter(Boolean).join(', ')}
           activeOpacity={0.85}
-          style={[styles.tile, { width: tileWidth, height: spacious ? 132 : 108 }]}
+          style={[styles.tile, { width: tileWidth, height: spacious ? 136 : 112 }]}
           onPress={() => onAction(targetAction(tile, tile.cards ?? [], tile.title ?? section.title))}
         >
           <Text style={[styles.tileTitle, spacious && styles.tileTitleSpacious]} numberOfLines={1}>{tile.title}</Text>
@@ -303,15 +304,15 @@ export function PromoTiles({ section, onAction }: { section: FeedSection; onActi
 }
 
 const styles = appStyles({
-  locationRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: G, paddingTop: 14, paddingBottom: 14, gap: 12 },
+  locationRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: G, paddingTop: 10, gap: 12 },
   locationButton: { flex: 1, minWidth: 0, minHeight: 44, justifyContent: 'center' },
   locationTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   locationTitle: { color: home.onHeader, fontSize: 17, fontFamily: 'HomeBold', fontWeight: '800', letterSpacing: -0.2, flexShrink: 1 },
-  locationSubtitle: { color: home.onHeaderMuted, fontSize: 12, marginTop: 2, marginLeft: 0 },
-  avatar: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' },
+  locationSubtitle: { color: colors.onPrimaryMuted, fontSize: 13, marginTop: 2 },
+  avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: home.cta, alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: home.onCta, fontSize: 16, fontFamily: 'HomeBold', fontWeight: '900' },
 
-  shortcutRow: { paddingHorizontal: G },
+  shortcutRow: { paddingHorizontal: G, paddingTop: 14 },
   shortcut: { height: 80, borderRadius: 18, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 9, borderWidth: 1 },
   shortcutIdle: { backgroundColor: home.card, borderColor: home.cardBorder },
   shortcutSelected: { backgroundColor: 'rgba(217,240,120,0.13)', borderColor: home.cta, borderWidth: 1.5 },
@@ -326,26 +327,19 @@ const styles = appStyles({
   shortcutLabel: { color: home.onHeader, fontSize: 11, fontFamily: 'HomeBold', fontWeight: '800', letterSpacing: 0.4 },
   shortcutLabelSelected: { color: home.onHeader },
 
-  voice: { borderLeftWidth: 1, borderLeftColor: '#E6E6E6', paddingLeft: 8, minHeight: 28, justifyContent: 'center' },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: G, marginTop: 12 },
-  searchBox: { flex: 1, minWidth: 0, height: 56, borderRadius: 12, backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, gap: 10 },
-  searchField: { flex: 1, minWidth: 0, height: '100%', justifyContent: 'center' },
-  searchBoxFocused: { borderWidth: 2, borderColor: home.accent, paddingHorizontal: 12 },
-  // The whole box shows focus (orange border), so the browser's own outline is not needed.
-  searchInput: { flex: 1, minWidth: 0, color: home.ink, fontFamily: 'HomeRegular', fontSize: 15, paddingVertical: 0, outlineStyle: 'none' } as object,
-  hintRow: { flexDirection: 'row', alignItems: 'center', height: 22, overflow: 'hidden' },
-  hintText: { color: home.muted, fontFamily: 'HomeRegular', fontSize: 15 },
-  hintMoving: { flexShrink: 1 },
-  vegCard: { width: 50, height: 56, borderRadius: 12, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', gap: 4 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: G, paddingTop: 12 },
+  searchBox: { flex: 1, minWidth: 0 },
+  pinned: { position: 'absolute', top: 0, left: 0, right: 0, height: PINNED_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: G, backgroundColor: home.sheet, borderBottomWidth: 1, borderBottomColor: home.hairline },
+  pinnedBox: { height: 46, borderRadius: 14 },
+  vegCard: { width: 54, height: 52, borderRadius: 16, backgroundColor: home.sheet, alignItems: 'center', justifyContent: 'center', gap: 4 },
   vegLabel: { color: home.ink, fontSize: 11, fontFamily: 'HomeBold', fontWeight: '900', letterSpacing: 0.4 },
-  vegTrack: { width: 32, height: 16, borderRadius: 8, backgroundColor: '#D7D9DE', justifyContent: 'center', paddingHorizontal: 1 },
-  vegTrackOn: { backgroundColor: '#BFE8CC' },
-  vegKnob: { width: 14, height: 14, borderRadius: 3, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
-  vegKnobOn: { transform: [{ translateX: 16 }] },
-  vegMark: { width: 12, height: 12, borderWidth: 1.5, borderColor: home.veg, borderRadius: 2, alignItems: 'center', justifyContent: 'center' },
-  vegDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: home.veg },
+  vegTrack: { width: 32, height: 16, borderRadius: 8, backgroundColor: colors.controlBorder, justifyContent: 'center', paddingHorizontal: 1, overflow: 'hidden' },
+  vegTrackOn: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: home.veg },
+  vegKnob: { width: 14, height: 14, borderRadius: 7, backgroundColor: home.sheet, alignItems: 'center', justifyContent: 'center' },
+  vegMark: { width: 9, height: 9, borderWidth: 1, borderColor: home.veg, borderRadius: 2, alignItems: 'center', justifyContent: 'center' },
+  vegDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: home.veg },
 
-  banner: { height: 112, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
+  banner: { height: BANNER_HEIGHT, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
   bannerSpacious: { height: 158 },
   bannerArtSpacious: { width: 220, height: 150, top: 10 },
   bannerTitleSpacious: { fontSize: 30, lineHeight: 36 },
@@ -359,14 +353,13 @@ const styles = appStyles({
   bannerSubtitle: { color: home.onHeader, fontSize: 12, lineHeight: 17, fontFamily: 'HomeMedium', fontWeight: '600', textAlign: 'center' },
   bannerCta: { marginTop: 5, backgroundColor: home.cta, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 3 },
   bannerCtaText: { color: home.onCta, fontSize: 11, fontFamily: 'HomeBold', fontWeight: '900', letterSpacing: 0.4 },
-  dots: { flexDirection: 'row', justifyContent: 'center', gap: 5, marginTop: -2, marginBottom: 8 },
-  dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.35)' },
-  dotActive: { width: 14, backgroundColor: '#FFFFFF' },
+  dots: { flexDirection: 'row', justifyContent: 'center', marginBottom: 6 },
+  dot: { width: 14, height: 5, borderRadius: 3, backgroundColor: home.onHeader },
 
-  tiles: { paddingHorizontal: G, paddingBottom: 2 },
-  tile: { borderRadius: 12, backgroundColor: 'transparent', padding: 8, overflow: 'hidden' },
-  tileTitle: { color: home.onHeader, fontSize: 11, lineHeight: 14, fontFamily: 'HomeBold', fontWeight: '800', textAlign: 'center' },
+  tiles: { paddingHorizontal: G, paddingTop: 24 },
+  tile: { borderRadius: 14, backgroundColor: colors.surfaceGreen, paddingVertical: 8, paddingHorizontal: 4, overflow: 'hidden' },
+  tileTitle: { color: home.ink, fontSize: 12, lineHeight: 16, fontFamily: 'HomeBold', fontWeight: '800', textAlign: 'center' },
   tileTitleSpacious: { fontSize: 13, lineHeight: 18 },
-  tileSubtitle: { color: home.onHeaderMuted, fontSize: 11, lineHeight: 12, fontFamily: 'HomeMedium', fontWeight: '600', textAlign: 'center', letterSpacing: 0.2 },
+  tileSubtitle: { color: home.accent, fontSize: 11, lineHeight: 14, fontFamily: 'HomeMedium', fontWeight: '600', textAlign: 'center', letterSpacing: 0.2 },
   tileArt: { position: 'absolute', left: 2, bottom: 0 },
 });

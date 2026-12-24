@@ -7,17 +7,24 @@ import { apiRequest } from '../api/client';
  */
 export function useFavorites(isAuthenticated: boolean) {
   const [ids, setIds] = useState<Set<string>>(new Set());
+  /** As the server last sent them, without the hearts tapped since. */
+  const [loadedIds, setLoadedIds] = useState(ids);
   const [error, setError] = useState('');
   const version = useRef(0);
 
   useEffect(() => {
     const current = ++version.current;
     if (!isAuthenticated) {
-      void Promise.resolve().then(() => { if (current === version.current) setIds(new Set()); });
+      void Promise.resolve().then(() => { if (current === version.current) { setIds(new Set()); setLoadedIds(new Set()); } });
       return;
     }
     apiRequest<{ outletIds: string[] }>('/customer/favorites')
-      .then(data => { if (current === version.current) setIds(new Set(data.outletIds)); })
+      .then(data => {
+        if (current !== version.current) return;
+        const saved = new Set(data.outletIds);
+        setIds(saved);
+        setLoadedIds(saved);
+      })
       .catch(() => { /* hearts simply start empty */ });
   }, [isAuthenticated]);
 
@@ -38,5 +45,5 @@ export function useFavorites(isAuthenticated: boolean) {
     }
   }, [ids]);
 
-  return { favoriteIds: ids, toggleFavorite: toggle, favoritesError: error };
+  return { favoriteIds: ids, loadedIds, toggleFavorite: toggle, favoritesError: error };
 }

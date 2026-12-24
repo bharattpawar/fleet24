@@ -261,7 +261,8 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
                   aria-selected={selected}
                   activeOpacity={0.7}
                 >
-                  <View style={[styles.navIcon, selected && styles.navIconActive]}>
+                  {/* Android draws a background added later without its round corners, so the chosen tab gets a new view. */}
+                  <View key={selected ? 'on' : 'off'} style={[styles.navIcon, selected && styles.navIconActive]}>
                     <Ionicons name={selected ? activeIcon : icon} size={23} color={selected ? home.accent : colors.textSecondary} />
                     {id === 'cart' && cartCount > 0 && <View style={styles.cartCount}><Text style={styles.cartCountText}>{Math.min(cartCount, 99)}</Text></View>}
                   </View>

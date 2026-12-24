@@ -1,27 +1,29 @@
 import { appStyles } from '../theme/appStyles';
-import React, { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import React, { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Animated, AppState, FlatList, RefreshControl, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { cuisineCategories, normalizeCategory } from '../utils/homeCategories';
 import { useDeliveryLocation, useServiceAreas } from '../context/DeliveryLocationContext';
-import { apiRequest } from '../api/client';
+import { ApiError, apiRequest } from '../api/client';
+import { preferenceStorage } from '../api/storage';
 import { onlySection, withSection } from '../api/section';
 import { useSection } from '../context/SectionContext';
 import { sectionWording } from '../utils/sectionWording';
 import type { OutletSummary } from '../components/RestaurantCard';
 import { USE_MOCK_DATA, MOCK_OUTLETS, MOCK_MENUS, DEFAULT_MOCK_MENU } from '../api/mockData';
 import { useAuth } from '../context/AuthContext';
-import { ExploreFiltersSheet } from '../components/ExploreFiltersSheet';
 import { CartSummaryBar } from '../components/CartSummaryBar';
 import { AddressSelectionModal, Address } from '../components/AddressSelectionModal';
-import { LaunchingSoonModal } from '../components/LaunchingSoonModal';
-import { BannerCarousel, LocationRow, PromoTiles, SearchRow, ShortcutRow } from '../components/home/HomeHeader';
+import { Button } from '../components/Button';
+import { ScreenEmptyState } from '../components/ScreenEmptyState';
+import { BANNER_HEIGHT, BannerCarousel, LocationRow, PINNED_HEIGHT, PinnedSearch, PromoTiles, SearchRow, ShortcutRow } from '../components/home/HomeHeader';
+import { HomeSkeleton } from '../components/home/HomeSkeleton';
 import {
-  CardFacts, CuisineCircles, CuratedRow, DealRail, OfferFilterPills, RestaurantListItem, SearchResults,
+  CardFacts, CuisineCircles, CuratedRow, DealRail, OfferRail, RestaurantListItem, SearchResults,
 } from '../components/home/HomeSections';
 import {
-  DEFAULT_SHORTCUTS, FeedAction, FeedSection, FeedShortcut, VegFacts,
-  cuisineLine, railOutlets, restaurantTabs, searchHints, vegOutlets, comingSoonFeature, ComingSoonFeature,
+  FeedAction, FeedSection, FeedShortcut, VegFacts,
+  DEFAULT_SEARCH_HINT, cuisineLine, liveShortcuts, railOutlets, restaurantTabs, searchHints, vegOutlets,
 } from '../utils/homeFeed';
 import { useFavorites } from '../hooks/useFavorites';
 import { useAndroidBack } from '../hooks/useAndroidBack';
@@ -30,6 +32,8 @@ import { useHomeSearch } from '../hooks/useHomeSearch';
 import { fallbackArt } from '../utils/imageRef';
 import { home, headerGradient } from '../theme/homeTheme';
 import { restaurantColumns } from '../theme/homeLayout';
+import { motion, useReducedMotion } from '../theme/motion';
+import { colors } from '../theme/tokens';
 
 interface HomeScreenProps {
   onSelectOutlet: (outlet: OutletSummary, dishId?: string) => void;
@@ -55,14 +59,15 @@ interface HomeFeed {
 const STALE_MS = 5 * 60 * 1000;
 /** Scrolled less than this still counts as being at the top. */
 const TOP = 24;
+/** Content that replaces a skeleton or another filter's rows. */
+const CONTENT_FADE = 150;
+const NO_OUTLETS: OutletSummary[] = [];
+/** Whether Home last had a banner, so that its place is held while loading. */
+const BANNER_KEY = 'fleet24_home_banner';
+const outletKey = (outlet: OutletSummary) => outlet.id;
 
-const RAIL_EMPTY: Record<string, string> = {
-  offers100: 'No matching discounts right now.',
-  fast10: 'Choose a delivery address to check 10-minute availability.',
-  offers: 'No restaurant offers near you right now.',
-  fast: 'No kitchens are open near you right now.',
-  all: 'No kitchens near you yet.',
-};
+/** The first rows rise into place once per app start. */
+let entrancePlayed = false;
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   onSelectOutlet,
@@ -82,28 +87,41 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const gridCardWidth = Math.floor((width - home.gutter * 2 - (columns - 1) * 16) / columns);
   const serviceAreas = useServiceAreas();
   const { user, isAuthenticated } = useAuth();
-  const { addresses, location, selectedAddress, selectAddress, addAddress, updateAddress } = useDeliveryLocation();
-  const { favoriteIds, toggleFavorite, favoritesError } = useFavorites(isAuthenticated);
+  const { addresses, location, selectedAddress, isLoading: isLocationLoading, selectAddress, addAddress, updateAddress } = useDeliveryLocation();
+  const { favoriteIds, loadedIds, toggleFavorite, favoritesError } = useFavorites(isAuthenticated);
 
   const [feed, setFeed] = useState<HomeFeed>({ outlets: [], sections: [] });
-  const [hasError, setHasError] = useState(false);
+  /** Why the last load failed. What was on screen stays there. */
+  const [failure, setFailure] = useState<'offline' | 'server' | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [openOnly, setOpenOnly] = useState(false);
-  const [filtersVisible, setFiltersVisible] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [categoryOutlets, setCategoryOutlets] = useState<string[] | null>(null);
   const [categoryLabel, setCategoryLabel] = useState('');
   const [favouritesOnly, setFavouritesOnly] = useState(false);
-  const [railTab, setRailTab] = useState(0);
+  /** Chosen tab of each rail, by its place in the feed. */
+  const [railTabs, setRailTabs] = useState<Record<number, number>>({});
   const [selectedShortcut, setSelectedShortcut] = useState(0);
   const [isAddressModalVisible, setIsAddressModalVisible] = useState(false);
-  const [launchingFeature, setLaunchingFeature] = useState<ComingSoonFeature | null>(null);
+
+  // A heart tapped in the list must not push the list down, so the favourites row follows on the next load or visit.
+  const [rowFavourites, setRowFavourites] = useState(loadedIds);
+  const latestFavourites = useRef(favoriteIds);
+  useEffect(() => { latestFavourites.current = favoriteIds; }, [favoriteIds]);
+  useEffect(() => { void Promise.resolve().then(() => setRowFavourites(loadedIds)); }, [loadedIds]);
+
+  const [expectBanner, setExpectBanner] = useState(false);
+  useEffect(() => { void preferenceStorage.get(BANNER_KEY).then(saved => setExpectBanner(saved === '1')); }, []);
 
   const list = useRef<FlatList<OutletSummary>>(null);
+  const input = useRef<React.ComponentRef<typeof TextInput>>(null);
+  // Positions of the sections a tap can scroll to; the last two are inside the body.
+  const bodyY = useRef(0);
   const railY = useRef(0);
   const listY = useRef(0);
+  const [searchY, setSearchY] = useState(Number.MAX_SAFE_INTEGER / 2);
 
   const notServiceable = location?.kind === 'address' && location.address.isServiceable === false;
   const coordinates = location?.latitude && location?.longitude
@@ -130,13 +148,19 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       if (version !== requestVersion.current) return;
       // Banners, rails and cuisines are published for food; Grocery is the plain list of shops.
       setFeed(isGrocery ? { ...next, outlets: onlySection(next.outlets, section), sections: [] } : next);
-      setHasError(false);
+      setRowFavourites(latestFavourites.current);
+      if (!isGrocery) {
+        const hasBanner = next.sections.some(s => s.kind === 'banner');
+        setExpectBanner(hasBanner);
+        void preferenceStorage.set(BANNER_KEY, hasBanner ? '1' : '0');
+      }
+      setFailure(null);
       loadedAt.current = Date.now();
-    } catch {
+    } catch (error) {
       if (version !== requestVersion.current || quiet) return;
-      loadedAt.current = 0;
-      setHasError(true);
-      setFeed({ outlets: [], sections: [] });
+      setFailure(error instanceof ApiError && error.statusCode === 0 ? 'offline' : 'server');
+      // Nothing was loaded for this address yet: do not show another address's restaurants.
+      if (!loadedAt.current) setFeed({ outlets: [], sections: [] });
     } finally {
       if (version === requestVersion.current) {
         setLoadedCoordinates(coordinates);
@@ -151,6 +175,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     // Another address: a new list, from the top.
     loadedAt.current = 0;
     scrollY.current = 0;
+    list.current?.scrollToOffset({ offset: 0, animated: false });
     void Promise.resolve().then(() => fetchFeed());
     const versions = requestVersion;
     return () => { versions.current++; };
@@ -159,6 +184,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const isActive = useIsActive();
   useEffect(() => {
     if (!isActive) return;
+    void Promise.resolve().then(() => setRowFavourites(latestFavourites.current));
     const refreshIfOld = () => {
       if (loadedAt.current && Date.now() - loadedAt.current > STALE_MS) void fetchFeed(true);
     };
@@ -170,16 +196,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const { outlets, sections } = feed;
   const categoriesByOutlet = feed.categoriesByOutlet ?? {};
   const vegByOutlet = feed.vegByOutlet ?? {};
-  const cuisinesByOutlet = feed.cuisinesByOutlet ?? {};
+  const loading = isLoading || loadedCoordinates !== coordinates;
+  const hasContent = outlets.length > 0 || sections.length > 0;
 
   // ---- derived content
-  const shortcuts = sections.find(s => s.kind === 'shortcuts')?.shortcuts ?? DEFAULT_SHORTCUTS;
+  const shortcuts = isGrocery ? [] : liveShortcuts(sections);
   const hints = isGrocery ? ['items & shops'] : searchHints(sections);
   const banners = sections.filter(s => s.kind === 'banner');
-  const tileSections = sections.filter(s => s.kind === 'tiles');
-  const railSection = sections.find(s => s.kind === 'rail');
-  const railTabs = restaurantTabs(railSection?.tabs);
-  const activeRailTab = Math.min(railTab, railTabs.length - 1);
   const categorySections = sections.filter(s => s.kind === 'category');
   const categories = cuisineCategories(categoriesByOutlet);
   const searching = searchQuery.trim().length >= 2;
@@ -193,18 +216,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   if (favouritesOnly) listOutlets = listOutlets.filter(o => favoriteIds.has(o.id));
   if (openOnly) listOutlets = listOutlets.filter(o => o.isAcceptingOrders);
   listOutlets = [...listOutlets].sort((a, b) => Number(b.isAcceptingOrders) - Number(a.isAcceptingOrders));
-  const openCount = listOutlets.filter(o => o.isAcceptingOrders).length;
-  const favourites = baseOutlets.filter(o => favoriteIds.has(o.id));
+  const favourites = baseOutlets.filter(o => rowFavourites.has(o.id));
 
-  const curatedIds = new Set(sections.filter(section => section.kind === 'row').flatMap(section => section.cards.map(card => card.outlet.id)));
-  const fallbackRail = [...baseOutlets].sort((a, b) => Number(curatedIds.has(b.id)) - Number(curatedIds.has(a.id)));
-  const filteredRail = railOutlets(baseOutlets, railTabs[activeRailTab].filter);
-
-  const facts: CardFacts = {
-    cuisine: id => cuisineLine(id, cuisinesByOutlet, categoriesByOutlet),
+  // Rows are memoised, so what they are given must not change on every render.
+  const handlers = useRef({ onSelectOutlet, onRequireAuth });
+  useEffect(() => { handlers.current = { onSelectOutlet, onRequireAuth }; });
+  const openOutlet = useCallback((outlet: OutletSummary, dishId?: string) => handlers.current.onSelectOutlet(outlet, dishId), []);
+  const openFromList = useCallback((outlet: OutletSummary) => openOutlet(outlet), [openOutlet]);
+  const facts = useMemo<CardFacts>(() => ({
+    cuisine: id => cuisineLine(id, feed.cuisinesByOutlet ?? {}, feed.categoriesByOutlet ?? {}),
     isFavorite: id => favoriteIds.has(id),
-    onToggleFavorite: id => (isAuthenticated ? void toggleFavorite(id) : onRequireAuth?.()),
-  };
+    onToggleFavorite: id => (isAuthenticated ? void toggleFavorite(id) : handlers.current.onRequireAuth?.()),
+  }), [feed.cuisinesByOutlet, feed.categoriesByOutlet, favoriteIds, isAuthenticated, toggleFavorite]);
 
   // ---- actions
   const clearFilters = () => {
@@ -213,7 +236,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     setCategoryLabel('');
     setFavouritesOnly(false);
   };
-  const scrollTo = (y: number) => list.current?.scrollToOffset({ offset: Math.max(0, y - 8), animated: true });
+  /** `y` is inside the body. Leaves room for the pinned search. */
+  const scrollToBody = (y: number) => list.current?.scrollToOffset({ offset: Math.max(0, bodyY.current + y - PINNED_HEIGHT - 8), animated: true });
 
   const handleAction = (action: FeedAction) => {
     if (action.type === 'outlet') onSelectOutlet(action.outlet, action.dishId);
@@ -222,7 +246,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       setFavouritesOnly(false);
       setCategoryOutlets(action.outletIds);
       setCategoryLabel(action.label);
-      scrollTo(listY.current);
+      scrollToBody(listY.current);
     }
   };
 
@@ -231,25 +255,28 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     setFavouritesOnly(false);
     setSelectedCategory(id);
     setCategoryLabel(label);
-    scrollTo(listY.current);
+    scrollToBody(listY.current);
   };
 
   const handleShortcut = (shortcut: FeedShortcut, index: number) => {
-    const upcoming = comingSoonFeature(shortcut);
-    if (upcoming) { setLaunchingFeature(upcoming); return; }
     switch (shortcut.action) {
       case 'food':
         setSelectedShortcut(index);
         clearFilters();
         setSearchQuery('');
-        scrollTo(0);
+        list.current?.scrollToOffset({ offset: 0, animated: true });
         break;
       case 'offers':
       case 'fast': {
         setSelectedShortcut(index);
-        const tab = railTabs.findIndex(t => t.filter === shortcut.action || (shortcut.action === 'offers' && t.filter === 'offers100') || (shortcut.action === 'fast' && t.filter === 'fast10'));
-        if (tab >= 0) setRailTab(tab);
-        scrollTo(railY.current);
+        const rail = sections.findIndex(s => s.kind === 'rail');
+        const tab = rail < 0 ? -1 : restaurantTabs(sections[rail].tabs).findIndex(t => t.filter.startsWith(shortcut.action));
+        if (tab >= 0) {
+          setRailTabs(current => ({ ...current, [rail]: tab }));
+          scrollToBody(railY.current);
+        } else {
+          handleAction({ type: 'outlets', outletIds: railOutlets(baseOutlets, shortcut.action, baseOutlets.length).map(o => o.id), label: shortcut.title });
+        }
         break;
       }
       case 'veg':
@@ -260,7 +287,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         if (!isAuthenticated) { onRequireAuth?.(); break; }
         setSelectedShortcut(index);
         setFavouritesOnly(true);
-        scrollTo(listY.current);
+        scrollToBody(listY.current);
         break;
       case 'orders':
         onOpenOrders?.();
@@ -271,7 +298,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     }
   };
 
-  const trackScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => { scrollY.current = event.nativeEvent.contentOffset.y; };
+  // The pinned search follows the scroll position on the native side; JavaScript only notes the offset.
+  const [scrollPosition] = useState(() => new Animated.Value(0));
+  const [onScroll] = useState(() => Animated.event(
+    [{ nativeEvent: { contentOffset: { y: scrollPosition } } }],
+    { useNativeDriver: motion.native },
+  ));
+  useEffect(() => {
+    const id = scrollPosition.addListener(({ value }) => { scrollY.current = value; });
+    return () => scrollPosition.removeListener(id);
+  }, [scrollPosition]);
+  const focusSearch = () => {
+    list.current?.scrollToOffset({ offset: 0, animated: false });
+    input.current?.focus();
+  };
   useAndroidBack(() => {
     if (searchQuery) { setSearchQuery(''); return true; }
     if (scrollY.current > TOP) {
@@ -306,203 +346,253 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const filterName = favouritesOnly ? 'Favourites' : categoryLabel || categories.find(c => c.id === activeCategory)?.name || '';
   const filterActive = favouritesOnly || Boolean(categoryOutlets) || activeCategory !== 'all';
 
-  // ---- header (everything above the restaurant list)
-  const renderHeader = () => (
+  // Another filter: the list below fades through instead of jumping.
+  const listKey = [loading, activeCategory, categoryOutlets?.join(), favouritesOnly, openOnly, vegMode].join('|');
+  const [listFade] = useState(() => new Animated.Value(1));
+  const shownKey = useRef(listKey);
+  useLayoutEffect(() => {
+    if (shownKey.current === listKey) return;
+    shownKey.current = listKey;
+    listFade.setValue(0);
+    Animated.timing(listFade, { toValue: 1, duration: CONTENT_FADE, useNativeDriver: motion.native }).start();
+  }, [listKey, listFade]);
+
+  const [playEntrance] = useState(() => !entrancePlayed);
+  useEffect(() => { if (!loading && hasContent) entrancePlayed = true; }, [loading, hasContent]);
+
+  const columnWidth = columns > 1 ? gridCardWidth : undefined;
+  const renderItem = useCallback(({ item, index }: { item: OutletSummary; index: number }) => (
+    <Animated.View style={{ opacity: listFade }}>
+      <RiseIn index={index} play={playEntrance}>
+        <RestaurantListItem outlet={item} width={columnWidth} facts={facts} onPress={openFromList} />
+      </RiseIn>
+    </Animated.View>
+  ), [columnWidth, facts, openFromList, listFade, playEntrance]);
+
+  const toggleVeg = isGrocery ? undefined : () => onToggleVeg?.();
+  const firstRail = sections.findIndex(s => s.kind === 'rail');
+  const failed = failure !== null && !hasContent;
+  /** No restaurants at all here: one message says so, without a title and filters for an empty list. */
+  const nothingHere = outlets.length === 0;
+
+  const renderAdminSection = (section: FeedSection, index: number) => {
+    switch (section.kind) {
+      case 'tiles':
+        return <PromoTiles key={index} section={section} onAction={handleAction} />;
+      case 'rail':
+        return (
+          <View key={index} onLayout={index === firstRail ? e => { railY.current = e.nativeEvent.layout.y; } : undefined}>
+            <OfferRail
+              section={section}
+              outlets={baseOutlets}
+              facts={facts}
+              onSelectOutlet={openFromList}
+              active={railTabs[index] ?? 0}
+              onChange={tab => setRailTabs(current => ({ ...current, [index]: tab }))}
+            />
+          </View>
+        );
+      case 'row': {
+        const cards = vegMode
+          ? section.cards.filter(card => (card.dish ? card.dish.isVeg !== false : vegByOutlet[card.outlet.id]?.hasVeg !== false))
+          : section.cards;
+        return <CuratedRow key={index} section={section} cards={cards} facts={facts} onSelectOutlet={openOutlet} />;
+      }
+      default:
+        // Banners, cuisines, shortcuts and search hints have fixed places above.
+        return null;
+    }
+  };
+
+  const body = (
+    <FadeIn onLayout={y => { bodyY.current = y; }}>
+      {failure && (
+        <View style={styles.staleNote} accessibilityRole="alert">
+          <Ionicons name="cloud-offline-outline" size={18} color={colors.warningText} />
+          <Text style={styles.staleText}>{failure === 'offline' ? 'You’re offline. Showing what we last loaded.' : 'Couldn’t refresh. Showing what we last loaded.'}</Text>
+          <TouchableOpacity onPress={onRefresh} disabled={isRefreshing} accessibilityRole="button" style={styles.staleButton}>
+            <Text style={styles.staleButtonText}>{isRefreshing ? 'Retrying…' : 'Retry'}</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+      {!selectedAddress && !isLocationLoading && !nothingHere && (
+        <View style={styles.setAddress}>
+          <View style={styles.setAddressIcon}><Ionicons name="location" size={22} color={home.accent} /></View>
+          <View style={styles.setAddressCopy}>
+            <Text style={styles.setAddressTitle}>Set delivery location</Text>
+            <Text style={styles.setAddressText}>See which {words.shops} deliver to your door.</Text>
+          </View>
+          <Button title={isAuthenticated ? 'Add' : 'Sign in'} size="sm" onPress={openAddressPicker} />
+        </View>
+      )}
+      {notServiceable && (
+        <View style={styles.outOfArea} accessibilityRole="alert">
+          <Ionicons name="location-outline" size={22} color={colors.accentText} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.outOfAreaTitle}>We don’t deliver here yet</Text>
+            <Text style={styles.outOfAreaText}>Fleet24 currently delivers in {serviceAreas}.</Text>
+          </View>
+          <TouchableOpacity onPress={openAddressPicker} accessibilityRole="button" style={styles.outOfAreaBtn}>
+            <Text style={styles.outOfAreaBtnText}>Change</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+      {vegMode && (
+        <View style={styles.vegNote}>
+          <View style={styles.vegMark}><View style={styles.vegDot} /></View>
+          <Text style={styles.vegNoteText}>Veg mode: showing restaurants with veg dishes.</Text>
+          <TouchableOpacity onPress={() => onToggleVeg?.()} hitSlop={12} accessibilityRole="button"><Text style={styles.link}>Turn off</Text></TouchableOpacity>
+        </View>
+      )}
+
+      {categorySections.length > 0 ? (
+        <CuisineCircles sections={categorySections} onAction={handleAction} />
+      ) : !isGrocery && categories.length > 0 && (
+        <CuisineCircles
+          sections={categories.slice(0, 12).map(category => ({
+            kind: 'category' as const,
+            title: category.name,
+            image: `asset:${fallbackArt(category.name)}`,
+            targets: [{ type: 'category' as const, id: category.id, name: category.name }],
+            cards: [],
+          }))}
+          onAction={handleAction}
+          onPressSection={section => {
+            const target = section.targets[0];
+            if (target) handleCategory(target.id, section.title);
+          }}
+        />
+      )}
+
+      {sections.map(renderAdminSection)}
+
+      {!isGrocery && isAuthenticated && favourites.length > 0 && (
+        <View style={styles.block}>
+          <Text style={styles.blockTitle} accessibilityRole="header">Your favourites</Text>
+          <DealRail outlets={favourites} facts={facts} onSelectOutlet={openFromList} emptyText="" />
+        </View>
+      )}
+      {favoritesError ? <Text style={styles.inlineError}>{favoritesError}</Text> : null}
+
+      {!nothingHere && <View onLayout={e => { listY.current = e.nativeEvent.layout.y; }}>
+        <Text style={styles.listTitle} accessibilityRole="header">{words.listTitle(listOutlets.length, location !== null)}</Text>
+      </View>}
+      {!nothingHere && <View style={styles.chips}>
+        <FilterChip label="Open now" on={openOnly} onPress={() => setOpenOnly(value => !value)} />
+        {isAuthenticated && <FilterChip label="Favourites" on={favouritesOnly} onPress={() => setFavouritesOnly(value => !value)} />}
+        {filterActive && !favouritesOnly && <FilterChip label={filterName} on onPress={clearFilters} accessibilityLabel={`Showing ${filterName}. Clear`} />}
+      </View>}
+    </FadeIn>
+  );
+
+  // Everything above the restaurant list. The green part stays while the rest loads.
+  const header = (
     <View>
       <View style={styles.navy}>
         <LocationRow
           title={location ? location.title : 'Set location'}
-          subtitle={location ? location.subtitle : 'Sign in to add your delivery address'}
+          subtitle={location ? location.subtitle : 'Choose where to deliver'}
           onPickLocation={openAddressPicker}
           avatarLetter={isAuthenticated ? (user?.fullName || 'U').charAt(0).toUpperCase() : undefined}
           onAvatar={() => (isAuthenticated ? onOpenProfile?.() : onRequireAuth?.())}
         />
-        {!isGrocery && <ShortcutRow shortcuts={shortcuts} selected={Math.min(selectedShortcut, shortcuts.length - 1)} onPress={handleShortcut} />}
-        <SearchRow
-          query={searchQuery}
-          onQuery={setSearchQuery}
-          onSubmit={submitSearch}
-          hints={hints}
-          vegMode={vegMode}
-          onToggleVeg={isGrocery ? undefined : () => onToggleVeg?.()}
-        />
-        {!searching && (
+        <View onLayout={e => setSearchY(e.nativeEvent.layout.y)}>
+          <SearchRow
+            query={searchQuery}
+            onQuery={setSearchQuery}
+            onSubmit={submitSearch}
+            hints={hints}
+            vegMode={vegMode}
+            onToggleVeg={toggleVeg}
+            inputRef={input}
+          />
+        </View>
+        {/* Keeps the place of the banner, so the page does not jump when it arrives. */}
+        {!searching && loading && !isGrocery && expectBanner && (
+          <View style={[styles.bannerGap, styles.bannerWait]}><View style={styles.bannerWaitTitle} /><View style={styles.bannerWaitText} /></View>
+        )}
+        {!searching && !loading && (
           <>
-            {banners.length > 0 ? <View style={styles.bannerGap}><BannerCarousel banners={banners} onAction={handleAction} /></View> : <View style={{ height: 14 }} />}
-            {tileSections.map((section, i) => <PromoTiles key={i} section={section} onAction={handleAction} />)}
+            {shortcuts.length > 0 && <ShortcutRow shortcuts={shortcuts} selected={Math.min(selectedShortcut, shortcuts.length - 1)} onPress={handleShortcut} />}
+            {banners.length > 0 && <View style={styles.bannerGap}><BannerCarousel banners={banners} onAction={handleAction} /></View>}
           </>
         )}
       </View>
 
-      {searching ? (
-        <SearchResults search={search} vegMode={vegMode} facts={facts} onSelectOutlet={onSelectOutlet} onRetry={submitSearch} />
-      ) : (
-        <>
-          {notServiceable && (
-            <View style={styles.outOfArea} accessibilityRole="alert">
-              <Ionicons name="location-outline" size={22} color="#8C3A1C" />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.outOfAreaTitle}>We don’t deliver here yet</Text>
-                <Text style={styles.outOfAreaText}>Fleet24 currently delivers in {serviceAreas}.</Text>
-              </View>
-              <TouchableOpacity onPress={openAddressPicker} accessibilityRole="button" style={styles.outOfAreaBtn}>
-                <Text style={styles.outOfAreaBtnText}>Change</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-          {vegMode && (
-            <View style={styles.vegNote}>
-              <View style={styles.vegMark}><View style={styles.vegDot} /></View>
-              <Text style={styles.vegNoteText}>Veg mode: showing kitchens with veg dishes.</Text>
-              <TouchableOpacity onPress={() => onToggleVeg?.()} accessibilityRole="button"><Text style={styles.link}>Turn off</Text></TouchableOpacity>
-            </View>
-          )}
-
-          {!isGrocery && <View style={styles.railBlock} onLayout={e => { railY.current = e.nativeEvent.layout.y; }}>
-            {railSection?.title ? <Text style={styles.blockTitle}>{railSection.title}</Text> : null}
-            <OfferFilterPills tabs={railTabs} active={activeRailTab} onChange={index => {
-              setRailTab(index);
-              if (railTabs[index].filter === 'all') { clearFilters(); setOpenOnly(false); }
-            }} />
-            {!railOutlets(baseOutlets, railTabs[activeRailTab].filter).length && <Text style={styles.railNotice}>{RAIL_EMPTY[railTabs[activeRailTab].filter]} Explore kitchens near you.</Text>}
-            <DealRail
-              outlets={filteredRail.length ? filteredRail : fallbackRail.slice(0, 10)}
-              facts={facts}
-              onSelectOutlet={outlet => onSelectOutlet(outlet)}
-              emptyText={RAIL_EMPTY[railTabs[activeRailTab].filter]}
-            />
-          </View>}
-
-          {!isGrocery && isAuthenticated && favourites.length > 0 && (
-            <View style={styles.block}>
-              <Text style={styles.blockTitle}>Your favourites</Text>
-              <DealRail outlets={favourites} facts={facts} onSelectOutlet={outlet => onSelectOutlet(outlet)} emptyText="" />
-            </View>
-          )}
-          {favoritesError ? <Text style={styles.inlineError}>{favoritesError}</Text> : null}
-
-          {categorySections.length > 0 ? (
-            <CuisineCircles sections={categorySections} onAction={handleAction} />
-          ) : !isGrocery && categories.length > 0 && (
-            <CuisineCircles
-              sections={categories.slice(0, 12).map(category => ({
-                kind: 'category' as const,
-                title: category.name,
-                image: `asset:${fallbackArt(category.name)}`,
-                targets: [{ type: 'category' as const, id: category.id, name: category.name }],
-                cards: [],
-              }))}
-              onAction={handleAction}
-              onPressSection={section => {
-                const target = section.targets[0];
-                if (target) handleCategory(target.id, section.title);
-              }}
-            />
-          )}
-
-          {sections.filter(s => s.kind === 'row').map((section, i) => {
-            const cards = vegMode
-              ? section.cards.filter(card => (card.dish ? card.dish.isVeg !== false : vegByOutlet[card.outlet.id]?.hasVeg !== false))
-              : section.cards;
-            return <CuratedRow key={i} section={section} cards={cards} facts={facts} onSelectOutlet={onSelectOutlet} />;
-          })}
-
-          <View style={styles.listHeader} onLayout={e => { listY.current = e.nativeEvent.layout.y; }}>
-            <Text style={styles.listTitle}>{words.listTitle}</Text>
-          </View>
-          <View style={styles.chips}>
-            <TouchableOpacity style={[styles.chip, openOnly && styles.chipOn]} onPress={() => setFiltersVisible(true)} accessibilityRole="button" accessibilityLabel={openOnly ? 'Filters, 1 active' : 'Filters'}>
-              <Ionicons name="options-outline" size={14} color={openOnly ? home.accent : home.ink} />
-              <Text style={[styles.chipText, openOnly && styles.chipTextOn]}>Filter{openOnly ? ' (1)' : ''}</Text>
-            </TouchableOpacity>
-            {isAuthenticated && (
-              <TouchableOpacity style={[styles.chip, favouritesOnly && styles.chipOn]} onPress={() => setFavouritesOnly(v => !v)} accessibilityRole="button" accessibilityState={{ selected: favouritesOnly }}>
-                <Ionicons name={favouritesOnly ? 'heart' : 'heart-outline'} size={14} color={favouritesOnly ? home.accent : home.ink} />
-                <Text style={[styles.chipText, favouritesOnly && styles.chipTextOn]}>Favourites</Text>
-              </TouchableOpacity>
-            )}
-            {filterActive && !favouritesOnly && (
-              <TouchableOpacity style={[styles.chip, styles.chipOn]} onPress={clearFilters} accessibilityRole="button" accessibilityLabel={`Showing ${filterName}. Clear`}>
-                <Text style={[styles.chipText, styles.chipTextOn]}>{filterName}</Text>
-                <Ionicons name="close" size={14} color={home.accent} />
-              </TouchableOpacity>
-            )}
-          </View>
-          {!hasError && <Text style={styles.listCount}>{openCount} {openCount === 1 ? words.shop : words.shops} ready to deliver</Text>}
-        </>
-      )}
+      {searching
+        ? <SearchResults search={search} vegMode={vegMode} facts={facts} onSelectOutlet={openOutlet} onRetry={submitSearch} />
+        : loading ? <HomeSkeleton cuisines={!isGrocery} />
+        : !failed && body}
     </View>
   );
 
-  const emptyList = hasError ? (
-    <View style={styles.empty}>
-      <Text style={styles.emptyTitle}>Couldn’t load {words.shops}</Text>
-      <TouchableOpacity accessibilityRole="button" onPress={onRefresh} style={styles.retry}>
-        <Text style={styles.retryText}>{isRefreshing ? 'Retrying…' : 'Try again'}</Text>
-      </TouchableOpacity>
-    </View>
+  const emptyList = failed ? (
+    <ScreenEmptyState
+      compact
+      tone="error"
+      icon={failure === 'offline' ? 'cloud-offline-outline' : 'alert-circle-outline'}
+      title={failure === 'offline' ? 'No internet connection' : 'Something went wrong'}
+      subtitle={failure === 'offline' ? 'Check your network and try again.' : 'It’s not you. Please try again.'}
+      action={isRefreshing ? 'Trying…' : 'Try again'}
+      onPress={onRefresh}
+    />
+  ) : nothingHere && notServiceable ? undefined : nothingHere && !location ? (
+    <ScreenEmptyState
+      compact
+      icon="location-outline"
+      title="Set delivery location"
+      subtitle={`See which ${words.shops} deliver to your door.`}
+      action={isAuthenticated ? 'Add address' : 'Sign in'}
+      onPress={openAddressPicker}
+    />
   ) : (
-    <View style={styles.empty}>
-      <Text style={styles.emptyTitle}>{favouritesOnly ? 'No favourites here yet' : filterActive || openOnly || vegMode ? `No matching ${words.shops}` : `No ${words.shops} at this address`}</Text>
-      <Text style={styles.emptySubtitle}>
-        {favouritesOnly ? words.favouritesHint : vegMode ? 'Veg mode is on. Turn it off to see every kitchen.' : filterActive || openOnly ? `Clear your filters to explore more ${words.shops}.` : `Try another delivery address to find ${words.shops} serving your area.`}
-      </Text>
-      {filterActive || openOnly ? (
-        <TouchableOpacity accessibilityRole="button" onPress={() => { clearFilters(); setOpenOnly(false); }} style={styles.retry}>
-          <Text style={styles.retryText}>Clear filters</Text>
-        </TouchableOpacity>
-      ) : vegMode ? (
-        <TouchableOpacity accessibilityRole="button" onPress={() => onToggleVeg?.()} style={styles.retry}><Text style={styles.retryText}>Show all food</Text></TouchableOpacity>
-      ) : !favouritesOnly ? (
-        <TouchableOpacity accessibilityRole="button" onPress={openAddressPicker} style={styles.retry}><Text style={styles.retryText}>Change delivery address</Text></TouchableOpacity>
-      ) : null}
-    </View>
+    <ScreenEmptyState
+      compact
+      icon={favouritesOnly ? 'heart-outline' : filterActive || openOnly || vegMode ? 'options-outline' : 'location-outline'}
+      title={favouritesOnly ? 'No favourites here yet' : filterActive || openOnly || vegMode ? `No matching ${words.shops}` : `No ${words.shops} at this address`}
+      subtitle={favouritesOnly ? words.favouritesHint
+        : filterActive || openOnly ? `Clear your filters to see more ${words.shops}.`
+        : vegMode ? 'Veg mode is on. Turn it off to see every restaurant.'
+        : `Try another delivery address to find ${words.shops} serving your area.`}
+      {...(filterActive || openOnly ? { action: 'Clear filters', onPress: () => { clearFilters(); setOpenOnly(false); } }
+        : vegMode ? { action: 'Show all food', onPress: () => onToggleVeg?.() }
+        : { action: 'Change address', onPress: openAddressPicker })}
+    />
   );
 
   return (
     <View style={styles.container}>
-      {isLoading || loadedCoordinates !== coordinates ? (
-        <View style={styles.loading}>
-          <ActivityIndicator color={home.accent} size="large" />
-          <Text style={styles.loadingText}>{words.loading}</Text>
-          <View style={{ alignSelf: 'stretch', gap: 18, padding: 22 }} accessibilityElementsHidden>
-            {[0, 1, 2].map(index => <View key={index} style={{ flexDirection: 'row', gap: 14, backgroundColor: '#FFFFFF', padding: 14, borderRadius: 20 }}>
-              <View style={{ width: 86, height: 86, borderRadius: 16, backgroundColor: '#E7EEE8' }} />
-              <View style={{ flex: 1, gap: 12, paddingVertical: 8 }}><View style={{ height: 15, width: '78%', borderRadius: 5, backgroundColor: '#E7EEE8' }} /><View style={{ height: 11, width: '55%', borderRadius: 5, backgroundColor: '#EEF3EF' }} /><View style={{ height: 11, width: '65%', borderRadius: 5, backgroundColor: '#EEF3EF' }} /></View>
-            </View>)}
-          </View>
-        </View>
-      ) : (
-        <FlatList
-          key={columns}
-          ref={list}
-          numColumns={columns}
-          columnWrapperStyle={columns > 1 ? styles.restaurantGridRow : undefined}
-          showsVerticalScrollIndicator={false}
-          data={searching ? [] : listOutlets}
-          keyExtractor={item => item.id}
-          renderItem={({ item }) => <RestaurantListItem outlet={item} width={columns > 1 ? gridCardWidth : undefined} facts={facts} onPress={() => onSelectOutlet(item)} />}
-          ListHeaderComponent={renderHeader()}
-          ListEmptyComponent={searching ? undefined : emptyList}
-          keyboardShouldPersistTaps="handled"
-          onScroll={trackScroll}
-          onMomentumScrollEnd={trackScroll}
-          scrollEventThrottle={100}
-          initialNumToRender={6}
-          contentContainerStyle={styles.listContent}
-          refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor="#FFFFFF" />}
-        />
-      )}
+      <Animated.FlatList
+        key={columns}
+        ref={list}
+        numColumns={columns}
+        columnWrapperStyle={columns > 1 ? styles.restaurantGridRow : undefined}
+        showsVerticalScrollIndicator={false}
+        data={searching || loading || failed ? NO_OUTLETS : listOutlets}
+        keyExtractor={outletKey}
+        renderItem={renderItem}
+        ListHeaderComponent={header}
+        ListEmptyComponent={searching || loading ? undefined : emptyList}
+        keyboardShouldPersistTaps="handled"
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        initialNumToRender={8}
+        maxToRenderPerBatch={6}
+        windowSize={7}
+        contentContainerStyle={styles.listContent}
+        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor={home.onHeader} colors={[home.accent]} />}
+      />
+      <PinnedSearch
+        scrollY={scrollPosition}
+        pinAt={searchY}
+        query={searchQuery}
+        hints={isGrocery ? hints : [DEFAULT_SEARCH_HINT]}
+        onPress={focusSearch}
+        vegMode={vegMode}
+        onToggleVeg={toggleVeg}
+      />
 
       {onViewCart && <CartSummaryBar onPress={onViewCart} />}
-
-      {filtersVisible && (
-        <ExploreFiltersSheet
-          openOnly={openOnly}
-          onClose={() => setFiltersVisible(false)}
-          onApply={next => { setOpenOnly(next); setFiltersVisible(false); }}
-        />
-      )}
 
       <AddressSelectionModal
         visible={isAddressModalVisible}
@@ -513,59 +603,94 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         onUpdateAddress={async (id, changes) => { clearFilters(); return updateAddress(id, changes); }}
         onClose={() => setIsAddressModalVisible(false)}
       />
-      <LaunchingSoonModal feature={launchingFeature} onClose={() => setLaunchingFeature(null)} onExploreFood={() => { setLaunchingFeature(null); handleShortcut(DEFAULT_SHORTCUTS[0], 0); }} />
     </View>
   );
 };
 
+/** Fades in where it stands, without moving. */
+function FadeIn({ onLayout, children }: { onLayout: (y: number) => void; children: React.ReactNode }) {
+  const [opacity] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    Animated.timing(opacity, { toValue: 1, duration: CONTENT_FADE, useNativeDriver: motion.native }).start();
+  }, [opacity]);
+  return <Animated.View style={{ opacity }} onLayout={e => onLayout(e.nativeEvent.layout.y)}>{children}</Animated.View>;
+}
+
+/** The first rows arrive one after another; later ones are simply there. */
+function RiseIn({ index, play, children }: { index: number; play: boolean; children: React.ReactNode }) {
+  const reduced = useReducedMotion();
+  const [rises] = useState(() => play && !entrancePlayed && index < motion.stagger.max);
+  const [progress] = useState(() => new Animated.Value(rises ? 0 : 1));
+  useEffect(() => {
+    if (!rises) return;
+    if (reduced) { progress.setValue(1); return; }
+    Animated.timing(progress, { toValue: 1, duration: motion.duration.screen, delay: index * motion.stagger.step, easing: motion.easing.out, useNativeDriver: motion.native }).start();
+  }, [rises, reduced, index, progress]);
+  return (
+    <Animated.View style={{ opacity: progress, transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [motion.distance.rise, 0] }) }] }}>
+      {children}
+    </Animated.View>
+  );
+}
+
+function FilterChip({ label, on, onPress, accessibilityLabel }: { label: string; on: boolean; onPress: () => void; accessibilityLabel?: string }) {
+  return (
+    <TouchableOpacity style={[styles.chip, on && styles.chipOn]} onPress={onPress} hitSlop={4} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={accessibilityLabel}>
+      <Text style={[styles.chipText, on && styles.chipTextOn]} numberOfLines={1}>{label}</Text>
+      {on && <Ionicons name="close" size={16} color={home.accent} />}
+    </TouchableOpacity>
+  );
+}
+
 const G = home.gutter;
 
 const styles = appStyles({
-  container: { flex: 1, backgroundColor: home.page },
+  container: { flex: 1, backgroundColor: home.page, overflow: 'hidden' },
   listContent: { paddingBottom: 96, backgroundColor: home.page },
-  restaurantGridRow: { paddingHorizontal: home.gutter, gap: 16, marginTop: 18, marginBottom: 8 },
+  restaurantGridRow: { paddingHorizontal: G, gap: 16, marginBottom: 16 },
   navy: {
     backgroundColor: home.headerMid,
     backgroundImage: headerGradient,
-    borderBottomLeftRadius: 20,
-    borderBottomRightRadius: 20,
-    paddingBottom: 10,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+    paddingBottom: 16,
     overflow: 'hidden',
   },
-  bannerGap: { marginTop: 6 },
-  railNotice: { color: home.muted, fontSize: 11, marginHorizontal: G, marginTop: 8, marginBottom: -10 },
-  railBlock: { marginTop: 24 },
-  block: { marginTop: 22 },
-  blockTitle: { color: home.ink, fontSize: 17, fontFamily: 'HomeBold', fontWeight: '800', letterSpacing: -0.3, marginHorizontal: G, marginBottom: 12 },
-  inlineError: { color: '#9A2A16', fontSize: 13, marginHorizontal: G, marginTop: 8 },
+  bannerGap: { marginTop: 8 },
+  bannerWait: { height: BANNER_HEIGHT, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  bannerWaitTitle: { width: 180, height: 20, borderRadius: 8, backgroundColor: home.cardBorder },
+  bannerWaitText: { width: 110, height: 12, borderRadius: 6, backgroundColor: home.cardBorder },
+  block: { marginTop: 24 },
+  blockTitle: { color: home.ink, fontSize: 20, lineHeight: 26, fontWeight: '800', letterSpacing: -0.3, marginHorizontal: G },
+  inlineError: { color: colors.error, fontSize: 13, marginHorizontal: G, marginTop: 8 },
 
-  outOfArea: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: G, marginTop: 16, padding: 14, borderRadius: 16, backgroundColor: '#FDF3EC' },
-  outOfAreaTitle: { fontSize: 15, fontFamily: 'HomeBold', fontWeight: '800', color: '#8C3A1C' },
-  outOfAreaText: { fontSize: 13, color: '#5C4033', marginTop: 2 },
+  staleNote: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: G, marginTop: 16, paddingLeft: 12, borderRadius: 14, backgroundColor: colors.warningSurface },
+  staleText: { flex: 1, color: colors.warningText, fontSize: 13, lineHeight: 18, fontWeight: '600', paddingVertical: 10 },
+  staleButton: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' },
+  staleButtonText: { color: colors.warningText, fontSize: 14, fontWeight: '800' },
+
+  setAddress: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: G, marginTop: 16, padding: 12, borderRadius: 18, borderWidth: 1, borderColor: home.hairline, backgroundColor: home.accentSoft },
+  setAddressIcon: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: home.sheet },
+  setAddressCopy: { flex: 1, minWidth: 0 },
+  setAddressTitle: { color: home.ink, fontSize: 16, lineHeight: 21, fontWeight: '800' },
+  setAddressText: { color: home.muted, fontSize: 13, lineHeight: 18, marginTop: 2 },
+
+  outOfArea: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: G, marginTop: 16, padding: 14, borderRadius: 18, backgroundColor: colors.accentLight },
+  outOfAreaTitle: { fontSize: 16, lineHeight: 21, fontWeight: '800', color: colors.accentText },
+  outOfAreaText: { fontSize: 13, lineHeight: 18, color: home.ink, marginTop: 2 },
   outOfAreaBtn: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' },
-  outOfAreaBtnText: { fontSize: 14, fontFamily: 'HomeBold', fontWeight: '800', color: '#8C3A1C' },
+  outOfAreaBtnText: { fontSize: 14, fontWeight: '800', color: colors.accentText },
 
-  vegNote: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: G, marginTop: 14, padding: 10, borderRadius: 12, backgroundColor: '#EAF7EF' },
+  vegNote: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: G, marginTop: 16, padding: 12, borderRadius: 14, backgroundColor: home.accentSoft },
   vegMark: { width: 14, height: 14, borderWidth: 1.5, borderColor: home.veg, borderRadius: 2, alignItems: 'center', justifyContent: 'center' },
   vegDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: home.veg },
-  vegNoteText: { flex: 1, color: '#16472A', fontSize: 13, fontFamily: 'HomeMedium', fontWeight: '600' },
-  link: { color: home.accent, fontSize: 13, fontFamily: 'HomeBold', fontWeight: '800', padding: 4 },
+  vegNoteText: { flex: 1, color: home.ink, fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  link: { color: home.accent, fontSize: 13, fontWeight: '800' },
 
-  listHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: G, marginTop: 28 },
-  rule: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: '#C9CAD0' },
-  listTitle: { color: home.ink, fontSize: 23, lineHeight: 30, fontFamily: 'HomeBold', fontWeight: '800', letterSpacing: -0.6 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginHorizontal: G, marginTop: 14 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 34, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: home.hairline, backgroundColor: '#FFFFFF' },
+  listTitle: { color: home.ink, fontSize: 20, lineHeight: 26, fontWeight: '800', letterSpacing: -0.3, marginHorizontal: G, marginTop: 24 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginHorizontal: G, marginTop: 12, marginBottom: 16 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 40, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: home.hairline, backgroundColor: home.sheet },
   chipOn: { borderColor: home.accent, backgroundColor: home.accentSoft },
-  chipText: { color: home.ink, fontSize: 13, fontFamily: 'HomeBold', fontWeight: '700' },
+  chipText: { color: home.ink, fontSize: 14, fontWeight: '600' },
   chipTextOn: { color: home.accent },
-  listCount: { color: '#65736B', fontSize: 12, lineHeight: 18, fontFamily: 'HomeRegular', marginHorizontal: G, marginTop: 10, marginBottom: 12 },
-
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
-  loadingText: { fontSize: 14, color: home.muted },
-  empty: { paddingVertical: 32, alignItems: 'center', paddingHorizontal: G, gap: 8 },
-  emptyTitle: { fontSize: 16, fontFamily: 'HomeBold', fontWeight: '800', color: home.ink },
-  emptySubtitle: { fontSize: 13, color: home.muted, textAlign: 'center' },
-  retry: { backgroundColor: home.accent, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10, marginTop: 4 },
-  retryText: { color: '#FFFFFF', fontSize: 13, fontFamily: 'HomeBold', fontWeight: '800' },
 });
