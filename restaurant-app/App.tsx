@@ -100,7 +100,7 @@ const MainNavigator: React.FC = () => {
   ];
 
   return (
-    <SafeAreaView style={[styles.container, isWide && styles.railLayout]} edges={['top', 'left', 'right', 'bottom']}>
+    <SafeAreaView style={[styles.container, isWide && styles.railLayout]} edges={isWide ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']}>
       {!isWide && <StatusBar style="light" />}
       {/* Desktop / Tablet Header Nav (Rendered on wide screens) */}
       {isWide && (
@@ -171,6 +171,7 @@ const MainNavigator: React.FC = () => {
 
       {/* Mobile Bottom Navigation Bar (Rendered on screens < 768px) */}
       {!isWide && (
+        <SafeAreaView edges={['bottom']} style={styles.bottomNavArea}>
         <View style={styles.bottomNav}>
           {navItems.map((tab) => {
             const isActive = currentTab === tab.key;
@@ -183,7 +184,8 @@ const MainNavigator: React.FC = () => {
                 accessibilityRole="tab"
                 accessibilityState={{ selected: isActive }}
               >
-                <View style={[styles.navIconContainer, isActive && styles.navIconActive]}>
+                {/* Android draws a background added later without its round corners, so the chosen tab gets a new view. */}
+                <View key={isActive ? 'on' : 'off'} style={[styles.navIconContainer, isActive && styles.navIconActive]}>
                   <Ionicons
                     name={isActive ? tab.iconActive : tab.icon}
                     size={20}
@@ -203,6 +205,7 @@ const MainNavigator: React.FC = () => {
             );
           })}
         </View>
+        </SafeAreaView>
       )}
     </SafeAreaView>
   );
@@ -291,6 +294,7 @@ const styles = appStyles({
   desktopTabBtnActive: { backgroundColor: colors.surfaceGreen },
   desktopTabLabel: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
   desktopTabLabelActive: { color: colors.primary, fontWeight: '800' },
+  bottomNavArea: { backgroundColor: colors.surface },
   bottomNav: {
     flexDirection: 'row',
     minHeight: 62,
