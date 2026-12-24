@@ -25,8 +25,8 @@ const splash = () => renderer.root.findByProps({ accessibilityLabel: 'Fleet24 is
 beforeEach(() => { jest.useFakeTimers(); mockReduced = false; });
 afterEach(() => { act(() => renderer?.unmount()); jest.useRealTimers(); });
 describe('3D startup lifecycle', () => {
-  it('allows a full riding cycle before leaving a ready app', () => {
-    render(true); tick(1699); expect(splash().props.pointerEvents).toBe('auto');
+  it('shows a short ride before leaving a ready app', () => {
+    render(true); tick(999); expect(splash().props.pointerEvents).toBe('auto');
     tick(1); expect(splash().props.pointerEvents).toBe('none');
     tick(800); expect(renderer.toJSON()).toBeNull();
   });
@@ -45,4 +45,16 @@ describe('3D startup lifecycle', () => {
     render(false); act(() => renderer.unmount());
     expect(jest.getTimerCount()).toBe(0);
   });
+});
+
+it('describes the picture it ships: every pose has a cell, and the picture has that size', () => {
+  const { readFileSync } = jest.requireActual('node:fs');
+  const folder = expect.getState().testPath!.replace(/src[\\/].*$/, 'assets/illustrations/rider');
+  const cycle = JSON.parse(readFileSync(`${folder}/rider-cycle.json`, 'utf8'));
+  const picture = readFileSync(`${folder}/rider-cycle.webp`);
+  expect(cycle.frames).toBe(cycle.columns * cycle.rows);
+  expect(picture.length).toBe(cycle.atlasBytes);
+  // VP8X header: width and height less one, three bytes each.
+  expect(picture.readUIntLE(24, 3) + 1).toBe(cycle.columns * cycle.cellPixels);
+  expect(picture.readUIntLE(27, 3) + 1).toBe(cycle.rows * cycle.cellPixels);
 });

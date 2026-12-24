@@ -41,6 +41,8 @@ import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { EatListProvider } from './src/context/EatListContext';
 import { EatListScreen } from './src/screens/EatListScreen';
 import { StartupSplash } from './src/components/motion/StartupSplash';
+import { select } from './src/utils/haptics';
+import { holdNativeSplash } from './src/utils/nativeSplash';
 import { CartProvider, useCart } from './src/context/CartContext';
 import { DeliveryLocationProvider } from './src/context/DeliveryLocationContext';
 import { colors } from './src/theme/tokens';
@@ -67,6 +69,8 @@ import { ScreenTransition } from './src/components/motion/ScreenTransition';
 import { TwoCartsContext } from './src/components/CartSummaryBar';
 import { ConfirmSheetHost } from './src/components/ui/ConfirmSheet';
 import { showToast, ToastHost } from './src/components/ui/Toast';
+
+holdNativeSplash();
 
 /** Tab bar plus cart bar, so a toast covers neither. */
 const TAB_BAR_HEIGHT = 64;
@@ -280,6 +284,7 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
                   key={id}
                   style={styles.navTab}
                   onPress={() => {
+                    select();
                     if (id === 'cart') openCart(vertical);
                     // Home's own tab, pressed while on Home, clears its filters and goes to the top.
                     else if (id === 'home' && onHome) setNavigationRequest({ action: 'food', sequence: Date.now() });

@@ -1,11 +1,15 @@
 import { appStyles } from '../../theme/appStyles';
 import React, { useState } from 'react';
-import { Image, ImageStyle, StyleProp, StyleSheet, View } from 'react-native';
+import { StyleProp, StyleSheet, View } from 'react-native';
+import { Image, type ImageStyle } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { HOME_ART, HomeArtKey } from '../../theme/homeArt';
 import { resolveImage } from '../../utils/imageRef';
 import { home } from '../../theme/homeTheme';
 import { useSection } from '../../context/SectionContext';
+
+/** Milliseconds a downloaded photo takes to fade in. */
+const FADE = 150;
 
 /**
  * Image with a fixed fallback order so the app never shows a broken image:
@@ -44,7 +48,10 @@ function HomeImageContent({ source, fallback, alt, style, fit = 'cover', icon }:
     <Image
       source={src}
       style={[styles.fill, style]}
-      resizeMode={fit}
+      contentFit={fit}
+      cachePolicy="memory-disk"
+      // Bundled art is there at once; only a download fades in.
+      transition={typeof src === 'number' ? 0 : FADE}
       accessible={Boolean(alt)}
       accessibilityLabel={alt}
       alt={alt}

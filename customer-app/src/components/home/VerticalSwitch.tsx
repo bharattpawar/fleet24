@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { appStyles } from '../../theme/appStyles';
 import { home } from '../../theme/homeTheme';
 import { motion, useReducedMotion } from '../../theme/motion';
+import { select } from '../../utils/haptics';
 import type { Vertical } from '../../hooks/useHomeVertical';
 
 const OPTIONS: { id: Vertical; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
@@ -50,7 +51,7 @@ export function VerticalSwitch({ value, onChange }: { value: Vertical; onChange:
               key={id}
               // Until the track is measured there is no pill to show the choice.
               style={[styles.option, selected && optionWidth === 0 && styles.optionOn]}
-              onPress={() => { if (!selected) onChange(id); }}
+              onPress={() => { if (!selected) { select(); onChange(id); } }}
               accessibilityRole="tab"
               accessibilityLabel={`${label} section`}
               accessibilityState={{ selected }}

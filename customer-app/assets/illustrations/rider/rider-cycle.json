@@ -1,9 +1,9 @@
 {
-  "frames": 48,
-  "columns": 8,
-  "rows": 6,
-  "cellPixels": 480,
+  "frames": 24,
+  "columns": 6,
+  "rows": 4,
+  "cellPixels": 320,
   "durationMs": 1500,
   "renderer": "Three.js 0.187.0; original articulated Fleet24 meshes",
-  "atlasBytes": 1046496
+  "atlasBytes": 491362
 }

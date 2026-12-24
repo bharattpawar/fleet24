@@ -19,6 +19,7 @@ import { SearchBar } from '../ui/SearchBar';
 import { motion, useReducedMotion } from '../../theme/motion';
 import { colors } from '../../theme/tokens';
 import { useIsActive } from '../../navigation/LayerStack';
+import { select } from '../../utils/haptics';
 import { useSection } from '../../context/SectionContext';
 import { sectionWording } from '../../utils/sectionWording';
 
@@ -155,7 +156,7 @@ export function VegSwitch({ on, onToggle, compact, outlined }: { on: boolean; on
   return (
     <TouchableOpacity
       style={[styles.vegCard, compact && styles.pinnedBox, outlined && styles.vegOutlined]}
-      onPress={onToggle}
+      onPress={() => { select(); onToggle(); }}
       accessibilityRole="switch"
       accessibilityState={{ checked: on }}
       accessibilityLabel="Veg only"
