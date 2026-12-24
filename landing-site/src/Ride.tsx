@@ -1,167 +1,251 @@
 import { useEffect, useRef } from 'react';
-import { prefersReducedMotion } from './motion';
+import { drawCyclist, LAMP, project, type Pose } from './cyclist';
+import { clamp01, prefersReducedMotion } from './motion';
 
 /*
- * The closing scene: a delivery cyclist circles the wordmark on a ring road, passing in front of
- * the letters and then behind them. Original drawing; the only words on it are our own.
+ * The last delivery. In the dark, a headlight passes behind the wordmark; the rider rounds the F,
+ * his light switches the letters on one by one, and he stops with a foot down. It plays once each
+ * time the scene comes into view. With reduced motion only the finished frame is drawn.
  */
 
-const LAP_MS = 9000;
-const PARKED = 2.05; // where the rider stands (radians) when motion is reduced: front right
+const WORD = [...'Fleet24'];
+const INK = '#07130d';
+const LIME = '217, 240, 120';
+const GLOW = '246, 255, 208';
 
-// The road, in percent of its box. The near side is wider than the far side.
-const OUTER = { cx: 50, cy: 50, rx: 50, ry: 50 };
-const INNER = { cx: 50, cy: 46, rx: 41.5, ry: 34 };
-const LANE = {
-  cx: 50,
-  rx: (OUTER.rx + INNER.rx) / 2,
-  cy: (OUTER.cy + INNER.cy) / 2,
-  ry: (OUTER.ry + INNER.ry) / 2,
-};
+const FAR = 0.7; // size behind the word, compared with in front of it
+const FPS = 120; // steps per second in the planned ride
+const BEHIND = 2;
+const TURN = 1.3;
+const BRAKE = 1.2;
+const STAND = 0.6;
+const REACH = 2.2; // how far ahead of the lamp a letter switches on, in rider units
 
-// Bicycle and body joints, in the drawing's own units.
-const HIP = { x: 83, y: 92 };
-const CRANK = { x: 95, y: 152, r: 13 };
-const THIGH = 39;
-const SHIN = 40;
+type Step = { x: number; y: number; scale: number; pose: Pose; front: boolean };
 
-/** Hip to knee to pedal for a crank angle; the knee always bends forwards. */
-function leg(angle: number) {
-  const foot = { x: CRANK.x + CRANK.r * Math.cos(angle), y: CRANK.y + CRANK.r * Math.sin(angle) };
-  const dx = foot.x - HIP.x;
-  const dy = foot.y - HIP.y;
-  const d = Math.min(Math.hypot(dx, dy), THIGH + SHIN - 0.5);
-  const along = (THIGH * THIGH - SHIN * SHIN + d * d) / (2 * d);
-  const out = Math.sqrt(Math.max(0, THIGH * THIGH - along * along));
-  const knee = { x: HIP.x + (along * dx + out * dy) / d, y: HIP.y + (along * dy - out * dx) / d };
-  const p = (n: number) => n.toFixed(1);
-  return {
-    limb: `M${HIP.x} ${HIP.y}L${p(knee.x)} ${p(knee.y)}L${p(foot.x)} ${p(foot.y - 5)}`,
-    shoe: `M${p(foot.x - 5)} ${p(foot.y - 2)}h13`,
-    crank: `M${CRANK.x} ${CRANK.y}L${p(foot.x)} ${p(foot.y)}`,
+type Stage = { width: number; wordLeft: number; baseline: number; ground: number; rest: number; unit: number };
+
+/** The whole ride, one entry per 1/120 s, so any frame can be drawn on its own. */
+function plan({ width, wordLeft, baseline, ground, rest, unit }: Stage): Step[] {
+  const start = width + 1.4 * unit;
+  const facing = wordLeft * 0.5; // where he looks straight at us, clear of the F
+  const speed = (start - facing) / (BEHIND + TURN / Math.PI);
+  const radius = (speed * TURN) / Math.PI;
+  const left = facing + radius;
+  const cruise = speed * 1.15;
+  const distance = rest - left;
+  const brake = Math.min(BRAKE, (2 * distance) / cruise);
+  const steady = distance / cruise - brake / 2;
+  const stop = BEHIND + TURN + steady + brake;
+
+  const steps: Step[] = [];
+  let rolled = 0;
+  let coasting = 0;
+  for (let i = 0; i <= Math.ceil((stop + STAND) * FPS); i++) {
+    const t = i / FPS;
+    let x: number;
+    let y = baseline;
+    let scale = unit * FAR;
+    let heading = -Math.PI;
+    let lean = 0;
+    if (t < BEHIND) {
+      x = start - speed * t;
+    } else if (t < BEHIND + TURN) {
+      const a = ((t - BEHIND) / TURN) * Math.PI;
+      const near = (1 - Math.cos(a)) / 2;
+      x = left - radius * Math.sin(a);
+      y = baseline + (ground - baseline) * near;
+      scale = unit * (FAR + (1 - FAR) * near);
+      heading = -Math.PI + a;
+      lean = -0.1 * Math.sin(a);
+    } else {
+      const f = t - BEHIND - TURN;
+      const b = Math.min(brake, Math.max(0, f - steady));
+      x = left + cruise * Math.min(f, steady) + cruise * (b - (b * b) / (2 * brake));
+      y = ground;
+      scale = unit;
+      heading = 0;
+    }
+    const last = steps[i - 1];
+    if (last) rolled += Math.hypot(x - last.x, y - last.y) / scale;
+    if (t < stop - brake) coasting = rolled; // he stops pedalling before he brakes
+    const s = clamp01((t - stop + 0.15) / 0.5);
+    steps.push({
+      x, y, scale,
+      front: heading > -Math.PI / 2,
+      pose: { heading, lean, rolled, crank: Math.min(rolled, coasting), stand: s * s * (3 - 2 * s) },
+    });
+  }
+  // Pedalling ends with the right pedal back, ready for that foot to come down.
+  steps.forEach(({ pose }) => { pose.crank = Math.PI + (pose.crank - coasting) * 0.95; });
+  return steps;
+}
+
+/** A soft round light, drawn once and then only stretched: building gradients every frame is slow. */
+const HOT = [[0, 1], [0.12, 0.37], [0.4, 0.085], [1, 0]]; // a small hot point
+const SOFT = [[0, 1], [0.28, 0.72], [0.55, 0.32], [0.8, 0.07], [1, 0]];
+const sprites = new Map<string, HTMLCanvasElement>();
+function sprite(rgb: string) {
+  let c = sprites.get(rgb);
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const ctx = c.getContext('2d')!;
+    const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    // close to an inverse-square fall-off, so there is no visible edge
+    for (const [stop, a] of (rgb === GLOW ? HOT : SOFT)) g.addColorStop(stop, `rgba(${rgb}, ${a})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+    sprites.set(rgb, c);
+  }
+  return c;
+}
+function glow(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, rgb: string, alpha: number) {
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(sprite(rgb), x - rx, y - ry, 2 * rx, 2 * ry);
+  ctx.globalAlpha = 1;
+}
+
+function paint(ctx: CanvasRenderingContext2D, { x, y, scale, pose }: Step) {
+  const { heading } = pose;
+  const point = (px: number, py: number): [number, number] => {
+    const [a, b] = project([px, py, 0], heading, pose.lean);
+    return [a * scale, b * scale];
   };
+  const side = Math.abs(Math.cos(heading));
+  const towards = Math.max(0, -Math.sin(heading));
+  const lamp = point(LAMP[0], LAMP[1]);
+  ctx.save();
+  ctx.translate(x, y);
+
+  // The beam: three nested wedges make a soft edge. Then the light it leaves on the ground.
+  const far = LAMP[0] + 5.2;
+  const tip = point(far, 0.9);
+  for (const [top, bottom, alpha] of [[1.95, -0.1, 0.1], [1.7, 0.1, 0.12], [1.45, 0.4, 0.14]]) {
+    const beam = ctx.createLinearGradient(lamp[0], lamp[1], tip[0], tip[1]);
+    beam.addColorStop(0, `rgba(${GLOW}, ${alpha * side})`);
+    beam.addColorStop(1, `rgba(${GLOW}, 0)`);
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(...lamp);
+    ctx.lineTo(...point(far, top));
+    ctx.lineTo(...point(far, bottom));
+    ctx.closePath();
+    ctx.fill();
+  }
+  const pool = point(LAMP[0] + 2.4, 0);
+  glow(ctx, pool[0], pool[1], (0.9 + 1.7 * side) * scale, 0.2 * scale, GLOW, 0.2 * side);
+
+  // Tyres touch the ground
+  for (const wheel of [-1, 1.05]) {
+    const [cx, cy] = point(wheel, 0);
+    glow(ctx, cx, cy, 0.55 * scale, 0.09 * scale, '0, 0, 0', 0.8);
+  }
+
+  const edge = Math.max(1, scale * 0.02);
+  drawCyclist(ctx, pose, scale, INK, { colour: `rgb(${LIME})`, x: edge * (Math.cos(heading) >= 0 ? 1 : -1) * Math.max(0.35, side), y: -edge });
+
+  // The lamp itself, and the flare as it swings past us
+  const flare = (0.5 + 1.2 * towards ** 4) * scale;
+  glow(ctx, lamp[0], lamp[1], flare, flare, GLOW, 0.95);
+  ctx.fillStyle = `rgb(${GLOW})`;
+  ctx.beginPath();
+  ctx.arc(lamp[0], lamp[1], (0.06 + 0.07 * towards) * scale, 0, 2 * Math.PI);
+  ctx.fill();
+  ctx.restore();
 }
-
-const START = { near: leg(0.6), far: leg(0.6 + Math.PI) };
-
-function Wheel({ x }: { x: number }) {
-  return (
-    <g transform={`translate(${x} 152)`}>
-      <circle r="33" className="bike__tyre" />
-      <g data-wheel>
-        {[0, 30, 60, 90, 120, 150].map((a) => (
-          <path key={a} d="M-31 0H31" transform={`rotate(${a})`} className="bike__spoke" />
-        ))}
-      </g>
-      <circle r="4" className="bike__hub" />
-    </g>
-  );
-}
-
-function Cyclist() {
-  return (
-    <svg className="cyclist" viewBox="0 0 200 190" aria-hidden="true">
-      <g data-leg="far" className="cyclist__far">
-        <path data-part="crank" d={START.far.crank} className="bike__crank" />
-        <path data-part="limb" d={START.far.limb} className="cyclist__leg" />
-        <path data-part="shoe" d={START.far.shoe} className="cyclist__shoe" />
-      </g>
-      <Wheel x={45} />
-      <Wheel x={155} />
-      <path className="bike__frame" d="M45 152L80 108L95 152ZM80 108L133 103M95 152L135 112M130 93L155 152" />
-      <path className="bike__bar" d="M130 93L128 86L142 84" />
-      <path className="bike__bar" d="M80 108L77 98" />
-      <path className="bike__saddle" d="M66 97H89" />
-      <circle cx={CRANK.x} cy={CRANK.y} r="8" className="bike__ring" />
-      <g data-body>
-        <path className="cyclist__torso" d="M84 86L108 53" />
-        <g transform="translate(74 48) rotate(-9)">
-          <rect x="-29" y="-29" width="55" height="55" rx="6" className="cyclist__box" />
-          <path d="M-29 -15H26" className="cyclist__lid" />
-          <text data-label x="-1.5" y="16" className="cyclist__label">24</text>
-        </g>
-        <path className="cyclist__neck" d="M111 48L117 36" />
-        <circle cx="120" cy="28" r="11.5" className="cyclist__skin" />
-        <path className="cyclist__helmet" d="M105 26C105 11 117 6 126 9C134 12 138 19 138 24Z" />
-        <path className="cyclist__sleeve" d="M108 54L119 70" />
-        <path className="cyclist__arm" d="M119 70L125 78L140 83" />
-      </g>
-      <g data-leg="near">
-        <path data-part="crank" d={START.near.crank} className="bike__crank" />
-        <path data-part="limb" d={START.near.limb} className="cyclist__leg" />
-        <path data-part="shoe" d={START.near.shoe} className="cyclist__shoe" />
-      </g>
-    </svg>
-  );
-}
-
-const ellipse = (e: typeof OUTER) => ({ cx: e.cx, cy: e.cy, rx: e.rx, ry: e.ry });
 
 export function Ride() {
   const sceneRef = useRef<HTMLDivElement>(null);
-  const riderRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const scene = sceneRef.current;
-    const rider = riderRef.current;
-    if (!scene || !rider) return;
-    const road = scene.querySelector<SVGElement>('.ride__road')!;
-    const turn = rider.querySelector<HTMLElement>('.ride__turn')!;
-    const label = rider.querySelector<SVGElement>('[data-label]')!;
-    const body = rider.querySelector<SVGElement>('[data-body]')!;
-    const wheels = [...rider.querySelectorAll<SVGElement>('[data-wheel]')];
-    const legs = (['near', 'far'] as const).map((side) => ({
-      phase: side === 'near' ? 0 : Math.PI,
-      parts: (['limb', 'shoe', 'crank'] as const).map(
-        (part) => [part, rider.querySelector(`[data-leg="${side}"] [data-part="${part}"]`)!] as const,
-      ),
-    }));
-    let box = { x: 0, y: 0, w: 0, h: 0 };
-
-    const draw = (theta: number, pedal: number) => {
-      const near = Math.sin(theta); // 1 in front of the word, -1 behind it
-      const x = box.x + (box.w * (LANE.cx - LANE.rx * Math.cos(theta))) / 100;
-      const y = box.y + (box.h * (LANE.cy + LANE.ry * near)) / 100;
-      const facing = Math.max(-1, Math.min(1, near * 4)); // swings round at each end of the loop
-      rider.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${(0.8 + 0.2 * near).toFixed(3)})`;
-      rider.style.zIndex = near >= 0 ? '3' : '1';
-      turn.style.transform = `scaleX(${facing.toFixed(3)})`;
-      label.setAttribute('transform', facing < 0 ? 'translate(-3 0) scale(-1 1)' : ''); // keep "24" readable
-      body.setAttribute('transform', `translate(0 ${(Math.sin(pedal * 2) * 0.9).toFixed(2)})`);
-      wheels.forEach((w) => w.setAttribute('transform', `rotate(${((pedal * 2.2 * 180) / Math.PI % 360).toFixed(1)})`));
-      legs.forEach(({ phase, parts }) => {
-        const pose = leg(pedal + phase);
-        parts.forEach(([part, el]) => el.setAttribute('d', pose[part]));
-      });
-    };
-
+    if (!scene) return;
+    const [back, front] = [...scene.querySelectorAll('canvas')].map((c) => c.getContext('2d')!);
+    const letters = [...scene.querySelectorAll<HTMLElement>('.ride__lit > span')];
     const still = prefersReducedMotion();
-    let theta = still ? PARKED : 0.35;
-    let pedal = 0.6;
+    let steps: Step[] = [];
+    let middles: number[] = [];
+    let size = { w: 0, h: 0, dpr: 1 };
+    let at = 0;
     let raf = 0;
-    let last = 0;
-    const tick = (now: number) => {
-      const dt = Math.min(64, last ? now - last : 16);
-      last = now;
-      theta = (theta + (dt / LAP_MS) * 2 * Math.PI) % (2 * Math.PI);
-      pedal += dt * 0.0062;
-      draw(theta, pedal);
-      raf = requestAnimationFrame(tick);
+    let began = 0;
+    let playing = false;
+    let wasFront = false;
+
+    const draw = () => {
+      const step = steps[at];
+      if (!step) return;
+      const ctx = step.front ? front : back;
+      const clear = (c: CanvasRenderingContext2D) => {
+        c.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
+        c.clearRect(0, 0, size.w, size.h);
+      };
+      clear(back);
+      if (step.front || wasFront) clear(front);
+      wasFront = step.front;
+      // Light around him, so the silhouette never sinks into the dark. Always behind the word: it must not dim lit letters.
+      glow(back, step.x, step.y - 1.8 * step.scale, 2.8 * step.scale, 2.4 * step.scale, '45, 110, 80', 0.55);
+      paint(ctx, step);
+      // The light decides which letters are on, never a clock of their own.
+      const reach = step.x + Math.cos(step.pose.heading) * (LAMP[0] + REACH) * step.scale;
+      letters.forEach((l, i) => { if (step.front && reach > middles[i]) l.classList.add('is-lit'); });
+      scene.classList.toggle('is-done', at === steps.length - 1);
     };
 
-    const ro = new ResizeObserver(() => {
-      const from = scene.getBoundingClientRect();
-      const to = road.getBoundingClientRect();
-      box = { x: to.left - from.left, y: to.top - from.top, w: to.width, h: to.height };
-      draw(theta, pedal);
-    });
-    ro.observe(scene);
-    // Ride only while the scene is on screen.
-    const io = new IntersectionObserver(([entry]) => {
+    const tick = (now: number) => {
+      began ||= now;
+      at = Math.min(steps.length - 1, Math.round(((now - began) / 1000) * FPS));
+      draw();
+      raf = at < steps.length - 1 ? requestAnimationFrame(tick) : 0;
+    };
+    const reset = () => {
       cancelAnimationFrame(raf);
-      last = 0;
-      if (entry.isIntersecting && !still) raf = requestAnimationFrame(tick);
-    });
+      playing = false;
+      began = 0;
+      at = 0;
+      letters.forEach((l) => l.classList.remove('is-lit'));
+      draw();
+    };
+
+    const measure = () => {
+      const box = scene.getBoundingClientRect();
+      size = { w: box.width, h: box.height, dpr: Math.min(2, window.devicePixelRatio || 1) };
+      for (const { canvas } of [back, front]) {
+        canvas.width = Math.round(size.w * size.dpr);
+        canvas.height = Math.round(size.h * size.dpr);
+      }
+      const spans = letters.map((l) => l.getBoundingClientRect());
+      middles = spans.map((r) => r.left - box.left + r.width / 2);
+      const mark = scene.querySelector('.ride__mark')!.getBoundingClientRect();
+      const wasDone = at > 0 && at === steps.length - 1;
+      steps = plan({
+        width: size.w,
+        wordLeft: spans[0].left - box.left,
+        baseline: mark.top - box.top,
+        ground: mark.bottom - box.top,
+        rest: mark.left - box.left,
+        unit: mark.width,
+      });
+      if (still || wasDone) at = steps.length - 1;
+      at = Math.min(at, steps.length - 1);
+      draw();
+    };
+
+    const ro = new ResizeObserver(measure);
+    ro.observe(scene);
+    document.fonts?.ready.then(measure);
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (still) return;
+        if (!entry.isIntersecting) reset();
+        else if (entry.intersectionRatio >= 0.55 && !playing) {
+          playing = true;
+          raf = requestAnimationFrame(tick);
+        }
+      },
+      { threshold: [0, 0.55] },
+    );
     io.observe(scene);
     return () => {
       cancelAnimationFrame(raf);
@@ -172,18 +256,14 @@ export function Ride() {
 
   return (
     <div className="ride" ref={sceneRef} aria-hidden="true">
-      <svg className="ride__road" viewBox="0 0 100 100" preserveAspectRatio="none">
-        <ellipse {...ellipse(OUTER)} className="ride__tarmac" />
-        <ellipse {...ellipse(INNER)} className="ride__island" />
-        <ellipse {...ellipse(LANE)} className="ride__line" />
-      </svg>
-      <span className="ride__word">Fleet24</span>
-      <div className="ride__rider" ref={riderRef}>
-        <div className="ride__turn">
-          <span className="ride__shadow" />
-          <Cyclist />
-        </div>
+      <canvas />
+      <div className="ride__word">
+        <span className="ride__unlit">{WORD.map((l, i) => <span key={i}>{l}</span>)}</span>
+        <span className="ride__lit">{WORD.map((l, i) => <span key={i}>{l}</span>)}</span>
       </div>
+      <canvas />
+      {/* Sizes the ride in CSS: left = where he stops, top = the letters' baseline, bottom = the ground, width = one unit. */}
+      <span className="ride__mark" />
     </div>
   );
 }

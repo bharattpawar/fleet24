@@ -2,6 +2,7 @@
 :root {
   --green: #24533f;
   --green-deep: #193b2c;
+  --night: #0e2219;
   --lime: #d9f078;
   --cocoa: #2a1712;
   --cream: #fbf1e3;
@@ -1141,14 +1142,15 @@ a {
 .close {
   overflow: clip;
   padding-top: var(--section);
-  background: var(--lime);
-  color: var(--green-deep);
+  background: var(--night);
+  color: var(--on-dark);
 }
 .close__copy {
   display: grid;
-  justify-items: center;
-  gap: 20px;
-  text-align: center;
+  gap: 16px;
+}
+.close .lead {
+  color: var(--on-dark-muted);
 }
 .close__actions {
   display: flex;
@@ -1158,174 +1160,96 @@ a {
   margin-top: 12px;
 }
 
-/* A ring road round the wordmark; Ride.tsx moves the cyclist in front of and behind the letters. */
+/* Night scene; Ride.tsx draws the rider on one canvas behind the letters and one in front. */
 .ride {
   --u: 1vw;
-  --size: calc(24 * var(--u));
+  --rest: 60%;
+  --unit: calc(10.4 * var(--u)); /* one rider unit: he is about 3.5 tall */
+  --ground: calc(6 * var(--u));
+  --baseline: calc(44 * var(--u));
   position: relative;
-  height: calc(66 * var(--u));
-  isolation: isolate;
+  height: calc(74 * var(--u));
 }
-.ride__road {
+/* light in the air: faint at first, fuller once the word is on */
+.ride::before {
+  content: '';
   position: absolute;
-  left: 50%;
-  bottom: calc(5 * var(--u));
-  width: calc(97 * var(--u));
-  height: calc(40 * var(--u));
-  transform: translateX(-50%);
+  inset: -12% 0 0;
+  background: radial-gradient(56% 47% at 50% 52%, #24573f, rgba(14, 34, 25, 0));
+  opacity: 0.4;
+  transition: opacity 1600ms ease;
 }
-.ride__tarmac {
-  fill: #f4f7ef;
+.ride.is-done::before {
+  opacity: 1;
 }
-.ride__island {
-  fill: var(--lime);
-}
-.ride__line {
-  fill: none;
-  stroke: var(--green);
-  stroke-width: 2px;
-  stroke-dasharray: 12 12;
-  vector-effect: non-scaling-stroke;
+.ride canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 .ride__word {
   position: absolute;
-  z-index: 2;
-  left: 50%;
-  bottom: calc(17 * var(--u));
-  font: 800 calc(24 * var(--u)) / 0.72 var(--font-head);
-  letter-spacing: -0.06em;
+  left: 8vw;
+  bottom: var(--baseline);
+  font: 800 calc(24.7 * var(--u)) / 0.72 var(--font-head);
+  letter-spacing: -0.045em;
   white-space: nowrap;
-  color: var(--green);
-  transform: translateX(-50%);
 }
-.ride__rider {
+.ride__unlit {
+  color: #1d4333;
+}
+.ride__lit {
   position: absolute;
   left: 0;
   top: 0;
-  z-index: 3;
-  width: 0;
-  height: 0;
-  will-change: transform;
+  color: var(--lime);
 }
-.ride__turn {
+.motion .ride__lit > span {
+  opacity: 0;
+}
+.motion .ride__lit > .is-lit {
+  opacity: 1;
+  transition: opacity 380ms ease-out;
+}
+.ride__mark {
   position: absolute;
-  left: calc(var(--size) / -2);
-  bottom: 0;
-  width: var(--size);
-}
-.ride__shadow {
-  position: absolute;
-  inset: auto 0 calc(var(--size) * -0.05);
-  height: calc(var(--size) * 0.12);
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0));
-}
-.cyclist {
-  position: relative;
-  display: block;
-  width: 100%;
-  overflow: visible;
-  fill: none;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.bike__tyre {
-  stroke: #0f1712;
-  stroke-width: 6;
-}
-.bike__spoke {
-  stroke: #9fb0a6;
-  stroke-width: 1;
-}
-.bike__hub {
-  fill: #0f1712;
-}
-.bike__frame {
-  stroke: #e8662a;
-  stroke-width: 6;
-}
-.bike__bar,
-.bike__crank {
-  stroke: #0f1712;
-  stroke-width: 5;
-}
-.bike__saddle {
-  stroke: #0f1712;
-  stroke-width: 8;
-}
-.bike__ring {
-  fill: #0f1712;
-}
-.cyclist__leg {
-  stroke: #2b3a5c;
-  stroke-width: 14;
-}
-.cyclist__far .cyclist__leg {
-  stroke: #1d2843;
-}
-.cyclist__shoe {
-  stroke: #f4f7ef;
-  stroke-width: 8;
-}
-.cyclist__torso {
-  stroke: #fffdf6;
-  stroke-width: 27;
-}
-.cyclist__sleeve {
-  stroke: #dfe5da;
-  stroke-width: 14;
-}
-.cyclist__arm,
-.cyclist__neck {
-  stroke: #8d5a3b;
-  stroke-width: 9;
-}
-.cyclist__skin {
-  fill: #8d5a3b;
-}
-.cyclist__helmet {
-  fill: #e8662a;
-}
-.cyclist__box {
-  fill: #f28c38;
-  stroke: #0f1712;
-  stroke-width: 2;
-}
-.cyclist__lid {
-  stroke: #0f1712;
-  stroke-width: 2;
-}
-.cyclist__label {
-  fill: #0f1712;
-  font: 800 27px/1 var(--font-head);
-  letter-spacing: -0.05em;
-  text-anchor: middle;
+  left: var(--rest);
+  top: calc(100% - var(--baseline));
+  bottom: var(--ground);
+  width: var(--unit);
+  visibility: hidden;
 }
 @media (min-width: 960px) {
   .close {
-    padding-top: 72px;
+    --left: max(10vw, 50vw - 592px); /* the wrap's own edge on very wide screens */
+    padding-top: calc(var(--header-h) + 32px);
+  }
+  .close__copy {
+    max-width: none;
+    padding-left: var(--left);
   }
   .ride {
-    --u: min(1vw, 1.5svh); /* the whole scene fits one screen */
-    --size: calc(17 * var(--u));
-    height: calc(36 * var(--u));
-  }
-  .ride__road {
-    bottom: calc(3 * var(--u));
-    width: calc(92 * var(--u));
-    height: calc(21 * var(--u));
+    --u: min(1vw, 1.65svh);
+    --rest: calc(var(--left) + 78 * var(--u));
+    --unit: calc(6.4 * var(--u));
+    --ground: calc(3.6 * var(--u));
+    --baseline: calc(7.2 * var(--u));
+    height: calc(32.2 * var(--u));
   }
   .ride__word {
-    bottom: calc(10 * var(--u));
-    font-size: calc(21.5 * var(--u));
+    left: var(--left);
+    font-size: calc(18.5 * var(--u));
   }
 }
 
 /* ---------- Footer ---------- */
 
 .site-footer {
+  position: relative;
+  margin-top: -1px; /* no hairline between the night scene and the footer at fractional heights */
   padding-block: 24px;
-  background: var(--green-deep);
+  background: var(--night);
   color: var(--on-dark);
 }
 .site-footer__inner {

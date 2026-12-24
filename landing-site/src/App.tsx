@@ -358,7 +358,7 @@ function Close() {
         <p className="lead">Fleet24 is coming soon.</p>
         {(hasLaunchUpdates || SITE.supportEmail) && (
           <div className="close__actions">
-            {hasLaunchUpdates && <PrimaryCta />}
+            {hasLaunchUpdates && <PrimaryCta className="btn--lime" />}
             {SITE.supportEmail && <a className="text-link" href={`mailto:${SITE.supportEmail}`}>{SITE.supportEmail}</a>}
           </div>
         )}
