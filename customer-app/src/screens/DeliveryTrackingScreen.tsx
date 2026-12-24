@@ -13,6 +13,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { useAndroidBack } from '../hooks/useAndroidBack';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, spacing, typography, borderRadius } from '../theme/tokens';
@@ -86,6 +87,9 @@ interface DeliveryTrackingScreenProps {
   onBack: () => void;
 }
 
+/** Space under the last card. */
+const SCROLL_END = 40;
+
 export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
   orderId,
   onViewOrders,
@@ -94,6 +98,11 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   const [isMapExpanded, setIsMapExpanded] = useState(false);
+  useAndroidBack(() => {
+    if (!isMapExpanded) return false;
+    setIsMapExpanded(false);
+    return true;
+  });
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [data, setData] = useState<CustomerDeliveryResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -502,7 +511,7 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
 
       <ScrollView
         style={isMapExpanded ? styles.hidden : styles.details}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: SCROLL_END + insets.bottom }]}
         showsVerticalScrollIndicator={false}
       >
         {/* 3. "I got my order": completes the delivery once the rider has picked it up */}
@@ -695,7 +704,6 @@ const styles = appStyles({
   },
   scrollContent: {
     paddingTop: spacing.lg,
-    paddingBottom: 40,
   },
   riderCard: {
     flexDirection: 'row',

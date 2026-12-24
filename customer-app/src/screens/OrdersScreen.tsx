@@ -1,6 +1,7 @@
 import { appStyles } from '../theme/appStyles';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { ScreenEmptyState } from '../components/ScreenEmptyState';
+import { useIsActive } from '../navigation/LayerStack';
 import { RateOrderModal } from '../components/RateOrderModal';
 import { useServiceAreas } from '../context/DeliveryLocationContext';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
@@ -106,7 +107,10 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
     }
   }, [isAuthenticated]);
 
+  const isActive = useIsActive();
   useEffect(() => {
+    // Tracking and the cart open over this list: refresh it when the customer comes back.
+    if (!isActive) return;
     void Promise.resolve().then(() => fetchOrders());
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'active') fetchOrders();
@@ -115,7 +119,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
       requestVersion.current++;
       subscription.remove();
     };
-  }, [fetchOrders]);
+  }, [fetchOrders, isActive]);
 
   const hasPending = orders.some(
     (order) =>

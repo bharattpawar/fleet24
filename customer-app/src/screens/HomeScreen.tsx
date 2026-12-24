@@ -1,6 +1,6 @@
 import { appStyles } from '../theme/appStyles';
 import React, { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, AppState, FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { cuisineCategories, normalizeCategory } from '../utils/homeCategories';
 import { useDeliveryLocation, useServiceAreas } from '../context/DeliveryLocationContext';
@@ -24,6 +24,8 @@ import {
   cuisineLine, railOutlets, restaurantTabs, searchHints, vegOutlets, comingSoonFeature, ComingSoonFeature,
 } from '../utils/homeFeed';
 import { useFavorites } from '../hooks/useFavorites';
+import { useAndroidBack } from '../hooks/useAndroidBack';
+import { useIsActive } from '../navigation/LayerStack';
 import { useHomeSearch } from '../hooks/useHomeSearch';
 import { fallbackArt } from '../utils/imageRef';
 import { home, headerGradient } from '../theme/homeTheme';
@@ -35,7 +37,6 @@ interface HomeScreenProps {
   onRequireAuth?: () => void;
   onOpenProfile?: () => void;
   onOpenOrders?: () => void;
-  onOpenFood?: () => void;
   navigationRequest?: { action: FeedShortcut["action"]; sequence: number };
   /** Veg mode lives in the app so restaurant menus follow it too. */
   vegMode?: boolean;
@@ -49,6 +50,11 @@ interface HomeFeed {
   vegByOutlet?: Record<string, VegFacts>;
   cuisinesByOutlet?: Record<string, string[]>;
 }
+
+/** Home stays mounted, so it refreshes itself once it is this old. */
+const STALE_MS = 5 * 60 * 1000;
+/** Scrolled less than this still counts as being at the top. */
+const TOP = 24;
 
 const RAIL_EMPTY: Record<string, string> = {
   offers100: 'No matching discounts right now.',
@@ -64,7 +70,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onRequireAuth,
   onOpenProfile,
   onOpenOrders,
-  onOpenFood,
   navigationRequest,
   vegMode = false,
   onToggleVeg,
@@ -109,7 +114,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   // Newest request wins: location changes can overlap.
   const requestVersion = useRef(0);
   const [loadedCoordinates, setLoadedCoordinates] = useState<string>();
-  const fetchFeed = useCallback(async () => {
+  const loadedAt = useRef(0);
+  /** `quiet` keeps what is on screen when the refresh fails. */
+  const fetchFeed = useCallback(async (quiet = false) => {
     const version = ++requestVersion.current;
     try {
       const next: HomeFeed = USE_MOCK_DATA
@@ -124,8 +131,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       // Banners, rails and cuisines are published for food; Grocery is the plain list of shops.
       setFeed(isGrocery ? { ...next, outlets: onlySection(next.outlets, section), sections: [] } : next);
       setHasError(false);
+      loadedAt.current = Date.now();
     } catch {
-      if (version !== requestVersion.current) return;
+      if (version !== requestVersion.current || quiet) return;
+      loadedAt.current = 0;
       setHasError(true);
       setFeed({ outlets: [], sections: [] });
     } finally {
@@ -137,11 +146,26 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     }
   }, [coordinates, section, isGrocery]);
 
+  const scrollY = useRef(0);
   useEffect(() => {
+    // Another address: a new list, from the top.
+    loadedAt.current = 0;
+    scrollY.current = 0;
     void Promise.resolve().then(() => fetchFeed());
     const versions = requestVersion;
     return () => { versions.current++; };
   }, [fetchFeed]);
+
+  const isActive = useIsActive();
+  useEffect(() => {
+    if (!isActive) return;
+    const refreshIfOld = () => {
+      if (loadedAt.current && Date.now() - loadedAt.current > STALE_MS) void fetchFeed(true);
+    };
+    refreshIfOld();
+    const subscription = AppState.addEventListener('change', state => { if (state === 'active') refreshIfOld(); });
+    return () => subscription.remove();
+  }, [isActive, fetchFeed]);
 
   const { outlets, sections } = feed;
   const categoriesByOutlet = feed.categoriesByOutlet ?? {};
@@ -215,7 +239,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     if (upcoming) { setLaunchingFeature(upcoming); return; }
     switch (shortcut.action) {
       case 'food':
-        onOpenFood?.();
         setSelectedShortcut(index);
         clearFilters();
         setSearchQuery('');
@@ -247,6 +270,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         break;
     }
   };
+
+  const trackScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => { scrollY.current = event.nativeEvent.contentOffset.y; };
+  useAndroidBack(() => {
+    if (searchQuery) { setSearchQuery(''); return true; }
+    if (scrollY.current > TOP) {
+      scrollY.current = 0;
+      list.current?.scrollToOffset({ offset: 0, animated: true });
+      return true;
+    }
+    return false;
+  });
 
   const navigateFromBar = useEffectEvent(() => {
     if (navigationRequest) handleShortcut({ title: '', image: '', action: navigationRequest.action }, 0);
@@ -451,6 +485,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           ListHeaderComponent={renderHeader()}
           ListEmptyComponent={searching ? undefined : emptyList}
           keyboardShouldPersistTaps="handled"
+          onScroll={trackScroll}
+          onMomentumScrollEnd={trackScroll}
+          scrollEventThrottle={100}
           initialNumToRender={6}
           contentContainerStyle={styles.listContent}
           refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor="#FFFFFF" />}
