@@ -19,7 +19,7 @@ node tools/startup-characters/render.cjs restaurant <tools>/node_modules/three <
 python tools/startup-characters/pack.py restaurant <chef-frames> restaurant-app/assets/illustrations/startup --preview <chef-preview.webp>
 ```
 
-Each output includes 48 poses, a 3840 × 2880 transparent WebP atlas, a smaller first-pose poster and playback metadata. The packer checks the loop endpoint and that poses actually change. Three.js and RoundedBoxGeometry are MIT licensed external build tools; the characters and scenes are original Fleet24 code.
+Each output includes 48 poses, a 3840 × 2880 transparent WebP atlas, a smaller first-pose poster and playback metadata. The packer checks the loop endpoint and that poses actually change. Then run `python tools/startup-characters/shrink.py <metadata.json>`: the apps ship every second pose at 320 px, 24 in a 6 × 4 grid, which needs about 9 MB once decoded instead of 42 MB. Three.js and RoundedBoxGeometry are MIT licensed external build tools; the characters and scenes are original Fleet24 code.
 
 ## Runtime
 
@@ -27,9 +27,9 @@ Each Expo app owns its bundled assets and small startup components, so it builds
 
 `AppExperience` mounts inside the existing auth provider above the unchanged navigator. Fonts and authentication initialize underneath the splash, rather than holding the app at a blank font-loading return. Existing login, registration, approval gates, tabs and operational permissions remain in place.
 
-The local atlas plays at 32 fps using native Animated transform tracks on iOS/Android and the web driver in the browser. React does not update the pose through state on every frame. A poster covers the initial load and image failure. Reduced motion displays only that poster, disables scenery movement and shortens the hold. AppState stops animation in the background; all loops/listeners stop on unmount.
+The local atlas plays at 16 poses a second using native Animated transform tracks on iOS/Android and the web driver in the browser. React does not update the pose through state on every frame. A poster covers the initial load and image failure. Reduced motion displays only that poster, disables scenery movement and shortens the hold. AppState stops animation in the background; all loops/listeners stop on unmount.
 
-Ordinary startup holds for 1.7 seconds so a complete loop is visible, then reveals a ready app. A 4-second deadline and bounded exit prevent a slow auth/font request from trapping the customer behind the intro. The underlying auth screen retains its own existing loading/error behavior. Intro timers do not approve a user or bypass an onboarding gate.
+The character stays for 1.0 second in the customer app and 0.8 seconds in the partner apps, then a ready app appears. A 4-second deadline and bounded exit prevent a slow auth/font request from trapping the customer behind the intro. The underlying auth screen retains its own existing loading/error behavior. Intro timers do not approve a user or bypass an onboarding gate.
 
 The startup colours, character assets, branding and copy are bundled, as in the customer intro. They are not admin-managed visuals. DM Sans is included with its OFL license for the intro; the apps' existing Instrument Serif font remains available to their screens.
 

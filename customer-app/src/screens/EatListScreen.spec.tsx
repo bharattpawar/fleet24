@@ -20,6 +20,7 @@ jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 jest.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'customer-1' } }) }));
 jest.mock('../context/EatListState', () => ({ useEatList: () => null }));
 jest.mock('../components/ScreenEmptyState', () => ({ ScreenEmptyState: 'ScreenEmptyState' }));
+jest.mock('../components/ui/ConfirmSheet', () => ({ confirm: jest.fn() }));
 jest.mock('../components/VegBadge', () => ({ VegBadge: 'VegBadge' }));
 jest.mock('../components/home/HomeImage', () => ({ HomeImage: 'HomeImage' }));
 jest.mock('../api/client', () => ({ API_BASE_URL: 'https://test/api/v1' }));
@@ -40,7 +41,7 @@ describe('Eat List screen requests', () => {
       .mockImplementationOnce(() => new Promise<EatListPage>(done => { resolve = done; }));
     await render(); expect(text()).toContain('Dish someday');
     await act(async () => renderer.root.findByProps({ accessibilityLabel: 'Planned' }).props.onPress());
-    expect(text()).toContain('Bringing your cravings together');
+    expect(text()).not.toContain('Dish someday');
     await act(async () => resolve(page([entry('planned', '2026-12-24')])));
     expect(text()).toContain('Dish planned'); expect(text()).not.toContain('Dish someday');
   });

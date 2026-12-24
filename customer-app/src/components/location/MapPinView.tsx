@@ -2,7 +2,8 @@ import { appStyles } from '../../theme/appStyles';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import MapView, { Region } from 'react-native-maps';
-import { MovingPin } from './MovingPin';
+import { MovingPin, movePin } from './MovingPin';
+import { colors } from '../../theme/tokens';
 import { mapsUnavailable } from '../../utils/mapsAvailability';
 
 export interface MapPinViewProps {
@@ -32,9 +33,6 @@ export function MapPinView({ latitude, longitude, recenterKey, onMoveStart, onMo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recenterKey]);
 
-  const setLifted = (up: boolean) =>
-    Animated.spring(lift, { toValue: up ? 1 : 0, useNativeDriver: true, damping: 14, stiffness: 220 }).start();
-
   return (
     <View style={[styles.wrap, style]}>
       {mapsUnavailable ? <Text style={styles.unavailable}>Map not available in this build. Search for your address above.</Text> : <MapView
@@ -48,13 +46,13 @@ export function MapPinView({ latitude, longitude, recenterKey, onMoveStart, onMo
         pitchEnabled={false}
         onPanDrag={() => {
           if (!programmatic.current) {
-            setLifted(true);
+            movePin(lift, true);
             onMoveStart();
           }
         }}
         onRegionChangeComplete={(region: Region) => {
           programmatic.current = false;
-          setLifted(false);
+          movePin(lift, false);
           onMoveEnd(region.latitude, region.longitude);
         }}
         accessibilityLabel="Map. Drag to place the pin on your exact delivery spot."
@@ -65,6 +63,6 @@ export function MapPinView({ latitude, longitude, recenterKey, onMoveStart, onMo
 }
 
 const styles = appStyles({
-  wrap: { overflow: 'hidden', backgroundColor: '#E3EADF' },
-  unavailable: { padding: 24, textAlign: 'center', color: '#24533F', fontSize: 13 },
+  wrap: { overflow: 'hidden', backgroundColor: colors.skeleton },
+  unavailable: { padding: 24, textAlign: 'center', color: colors.primary, fontSize: 14, lineHeight: 20 },
 });

@@ -2,11 +2,12 @@ import { appStyles } from '../../theme/appStyles';
 import React, { useEffect, useState } from 'react';
 import { Animated, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { motion, useReducedMotion } from '../../theme/motion';
+import { releaseNativeSplash } from '../../utils/nativeSplash';
 import { Wordmark, brand } from '../brand/BrandArt';
 import { RidingScene } from './RidingScene';
 
 const ENTER = 400;
-const MIN_RIDE = 1700; // Allow one full pedal cycle, including the entrance.
+const MIN_RIDE = 1000; // Long enough to see the entrance and most of a pedal turn.
 const EXIT = 300;
 const REVEAL = 240;
 const MAX_WAIT = 4000; // Never hold the app behind a stalled request.
@@ -14,7 +15,7 @@ const MAX_WAIT = 4000; // Never hold the app behind a stalled request.
 /**
  * Cold-start splash drawn over the real app. The app renders and loads underneath from the first
  * frame, so the splash only covers work that is already happening; it leaves once `ready` is true
- * (the existing auth check has settled) and one short riding cycle has played.
+ * (the existing auth check has settled) and a short ride has been seen.
  */
 export function StartupSplash({ ready }: { ready: boolean }) {
   const reduced = useReducedMotion();
@@ -65,6 +66,8 @@ export function StartupSplash({ ready }: { ready: boolean }) {
     <Animated.View
       style={[StyleSheet.absoluteFill, styles.root, { opacity: veil }]}
       pointerEvents={leave ? 'none' : 'auto'}
+      // The same colour as the phone's splash, so the change cannot be seen.
+      onLayout={() => requestAnimationFrame(releaseNativeSplash)}
       accessibilityLabel="Fleet24 is loading"
       accessibilityRole="progressbar"
       accessibilityState={{ busy: true }}

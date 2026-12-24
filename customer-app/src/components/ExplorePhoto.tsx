@@ -1,6 +1,7 @@
 import { appStyles } from '../theme/appStyles';
 import React, { useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { exploreColors } from '../theme/tokens';
 
@@ -19,7 +20,9 @@ export function ExplorePhoto({ uri }: { uri: string | null }) {
     <Image
       source={{ uri }}
       style={StyleSheet.absoluteFill}
-      resizeMode="cover"
+      contentFit="cover"
+      cachePolicy="memory-disk"
+      transition={150}
       onError={() => setFailed(true)}
     />
   );

@@ -1,4 +1,5 @@
 import { appStyles } from '../../theme/appStyles';
+import { ChangingText } from '../ui/ChangingText';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
@@ -19,6 +20,7 @@ import { SearchBar } from '../ui/SearchBar';
 import { motion, useReducedMotion } from '../../theme/motion';
 import { colors } from '../../theme/tokens';
 import { useIsActive } from '../../navigation/LayerStack';
+import { select } from '../../utils/haptics';
 import { useSection } from '../../context/SectionContext';
 import { sectionWording } from '../../utils/sectionWording';
 
@@ -39,10 +41,10 @@ export function LocationRow({ title, subtitle, onPickLocation, avatarLetter, onA
       <TouchableOpacity style={styles.locationButton} onPress={onPickLocation} accessibilityRole="button" accessibilityLabel={`Delivering to ${title}. Change delivery location`}>
         <View style={styles.locationTitleRow}>
           <Ionicons name="location" size={18} color={home.cta} />
-          <Text style={styles.locationTitle} numberOfLines={1}>{title}</Text>
+          <ChangingText style={styles.locationTitle} numberOfLines={1} value={title} />
           <Ionicons name="chevron-down" size={16} color={home.onHeader} />
         </View>
-        <Text style={styles.locationSubtitle} numberOfLines={1}>{subtitle}</Text>
+        <ChangingText style={styles.locationSubtitle} numberOfLines={1} value={subtitle} />
       </TouchableOpacity>
       <TouchableOpacity style={styles.avatar} hitSlop={4} onPress={onAvatar} accessibilityRole="button" accessibilityLabel={avatarLetter ? 'Profile' : 'Sign in'}>
         {avatarLetter ? <Text style={styles.avatarText}>{avatarLetter}</Text> : <Ionicons name="person" size={20} color={home.onCta} />}
@@ -155,7 +157,7 @@ export function VegSwitch({ on, onToggle, compact, outlined }: { on: boolean; on
   return (
     <TouchableOpacity
       style={[styles.vegCard, compact && styles.pinnedBox, outlined && styles.vegOutlined]}
-      onPress={onToggle}
+      onPress={() => { select(); onToggle(); }}
       accessibilityRole="switch"
       accessibilityState={{ checked: on }}
       accessibilityLabel="Veg only"

@@ -1,19 +1,14 @@
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  ScrollView,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DishSaveTarget, EatListEntry, eatListApi } from "../../api/eatList";
-import { colors } from "../../theme/tokens";
+import { borderRadius, colors, spacing } from "../../theme/tokens";
 import { appStyles } from "../../theme/appStyles";
 import {
   calendarDate,
@@ -24,16 +19,20 @@ import {
 } from "../../utils/eatList";
 import { HomeImage } from "../home/HomeImage";
 import { fallbackArt } from "../../utils/imageRef";
+import { select, warn } from "../../utils/haptics";
 import { Button } from "../Button";
+import { BottomSheet } from "../ui/BottomSheet";
 
 export function EatListEditor({
   target,
   initialEntry,
+  visible = true,
   onClose,
   onSaved,
 }: {
   target: DishSaveTarget;
   initialEntry?: EatListEntry;
+  visible?: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -57,7 +56,6 @@ export function EatListEditor({
       ? calendarDay(initialEntry.plannedDate)
       : new Date(),
   );
-  const insets = useSafeAreaInsets();
   useEffect(() => {
     if (initialEntry) return;
     let active = true;
@@ -90,6 +88,7 @@ export function EatListEditor({
     };
   }, [initialEntry, target.outletId, target.menuItemId, retry]);
   const selectDate = (value: string) => {
+    select();
     setDate(value);
     setError("");
     if (!value) setTime("");
@@ -97,6 +96,7 @@ export function EatListEditor({
   const save = async () => {
     if (saving || loading || loadError) return;
     if (time && (!date || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))) {
+      warn();
       setError(
         "Choose a day and enter a time like 19:30, or leave the time empty.",
       );
@@ -126,44 +126,21 @@ export function EatListEditor({
   tomorrow.setDate(tomorrow.getDate() + 1);
   const displayName = entry?.name || target.name;
   return (
-    <Modal
-      visible
-      transparent
-      animationType="slide"
-      onRequestClose={() => {
+    <BottomSheet
+      visible={visible}
+      title={entry ? "Edit your plan" : "Save to Eat List"}
+      onClose={() => {
         if (!saving) onClose();
       }}
+      footer={
+        <Button
+          title={entry ? "Save changes" : "Save to Eat List"}
+          onPress={save}
+          loading={saving}
+          disabled={loading || Boolean(loadError)}
+        />
+      }
     >
-      <KeyboardAvoidingView
-        style={s.overlay}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
-        <View
-          style={[s.sheet, { paddingBottom: Math.max(insets.bottom, 16) }]}
-          accessibilityViewIsModal
-        >
-          <View style={s.handle} />
-          <View style={s.headingRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={s.eyebrow}>YOUR NEXT FOOD STORY</Text>
-              <Text accessibilityRole="header" style={s.title}>
-                {entry ? "Make a little plan" : "Save a little craving"}
-              </Text>
-            </View>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Close Eat List editor"
-              disabled={saving}
-              onPress={onClose}
-              style={s.close}
-            >
-              <Ionicons name="close" size={22} color={colors.primary} />
-            </TouchableOpacity>
-          </View>
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={s.scroll}
-          >
             <View style={s.dish}>
               <View style={s.photo}>
                 <HomeImage
@@ -172,22 +149,17 @@ export function EatListEditor({
                   alt={displayName}
                 />
               </View>
-              <View style={{ flex: 1 }}>
+              <View style={s.grow}>
                 <Text style={s.dishName} numberOfLines={2}>
                   {displayName}
                 </Text>
-                <Text style={s.muted}>{target.restaurantName}</Text>
-                <Text style={s.smallGreen}>
-                  {entry
-                    ? "Already in your Eat List · edit anytime"
-                    : "A delicious idea, kept just for you"}
-                </Text>
+                <Text style={s.help}>{target.restaurantName}</Text>
               </View>
             </View>
             {loading ? (
               <View style={s.loading}>
                 <ActivityIndicator color={colors.primary} />
-                <Text style={s.muted}>Checking your Eat List…</Text>
+                <Text style={s.help}>Checking your Eat List…</Text>
               </View>
             ) : loadError ? (
               <View style={s.errorBox}>
@@ -203,22 +175,17 @@ export function EatListEditor({
               </View>
             ) : (
               <>
-                <Text style={s.label}>When are we eating this?</Text>
-                <Text style={s.help}>
-                  Pick a day, or keep it for a future craving.
-                </Text>
+                <Text style={s.label}>When do you want to eat this?</Text>
                 <View style={s.chips}>
                   {[
-                    { value: "", label: "Someday", icon: "sparkles-outline" },
+                    { value: "", label: "Someday" },
                     {
                       value: calendarDate(),
                       label: "Today",
-                      icon: "sunny-outline",
                     },
                     {
                       value: calendarDate(tomorrow),
                       label: "Tomorrow",
-                      icon: "partly-sunny-outline",
                     },
                   ].map((option) => (
                     <TouchableOpacity
@@ -232,13 +199,6 @@ export function EatListEditor({
                       }}
                       style={[s.chip, date === option.value && s.chipActive]}
                     >
-                      <Ionicons
-                        name={option.icon as "sunny-outline"}
-                        size={16}
-                        color={
-                          date === option.value ? "#FFFFFF" : colors.primary
-                        }
-                      />
                       <Text
                         style={[
                           s.chipText,
@@ -265,13 +225,11 @@ export function EatListEditor({
                     color={colors.primary}
                     size={21}
                   />
-                  <View style={{ flex: 1 }}>
                     <Text style={s.dateText}>
                       {date
                         ? `${dayLabel(date)} · ${calendarDay(date).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}`
                         : "Choose another day"}
                     </Text>
-                  </View>
                   <Ionicons
                     name={calendarOpen ? "chevron-up" : "chevron-down"}
                     size={17}
@@ -376,7 +334,7 @@ export function EatListEditor({
                 {Boolean(date) && (
                   <View style={s.timeBlock}>
                     <Text style={s.label}>
-                      A time? <Text style={s.optional}>(optional)</Text>
+                      Time <Text style={s.optional}>(optional)</Text>
                     </Text>
                     <View style={s.timeInputRow}>
                       <Ionicons
@@ -387,7 +345,7 @@ export function EatListEditor({
                       <TextInput
                         accessibilityLabel="Planned time, 24 hour format"
                         placeholder="HH:mm, e.g. 19:30"
-                        placeholderTextColor="#87938B"
+                        placeholderTextColor={colors.textMuted}
                         value={time}
                         onChangeText={setTime}
                         maxLength={5}
@@ -399,12 +357,12 @@ export function EatListEditor({
                           accessibilityRole="button"
                           accessibilityLabel="Clear planned time"
                           onPress={() => setTime("")}
-                          style={{ padding: 8 }}
+                          style={s.clear}
                         >
                           <Ionicons
                             name="close-circle"
                             size={18}
-                            color="#7D8E81"
+                            color={colors.textSecondary}
                           />
                         </TouchableOpacity>
                       )}
@@ -420,29 +378,28 @@ export function EatListEditor({
                           accessibilityRole="button"
                           accessibilityLabel={o.label}
                           accessibilityState={{ selected: time === o.value }}
-                          onPress={() => setTime(o.value)}
-                          style={[s.meal, time === o.value && s.mealActive]}
+                          onPress={() => { select(); setTime(o.value); }}
+                          style={[s.chip, time === o.value && s.chipActive]}
                         >
-                          <Text style={s.mealText}>{o.label}</Text>
+                          <Text style={[s.chipText, time === o.value && s.chipTextActive]}>{o.label}</Text>
                         </TouchableOpacity>
                       ))}
                     </View>
                     <Text style={s.help}>
-                      Time zone: {zone.replace(/_/g, " ")} · A plan, without a
-                      reminder.
+                      Time zone: {zone.replace(/_/g, " ")}. We don’t send a reminder.
                     </Text>
                   </View>
                 )}
                 <View style={s.noteHeading}>
-                  <Text style={s.label}>A note to your hungry self</Text>
-                  <Text style={s.counter}>{note.length}/1,000</Text>
+                  <Text style={s.label}>Note</Text>
+                  <Text style={s.help}>{note.length}/1,000</Text>
                 </View>
                 <TextInput
                   accessibilityLabel="Eat List note"
                   value={note}
                   onChangeText={setNote}
                   placeholder="Extra spicy? Share it with someone? Write it here…"
-                  placeholderTextColor="#87938B"
+                  placeholderTextColor={colors.textMuted}
                   multiline
                   maxLength={1000}
                   style={s.noteInput}
@@ -474,249 +431,45 @@ export function EatListEditor({
                 {error}
               </Text>
             )}
-          </ScrollView>
-          <View style={s.footer}>
-            <Button
-              title={entry ? "Save changes" : "Save to Eat List"}
-              icon={
-                <Ionicons name="bookmark-outline" size={18} color="#FFFFFF" />
-              }
-              onPress={save}
-              loading={saving}
-              disabled={loading || Boolean(loadError)}
-              size="lg"
-            />
-            <Text style={s.footerText}>
-              Your dishes. Your plans. Saved to your account.
-            </Text>
-          </View>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+    </BottomSheet>
   );
 }
+
 const s = appStyles({
-  overlay: {
-    flex: 1,
-    backgroundColor: "rgba(10,29,19,0.5)",
-    justifyContent: "center",
-    alignItems: "center",
-    padding: Platform.OS === "web" ? 16 : 0,
-  },
-  sheet: {
-    width: "100%",
-    maxWidth: 580,
-    maxHeight: "94%",
-    backgroundColor: "#FFFFFF",
-    borderRadius: 30,
-    overflow: "hidden",
-    boxShadow: "0px 18px 70px rgba(0,0,0,0.2)",
-  },
-  handle: {
-    alignSelf: "center",
-    width: 36,
-    height: 4,
-    borderRadius: 4,
-    backgroundColor: "#DCE7DD",
-    marginTop: 10,
-  },
-  headingRow: {
-    flexDirection: "row",
-    gap: 8,
-    paddingHorizontal: 22,
-    paddingTop: 18,
-    paddingBottom: 16,
-    alignItems: "center",
-  },
-  eyebrow: {
-    color: "#6C8562",
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 1.5,
-  },
-  title: {
-    fontSize: 24,
-    lineHeight: 31,
-    fontWeight: "800",
-    letterSpacing: -0.7,
-    color: "#193B2C",
-    marginTop: 4,
-  },
-  close: {
-    width: 42,
-    height: 42,
-    borderRadius: 15,
-    backgroundColor: "#F1F5EE",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  scroll: { paddingHorizontal: 22, paddingBottom: 16 },
-  dish: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    backgroundColor: "#F4F7F0",
-    padding: 12,
-    borderRadius: 20,
-    marginBottom: 24,
-  },
-  photo: {
-    width: 72,
-    height: 78,
-    borderRadius: 15,
-    overflow: "hidden",
-    backgroundColor: "#E7EDDE",
-  },
-  dishName: {
-    fontSize: 17,
-    lineHeight: 23,
-    fontWeight: "700",
-    color: "#203728",
-  },
-  muted: { color: "#738171", fontSize: 12, lineHeight: 18, marginTop: 3 },
-  smallGreen: { fontSize: 11, color: "#56753E", marginTop: 7 },
-  loading: { padding: 28, alignItems: "center", gap: 10 },
-  label: { color: "#243B2B", fontSize: 15, fontWeight: "700", lineHeight: 22 },
-  help: { color: "#788575", fontSize: 11, lineHeight: 17, marginTop: 4 },
-  chips: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 7,
-    marginTop: 12,
-    marginBottom: 12,
-  },
-  chip: {
-    flexDirection: "row",
-    flex: 1,
-    minWidth: 80,
-    minHeight: 42,
-    borderRadius: 13,
-    backgroundColor: "#F2F6ED",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 5,
-  },
-  chipActive: { backgroundColor: colors.primary },
-  chipText: { color: colors.primary, fontSize: 12, fontWeight: "700" },
-  chipTextActive: { color: "#FFFFFF" },
-  dateButton: {
-    flexDirection: "row",
-    gap: 10,
-    alignItems: "center",
-    padding: 13,
-    minHeight: 50,
-    borderWidth: 1,
-    borderColor: "#DBE5D7",
-    borderRadius: 14,
-  },
-  dateText: {
-    fontSize: 12,
-    color: colors.primary,
-    fontWeight: "600",
-    lineHeight: 18,
-  },
-  calendar: {
-    marginTop: 10,
-    padding: 10,
-    backgroundColor: "#F6F9F2",
-    borderRadius: 18,
-  },
-  monthRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  month: { fontSize: 14, fontWeight: "700", color: colors.primary },
-  monthArrow: { padding: 10 },
+  dish: { flexDirection: "row", alignItems: "center", gap: spacing.md, marginBottom: spacing.xl },
+  grow: { flex: 1, minWidth: 0 },
+  photo: { width: 64, height: 64, borderRadius: borderRadius.md, overflow: "hidden", backgroundColor: colors.surfaceMuted },
+  dishName: { fontSize: 16, lineHeight: 21, fontWeight: "700", color: colors.textPrimary },
+  help: { fontSize: 12, lineHeight: 17, color: colors.textSecondary },
+  loading: { paddingVertical: spacing.xxl, alignItems: "center", gap: spacing.sm },
+  label: { fontSize: 14, lineHeight: 20, fontWeight: "600", color: colors.textPrimary },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginVertical: spacing.sm },
+  chip: { minHeight: 44, justifyContent: "center", paddingHorizontal: spacing.lg, borderRadius: borderRadius.full, borderWidth: 1, borderColor: colors.controlBorder, backgroundColor: colors.surface },
+  chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  chipText: { fontSize: 14, lineHeight: 20, fontWeight: "600", color: colors.textPrimary },
+  chipTextActive: { color: colors.surface },
+  dateButton: { minHeight: 52, flexDirection: "row", alignItems: "center", gap: spacing.md, paddingHorizontal: spacing.md, borderWidth: 1, borderColor: colors.controlBorder, borderRadius: borderRadius.md },
+  dateText: { flex: 1, fontSize: 14, lineHeight: 20, fontWeight: "600", color: colors.textPrimary },
+  calendar: { marginTop: spacing.sm, padding: spacing.sm, backgroundColor: colors.surfaceMuted, borderRadius: borderRadius.lg },
+  monthRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  month: { fontSize: 14, lineHeight: 20, fontWeight: "700", color: colors.textPrimary },
+  monthArrow: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   calendarGrid: { flexDirection: "row", flexWrap: "wrap" },
-  cell: {
-    width: "14.2857%",
-    height: 41,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  weekday: { fontSize: 11, color: "#7B8C76", fontWeight: "700" },
-  day: {
-    width: 34,
-    height: 34,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 12,
-  },
+  cell: { width: "14.2857%", height: 44, alignItems: "center", justifyContent: "center" },
+  weekday: { fontSize: 12, lineHeight: 17, color: colors.textSecondary },
+  day: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: borderRadius.full },
   dayActive: { backgroundColor: colors.primary },
-  dayToday: { backgroundColor: "#E4EFCB" },
-  dayText: { color: colors.primary, fontSize: 12, fontWeight: "600" },
-  timeBlock: { marginTop: 19, marginBottom: 4 },
-  optional: { color: "#85917F", fontSize: 12, fontWeight: "400" },
-  timeInputRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 9,
-    borderWidth: 1,
-    borderColor: "#DBE5D7",
-    borderRadius: 13,
-    paddingHorizontal: 13,
-    marginTop: 8,
-  },
-  timeInput: { flex: 1, minHeight: 46, fontSize: 14, color: colors.primary },
-  meal: {
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    minHeight: 36,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#F1F5EB",
-  },
-  mealActive: { backgroundColor: "#D9F078" },
-  mealText: { fontSize: 11, color: colors.primary, fontWeight: "600" },
-  noteHeading: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 5,
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: 23,
-    marginBottom: 10,
-  },
-  counter: { color: "#87947D", fontSize: 11 },
-  noteInput: {
-    minHeight: 106,
-    borderWidth: 1,
-    borderColor: "#DBE5D7",
-    borderRadius: 16,
-    backgroundColor: "#FAFCF8",
-    padding: 14,
-    color: "#263D2B",
-    fontSize: 13,
-    lineHeight: 21,
-  },
-  preview: {
-    flexDirection: "row",
-    gap: 9,
-    alignItems: "center",
-    padding: 13,
-    backgroundColor: "#EFF5E4",
-    borderRadius: 13,
-    marginTop: 17,
-  },
-  previewText: {
-    flex: 1,
-    fontSize: 12,
-    color: colors.primary,
-    fontWeight: "600",
-  },
-  errorBox: { padding: 15, gap: 10 },
-  error: { color: "#A5422E", fontSize: 12, lineHeight: 19, marginVertical: 12 },
-  footer: {
-    paddingTop: 14,
-    paddingHorizontal: 22,
-    borderTopWidth: 1,
-    borderTopColor: "#EDF1E8",
-  },
-  footerText: {
-    textAlign: "center",
-    color: "#7D8C73",
-    fontSize: 11,
-    marginTop: 10,
-  },
+  dayToday: { backgroundColor: colors.limeAccent },
+  dayText: { fontSize: 14, lineHeight: 20, fontWeight: "600", color: colors.textPrimary },
+  timeBlock: { marginTop: spacing.xl },
+  optional: { fontWeight: "400", color: colors.textSecondary },
+  timeInputRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm, paddingLeft: spacing.md, borderWidth: 1, borderColor: colors.controlBorder, borderRadius: borderRadius.md, marginTop: spacing.xs },
+  timeInput: { flex: 1, minHeight: 50, fontSize: 16, color: colors.textPrimary },
+  clear: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  noteHeading: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: spacing.xl, marginBottom: spacing.xs },
+  noteInput: { minHeight: 88, borderWidth: 1, borderColor: colors.controlBorder, borderRadius: borderRadius.md, padding: spacing.md, fontSize: 14, lineHeight: 20, color: colors.textPrimary },
+  preview: { flexDirection: "row", alignItems: "center", gap: spacing.sm, padding: spacing.md, marginVertical: spacing.md, backgroundColor: colors.surfaceLime, borderRadius: borderRadius.md },
+  previewText: { flex: 1, fontSize: 14, lineHeight: 20, fontWeight: "600", color: colors.textPrimary },
+  errorBox: { gap: spacing.md },
+  error: { fontSize: 14, lineHeight: 20, color: colors.error, marginTop: spacing.sm },
 });

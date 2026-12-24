@@ -6,6 +6,7 @@ import { motion } from '../theme/motion';
 import { Ionicons } from '@expo/vector-icons';
 import { useCart } from '../context/CartContext';
 import { useSection } from '../context/SectionContext';
+import { cardPrice } from '../utils/money';
 import { usePresence } from '../hooks/usePresence';
 import { PressableScale } from './ui/PressableScale';
 
@@ -52,8 +53,8 @@ export const CartSummaryBar: React.FC<CartSummaryBarProps> = ({ onPress, bottomO
     const place = hasItems && twoCarts ? `${section === 'grocery' ? 'Grocery' : 'Food'} · ${cart.restaurantName}` : null;
     const count = hasItems ? `${cart.itemCount} ${cart.itemCount === 1 ? 'ITEM' : 'ITEMS'}` : `${unresolvedCount} TO CONFIRM`;
     if (!hasItems || unconfirmedAdds.length > 0) return { ...base, count, place, total: 'Needs attention' };
-    if (!isSyncing) return { ...base, count, place, total: `₹${cart.totalPayable.toFixed(0)}` };
-    if (lastTotal && lastTotal.outletId === cart.outletId) return { ...base, count, place, total: `₹${lastTotal.amount.toFixed(0)}`, dimmed: true };
+    if (!isSyncing) return { ...base, count, place, total: cardPrice(cart.totalPayable) };
+    if (lastTotal && lastTotal.outletId === cart.outletId) return { ...base, count, place, total: cardPrice(lastTotal.amount), dimmed: true };
     return { ...base, count, place, total: 'Updating…' };
   };
 

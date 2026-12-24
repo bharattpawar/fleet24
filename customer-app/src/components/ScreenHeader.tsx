@@ -15,11 +15,11 @@ export function ScreenHeader({ title, subtitle, icon, onBack, action, children }
   return (
     <View style={styles.header}>
       <View style={styles.row}>
-        {onBack ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={onBack} style={styles.icon}><Ionicons name="arrow-back" size={21} color="#FFFFFF" /></TouchableOpacity>
-          : icon ? <View style={styles.icon}><Ionicons name={icon} size={23} color={colors.citrusLime} /></View> : null}
+        {onBack ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={onBack} style={styles.icon}><Ionicons name="arrow-back" size={24} color={colors.textPrimary} /></TouchableOpacity>
+          : icon ? <View style={[styles.icon, styles.mark]}><Ionicons name={icon} size={22} color={colors.primary} /></View> : null}
         <View style={styles.copy}>
           <Text accessibilityRole="header" style={styles.title}>{title}</Text>
-          {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+          {subtitle ? <Text style={styles.subtitle} numberOfLines={1}>{subtitle}</Text> : null}
         </View>
         {action}
       </View>
@@ -29,10 +29,11 @@ export function ScreenHeader({ title, subtitle, icon, onBack, action, children }
 }
 
 const styles = appStyles({
-  header: { backgroundColor: colors.primary, borderRadius: 24, padding: 20, marginBottom: 18 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  icon: { width: 44, height: 44, borderRadius: 15, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
+  header: { paddingVertical: 8, gap: 12 },
+  row: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  icon: { width: 44, height: 44, marginLeft: -10, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  mark: { marginLeft: 0, backgroundColor: colors.surfaceGreen },
   copy: { flex: 1, minWidth: 0 },
-  title: { color: '#FFFFFF', fontSize: 25, lineHeight: 32, fontWeight: '800', letterSpacing: -0.6 },
-  subtitle: { color: '#D9E8DF', fontSize: 12, lineHeight: 18, marginTop: 4 },
+  title: { color: colors.textPrimary, fontSize: 24, lineHeight: 30, fontWeight: '800', letterSpacing: -0.4 },
+  subtitle: { color: colors.textSecondary, fontSize: 12, lineHeight: 17 },
 });

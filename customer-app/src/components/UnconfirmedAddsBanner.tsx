@@ -61,16 +61,13 @@ export const UnconfirmedAddsBanner: React.FC = () => {
 
 const styles = appStyles({
   banner: {
-    margin: spacing.lg,
     padding: 12,
     borderRadius: borderRadius.lg,
-    backgroundColor: '#FFF8E1',
-    borderWidth: 1,
-    borderColor: '#FFE082',
+    backgroundColor: colors.warningSurface,
   },
   title: { fontSize: 14, fontWeight: '800', color: colors.textPrimary },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 8 },
   text: { flex: 1, fontSize: 13, color: colors.textPrimary },
-  action: { fontSize: 13, fontWeight: '800', color: colors.primary },
-  dismiss: { fontSize: 12, color: colors.textSecondary },
+  action: { paddingVertical: 12, fontSize: 14, fontWeight: '800', color: colors.primary },
+  dismiss: { paddingVertical: 12, fontSize: 14, color: colors.textPrimary },
 });

@@ -1,4 +1,3 @@
-import type { ImageSourcePropType } from 'react-native';
 import { API_BASE_URL } from '../api/client';
 import { HOME_ART, HomeArtKey } from '../theme/homeArt';
 
@@ -9,7 +8,7 @@ import { HOME_ART, HomeArtKey } from '../theme/homeArt';
  *   http(s)://…  any other image URL
  * Returns null when there is nothing usable.
  */
-export function resolveImage(ref: string | null | undefined): ImageSourcePropType | null {
+export function resolveImage(ref: string | null | undefined): { uri: string } | number | null {
   if (!ref) return null;
   if (ref.startsWith('media:')) return { uri: `${API_BASE_URL}/public/media/${ref.slice(6)}` };
   if (ref.startsWith('asset:')) {

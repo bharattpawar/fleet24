@@ -1,9 +1,10 @@
-import React, { useEffect } from "react";
-import { Text, TouchableOpacity } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { Animated, Text, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { DishSaveTarget } from "../../api/eatList";
 import { useEatList, keyOf } from "../../context/EatListState";
-import { colors } from "../../theme/tokens";
+import { motion, useReducedMotion } from "../../theme/motion";
+import { borderRadius, colors, spacing } from "../../theme/tokens";
 import { appStyles } from "../../theme/appStyles";
 /** Mounted buttons batch visible dish membership by outlet instead of loading every saved ID. */
 export function SaveDishButton({
@@ -23,8 +24,21 @@ export function SaveDishButton({
   useEffect(() => {
     request?.({ outletId, menuItemId, name, restaurantName, imageUrl });
   }, [request, revision, outletId, menuItemId, name, restaurantName, imageUrl]);
+  const known = ctx?.membership[keyOf(target)];
+  const saved = Boolean(known);
+  const reduced = useReducedMotion();
+  const [scale] = useState(() => new Animated.Value(1));
+  /** Pops only when this dish was known not to be saved, never when the page fills in. */
+  const wasUnsaved = useRef(false);
+  useEffect(() => {
+    if (known === undefined) return;
+    const justSaved = saved && wasUnsaved.current;
+    wasUnsaved.current = !saved;
+    if (!justSaved || reduced) return;
+    scale.setValue(0.6);
+    Animated.spring(scale, { toValue: 1, ...motion.spring.bouncy, useNativeDriver: motion.native }).start();
+  }, [known, saved, reduced, scale]);
   if (!ctx) return null;
-  const saved = Boolean(ctx.membership[keyOf(target)]);
   return (
     <TouchableOpacity
       accessibilityRole="button"
@@ -39,11 +53,13 @@ export function SaveDishButton({
       activeOpacity={0.8}
       hitSlop={4}
     >
-      <Ionicons
-        name={saved ? "bookmark" : "bookmark-outline"}
-        color={colors.primary}
-        size={18}
-      />
+      <Animated.View style={{ transform: [{ scale }] }}>
+        <Ionicons
+          name={saved ? "bookmark" : "bookmark-outline"}
+          color={colors.primary}
+          size={18}
+        />
+      </Animated.View>
       {!compact && (
         <Text style={s.saveText}>{saved ? "Saved" : "Eat List"}</Text>
       )}
@@ -53,20 +69,20 @@ export function SaveDishButton({
 
 const s = appStyles({
   save: {
-    minHeight: 40,
-    paddingHorizontal: 11,
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
     flexDirection: "row",
     gap: 5,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: colors.background,
-    borderRadius: 12,
+    borderRadius: borderRadius.md,
     borderWidth: 1,
     borderColor: colors.border,
   },
   compact: {
-    minHeight: 40,
-    width: 40,
+    minHeight: 44,
+    width: 44,
     paddingHorizontal: 0,
     backgroundColor: colors.surface,
   },

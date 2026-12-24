@@ -21,7 +21,10 @@ import { RiderApplicationStatusScreen } from './src/screens/RiderApplicationStat
 import { RiderApprovedScreen } from './src/screens/RiderApprovedScreen';
 import { riderGate, type RiderVehicleType } from './src/utils/riderOnboarding';
 import { StartupSplash } from './src/components/motion/StartupSplash';
+import { holdNativeSplash } from './src/utils/nativeSplash';
 import { appStyles } from './src/theme/appStyles';
+
+holdNativeSplash();
 
 const MainNavigator: React.FC = () => {
   const { isAuthenticated, isLoading, isMockSession, needsRegistration, profile } = useRiderAuth();

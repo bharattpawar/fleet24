@@ -21,6 +21,8 @@ jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Icon' }));
 jest.mock('../components/ScreenHeader', () => ({ ScreenHeader: 'Header' }));
 jest.mock('../components/ScreenEmptyState', () => ({ ScreenEmptyState: 'EmptyState' }));
+jest.mock('../components/AddressSelectionModal', () => ({ AddressSelectionModal: 'AddressSelectionModal' }));
+jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: '1.0.0' } } }));
 jest.mock('../components/Button', () => ({ Button: 'Button' }));
 
 describe('Profile privacy controls', () => {
@@ -32,7 +34,7 @@ describe('Profile privacy controls', () => {
   it('requires confirmation before deleting and signs out after the server accepts the request', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(jest.fn());
     (apiRequest as jest.Mock).mockResolvedValue({ status: 'completed', message: 'Account deleted.' });
-    await act(async () => { renderer = TestRenderer.create(<ProfileScreen onRequireAuth={jest.fn()} />); });
+    await act(async () => { renderer = TestRenderer.create(<ProfileScreen onRequireAuth={jest.fn()} onOpenOrders={jest.fn()} onOpenEatList={jest.fn()} onOpenFavourites={jest.fn()} />); });
     act(() => text('Delete account').parent!.props.onPress());
     expect(apiRequest).not.toHaveBeenCalled();
     const buttons = alert.mock.calls[0][2]!;
@@ -45,7 +47,7 @@ describe('Profile privacy controls', () => {
   it('keeps the user signed in when deletion fails', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(jest.fn());
     (apiRequest as jest.Mock).mockRejectedValue(new Error('Network unavailable'));
-    await act(async () => { renderer = TestRenderer.create(<ProfileScreen onRequireAuth={jest.fn()} />); });
+    await act(async () => { renderer = TestRenderer.create(<ProfileScreen onRequireAuth={jest.fn()} onOpenOrders={jest.fn()} onOpenEatList={jest.fn()} onOpenFavourites={jest.fn()} />); });
     act(() => text('Delete account').parent!.props.onPress());
     await act(async () => { await alert.mock.calls[0][2]!.find((button) => button.style === 'destructive')!.onPress!(); });
     expect(mockLogout).not.toHaveBeenCalled();
@@ -55,10 +57,10 @@ describe('Profile privacy controls', () => {
 
   it('provides accessible privacy and support links even before login', async () => {
     mockAuthenticated = false;
-    await act(async () => { renderer = TestRenderer.create(<ProfileScreen onRequireAuth={jest.fn()} />); });
-    act(() => text('Privacy Policy').props.onPress());
+    await act(async () => { renderer = TestRenderer.create(<ProfileScreen onRequireAuth={jest.fn()} onOpenOrders={jest.fn()} onOpenEatList={jest.fn()} onOpenFavourites={jest.fn()} />); });
+    act(() => text('Privacy Policy').parent!.props.onPress());
     expect(openPublicPage).toHaveBeenCalledWith('privacy');
-    act(() => text('Help & Support').props.onPress());
+    act(() => text('Help & Support').parent!.props.onPress());
     expect(openPublicPage).toHaveBeenCalledWith('support');
   });
 });

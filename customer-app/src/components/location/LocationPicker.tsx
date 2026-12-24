@@ -1,10 +1,8 @@
 import { appStyles } from '../../theme/appStyles';
-import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
-  AccessibilityInfo,
   ActivityIndicator,
   Animated,
-  Easing,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -15,7 +13,11 @@ import {
 } from 'react-native';
 import * as Location from 'expo-location';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from '../../theme/tokens';
+import { motion, useReducedMotion } from '../../theme/motion';
+import { borderRadius, colors, elevation, spacing } from '../../theme/tokens';
+import { select, warn } from '../../utils/haptics';
+import { ChangingText } from '../ui/ChangingText';
+import { Skeleton } from '../ui/Skeleton';
 import { MapPinView } from './MapPinView';
 import {
   PlaceSuggestion,
@@ -42,6 +44,8 @@ export interface LocationPickerProps {
   /** Existing address being re-pinned or edited; omit to add a new one. */
   initial?: Partial<PickedAddress> & { latitude?: string; longitude?: string; needsLocationConfirmation?: boolean };
   title?: string;
+  /** Starts by asking the phone where it is. */
+  locateFirst?: boolean;
   onCancel: () => void;
   onSubmit: (address: PickedAddress) => Promise<void>;
   ref?: React.Ref<LocationPickerHandle>;
@@ -55,18 +59,8 @@ export interface LocationPickerHandle {
 type Step = 'search' | 'map' | 'details';
 const LABELS = ['Home', 'Work', 'Hostel', 'Other'];
 
-function useReduceMotion() {
-  const [reduce, setReduce] = useState(false);
-  useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled().then(setReduce).catch(() => undefined);
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduce);
-    return () => sub.remove();
-  }, []);
-  return reduce;
-}
-
-export function LocationPicker({ initial, title, onCancel, onSubmit, ref }: LocationPickerProps) {
-  const reduceMotion = useReduceMotion();
+export function LocationPicker({ initial, title, locateFirst, onCancel, onSubmit, ref }: LocationPickerProps) {
+  const reduceMotion = useReducedMotion();
   const sessionToken = useMemo(() => newPlacesSessionToken(), []);
   const hasUsableInitial =
     !!initial?.latitude && !!initial?.longitude && !initial?.needsLocationConfirmation;
@@ -99,7 +93,7 @@ export function LocationPicker({ initial, title, onCancel, onSubmit, ref }: Loca
   useEffect(() => {
     if (reduceMotion) return;
     enter.setValue(0);
-    Animated.timing(enter, { toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    Animated.timing(enter, { toValue: 1, duration: motion.duration.push, easing: motion.easing.emphasized, useNativeDriver: motion.native }).start();
   }, [step, reduceMotion, enter]);
   const stepStyle = {
     opacity: enter,
@@ -209,6 +203,13 @@ export function LocationPicker({ initial, title, onCancel, onSubmit, ref }: Loca
     }
   };
 
+  const locateNow = useEffectEvent(useCurrentLocation);
+  useEffect(() => {
+    if (!locateFirst) return;
+    const timer = setTimeout(() => void locateNow(), 0);
+    return () => clearTimeout(timer);
+  }, [locateFirst]);
+
   const confirmPin = () => {
     if (!resolved) return;
     if (!postalCode && resolved.postalCode) setPostalCode(resolved.postalCode);
@@ -219,14 +220,17 @@ export function LocationPicker({ initial, title, onCancel, onSubmit, ref }: Loca
   const save = async () => {
     if (!center || !resolved) return;
     if (!flat.trim()) {
+      warn();
       setSaveError('Add your house / flat / floor so the rider can find you.');
       return;
     }
     if (!/^\d{6}$/.test(postalCode.trim())) {
+      warn();
       setSaveError('Enter a valid 6-digit PIN code.');
       return;
     }
     if (!city.trim()) {
+      warn();
       setSaveError('Enter your city.');
       return;
     }
@@ -275,7 +279,7 @@ export function LocationPicker({ initial, title, onCancel, onSubmit, ref }: Loca
               placeholder="Search area, street or building"
               placeholderTextColor={colors.textSecondary}
               style={styles.searchInput}
-              autoFocus
+              autoFocus={!locateFirst}
               returnKeyType="search"
               accessibilityLabel="Search for your delivery area"
             />
@@ -289,7 +293,7 @@ export function LocationPicker({ initial, title, onCancel, onSubmit, ref }: Loca
             </View>
             <View style={styles.flex}>
               <Text style={styles.currentTitle}>Use my current location</Text>
-              <Text style={styles.muted}>Most accurate — uses your phone’s GPS</Text>
+              <Text style={styles.muted}>Most accurate, uses your phone’s GPS</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
           </Pressable>
@@ -323,10 +327,13 @@ export function LocationPicker({ initial, title, onCancel, onSubmit, ref }: Loca
               <Ionicons name="location" size={22} color={colors.primary} />
               <View style={styles.flex}>
                 {resolving || !resolved ? (
-                  <Text style={styles.placeTitle}>Finding this place…</Text>
+                  <View accessible accessibilityLabel="Finding this place" style={styles.finding}>
+                    <Skeleton height={20} width="55%" />
+                    <Skeleton height={16} width="85%" />
+                  </View>
                 ) : (
                   <>
-                    <Text style={styles.placeTitle} numberOfLines={1}>{resolved.area || resolved.city || 'Pinned location'}</Text>
+                    <ChangingText style={styles.placeTitle} numberOfLines={1} value={resolved.area || resolved.city || 'Pinned location'} />
                     <Text style={styles.muted} numberOfLines={2}>{resolved.formattedAddress || `${center.latitude.toFixed(5)}, ${center.longitude.toFixed(5)}`}</Text>
                   </>
                 )}
@@ -337,7 +344,7 @@ export function LocationPicker({ initial, title, onCancel, onSubmit, ref }: Loca
             </View>
             {serviceable === false ? (
               <View style={styles.warn} accessibilityRole="alert">
-                <Ionicons name="alert-circle" size={18} color="#8C3A1C" />
+                <Ionicons name="alert-circle" size={18} color={colors.warningText} />
                 <Text style={styles.warnText}>No kitchens deliver here yet. You can still save this address.</Text>
               </View>
             ) : null}
@@ -383,7 +390,7 @@ export function LocationPicker({ initial, title, onCancel, onSubmit, ref }: Loca
               {LABELS.map((l) => {
                 const on = l === label;
                 return (
-                  <Pressable key={l} onPress={() => setLabel(l)} accessibilityRole="radio" accessibilityState={{ selected: on }}
+                  <Pressable key={l} onPress={() => { select(); setLabel(l); }} accessibilityRole="radio" accessibilityState={{ selected: on }}
                     style={({ pressed }) => [styles.chip, on && styles.chipOn, pressed && styles.pressed]}>
                     <Text style={[styles.chipText, on && styles.chipTextOn]}>{l}</Text>
                   </Pressable>
@@ -396,7 +403,7 @@ export function LocationPicker({ initial, title, onCancel, onSubmit, ref }: Loca
           <View style={styles.footer}>
             <Pressable onPress={save} disabled={saving} accessibilityRole="button"
               style={({ pressed }) => [styles.primaryBtn, saving && styles.btnDisabled, pressed && styles.pressed]}>
-              {saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryBtnText}>Save address</Text>}
+              {saving ? <ActivityIndicator color={colors.surface} /> : <Text style={styles.primaryBtnText}>Save address</Text>}
             </Pressable>
           </View>
         </Animated.View>
@@ -409,7 +416,7 @@ function SuggestionRow({ suggestion, index, reduceMotion, onPress }: { suggestio
   const [appear] = useState(() => new Animated.Value(reduceMotion ? 1 : 0));
   useEffect(() => {
     if (reduceMotion) return;
-    Animated.timing(appear, { toValue: 1, duration: 220, delay: index * 50, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    Animated.timing(appear, { toValue: 1, duration: motion.duration.screen, delay: Math.min(index, motion.stagger.max) * motion.stagger.step, easing: motion.easing.out, useNativeDriver: motion.native }).start();
   }, [appear, index, reduceMotion]);
   return (
     <Animated.View style={{ opacity: appear, transform: [{ translateY: appear.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }}>
@@ -443,44 +450,45 @@ function Field(props: { label: string; value: string; onChangeText: (t: string) 
 }
 
 const styles = appStyles({
-  root: { flex: 1, backgroundColor: '#FFFFFF' },
+  root: { flex: 1, backgroundColor: colors.surface },
   flex: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.border },
-  headerTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '800', color: colors.textPrimary },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.sm, paddingVertical: spacing.sm },
+  headerTitle: { flex: 1, fontSize: 20, lineHeight: 26, fontWeight: '800', color: colors.textPrimary },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 10, margin: 16, marginBottom: 8, height: 50, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: '#FFFFFF' },
-  searchInput: { flex: 1, fontSize: 15, color: colors.textPrimary, paddingVertical: 0 },
-  currentRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, padding: 12, borderRadius: 14, backgroundColor: '#EAF2EC', minHeight: 56 },
-  currentIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
-  currentTitle: { fontSize: 15, fontWeight: '800', color: colors.primary },
-  results: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24 },
-  resultRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, minHeight: 56, borderBottomWidth: 1, borderBottomColor: colors.border },
-  resultTitle: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
-  emptyText: { fontSize: 14, color: colors.textSecondary, textAlign: 'center', marginTop: 24 },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, margin: spacing.lg, marginTop: spacing.xs, height: 52, paddingHorizontal: spacing.md, borderRadius: borderRadius.md, borderWidth: 1, borderColor: colors.controlBorder, backgroundColor: colors.surface },
+  searchInput: { flex: 1, fontSize: 16, color: colors.textPrimary, paddingVertical: 0 },
+  currentRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginHorizontal: spacing.lg, padding: spacing.md, borderRadius: borderRadius.md, backgroundColor: colors.surfaceGreen, minHeight: 64 },
+  currentIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  currentTitle: { fontSize: 16, lineHeight: 22, fontWeight: '700', color: colors.primary },
+  results: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xxl },
+  resultRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, minHeight: 56, borderBottomWidth: 1, borderBottomColor: colors.borderLight },
+  resultTitle: { fontSize: 16, lineHeight: 22, fontWeight: '600', color: colors.textPrimary },
+  emptyText: { fontSize: 14, lineHeight: 20, color: colors.textSecondary, textAlign: 'center', marginTop: spacing.xxl },
   map: { flex: 1 },
-  sheet: { padding: 16, gap: 12, backgroundColor: '#FFFFFF', borderTopLeftRadius: 24, borderTopRightRadius: 24, marginTop: -20, boxShadow: '0px -8px 24px rgba(23, 33, 27, 0.12)' },
-  hint: { fontSize: 12, fontWeight: '700', color: colors.textSecondary, textAlign: 'center' },
-  placeRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  placeTitle: { fontSize: 17, fontWeight: '800', color: colors.textPrimary },
-  muted: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
-  link: { fontSize: 14, fontWeight: '800', color: colors.primary },
-  warn: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 12, backgroundColor: '#FDF3EC' },
-  warnText: { flex: 1, fontSize: 13, color: '#8C3A1C', fontWeight: '600' },
-  primaryBtn: { height: 52, borderRadius: 14, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
-  primaryBtnText: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
-  btnDisabled: { opacity: 0.5 },
-  pressed: { transform: [{ scale: 0.97 }] },
-  form: { padding: 16, gap: 14, paddingBottom: 32 },
-  pinnedCard: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, backgroundColor: '#F7F6F0' },
-  field: { gap: 6 },
-  fieldLabel: { fontSize: 13, fontWeight: '700', color: colors.textPrimary },
-  input: { height: 50, borderRadius: 12, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14, fontSize: 15, color: colors.textPrimary, backgroundColor: '#FFFFFF' },
-  twoCol: { flexDirection: 'row', gap: 12 },
-  chips: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  chip: { height: 40, paddingHorizontal: 16, borderRadius: 20, borderWidth: 1, borderColor: colors.border, justifyContent: 'center' },
+  sheet: { padding: spacing.lg, gap: spacing.md, backgroundColor: colors.surface, borderTopLeftRadius: borderRadius.xl, borderTopRightRadius: borderRadius.xl, marginTop: -20, boxShadow: elevation.sheet },
+  hint: { fontSize: 12, lineHeight: 17, color: colors.textSecondary },
+  placeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 60 },
+  finding: { gap: spacing.sm },
+  placeTitle: { fontSize: 16, lineHeight: 22, fontWeight: '800', color: colors.textPrimary },
+  muted: { fontSize: 12, lineHeight: 17, color: colors.textSecondary },
+  link: { fontSize: 14, lineHeight: 20, fontWeight: '700', color: colors.primary, paddingVertical: spacing.sm },
+  warn: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md, borderRadius: borderRadius.md, backgroundColor: colors.warningSurface },
+  warnText: { flex: 1, fontSize: 14, lineHeight: 20, color: colors.warningText },
+  primaryBtn: { minHeight: 52, borderRadius: borderRadius.md, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  primaryBtnText: { color: colors.surface, fontSize: 16, lineHeight: 22, fontWeight: '600' },
+  btnDisabled: { opacity: 0.45 },
+  pressed: { transform: [{ scale: 0.98 }] },
+  form: { padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xxl },
+  pinnedCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: borderRadius.md, backgroundColor: colors.surfaceMuted },
+  field: { gap: spacing.xs },
+  fieldLabel: { fontSize: 14, lineHeight: 20, fontWeight: '600', color: colors.textPrimary },
+  input: { height: 52, borderRadius: borderRadius.md, borderWidth: 1, borderColor: colors.controlBorder, paddingHorizontal: spacing.md, fontSize: 16, color: colors.textPrimary, backgroundColor: colors.surface },
+  twoCol: { flexDirection: 'row', gap: spacing.md },
+  chips: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' },
+  chip: { minHeight: 44, paddingHorizontal: spacing.lg, borderRadius: borderRadius.full, borderWidth: 1, borderColor: colors.controlBorder, justifyContent: 'center' },
   chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipText: { fontSize: 14, fontWeight: '700', color: colors.textPrimary },
-  chipTextOn: { color: '#FFFFFF' },
-  error: { marginHorizontal: 16, fontSize: 13, fontWeight: '600', color: colors.error },
-  footer: { padding: 16, borderTopWidth: 1, borderTopColor: colors.border },
+  chipText: { fontSize: 14, lineHeight: 20, fontWeight: '600', color: colors.textPrimary },
+  chipTextOn: { color: colors.surface },
+  error: { marginHorizontal: spacing.lg, marginTop: spacing.sm, fontSize: 14, lineHeight: 20, color: colors.error },
+  footer: { padding: spacing.lg, borderTopWidth: 1, borderTopColor: colors.borderLight },
 });

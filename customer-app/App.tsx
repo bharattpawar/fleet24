@@ -41,6 +41,8 @@ import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { EatListProvider } from './src/context/EatListContext';
 import { EatListScreen } from './src/screens/EatListScreen';
 import { StartupSplash } from './src/components/motion/StartupSplash';
+import { select } from './src/utils/haptics';
+import { holdNativeSplash } from './src/utils/nativeSplash';
 import { CartProvider, useCart } from './src/context/CartContext';
 import { DeliveryLocationProvider } from './src/context/DeliveryLocationContext';
 import { colors } from './src/theme/tokens';
@@ -68,6 +70,8 @@ import { TwoCartsContext } from './src/components/CartSummaryBar';
 import { ConfirmSheetHost } from './src/components/ui/ConfirmSheet';
 import { showToast, ToastHost } from './src/components/ui/Toast';
 
+holdNativeSplash();
+
 /** Tab bar plus cart bar, so a toast covers neither. */
 const TAB_BAR_HEIGHT = 64;
 const CART_BAR_SPACE = 84;
@@ -90,7 +94,7 @@ const tabs: {
 }[] = [
   { id: 'home', label: 'Food', icon: 'fast-food-outline', activeIcon: 'fast-food' },
   { id: 'eatlist', label: 'Eat List', icon: 'bookmark-outline', activeIcon: 'bookmark' },
-  { id: 'orders', label: 'Reorder', icon: 'receipt-outline', activeIcon: 'receipt' },
+  { id: 'orders', label: 'Orders', icon: 'receipt-outline', activeIcon: 'receipt' },
   { id: 'cart', label: 'Cart', icon: 'cart-outline', activeIcon: 'cart' },
 ];
 
@@ -212,6 +216,7 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
             onRequireAuth={requireAuth}
             onViewOrders={() => handleTabChange('orders')}
             onTrackOrder={openTracking}
+            onBackToHome={() => handleTabChange('home')}
           />
         </SectionProvider>
       ),
@@ -267,7 +272,17 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
               <View style={styles.tabScreen}>
                 {activeTab === 'eatlist' && <EatListScreen key={user?.id || 'guest'} onRequireAuth={requireAuth} onExploreFood={exploreFood} onSelectOutlet={openOutlet} />}
                 {activeTab === 'orders' && <OrdersScreen onRequireAuth={requireAuth} onExploreFood={exploreFood} onTrackOrder={openTracking} />}
-                {activeTab === 'profile' && <ProfileScreen onRequireAuth={requireAuth} />}
+                {activeTab === 'profile' && (
+                  <ProfileScreen
+                    onRequireAuth={requireAuth}
+                    onOpenOrders={() => handleTabChange('orders')}
+                    onOpenEatList={() => handleTabChange('eatlist')}
+                    onOpenFavourites={() => {
+                      exploreFood();
+                      setNavigationRequest({ action: 'favourites', sequence: Date.now() });
+                    }}
+                  />
+                )}
               </View>
             )}
           </ScreenTransition>
@@ -280,6 +295,7 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
                   key={id}
                   style={styles.navTab}
                   onPress={() => {
+                    select();
                     if (id === 'cart') openCart(vertical);
                     // Home's own tab, pressed while on Home, clears its filters and goes to the top.
                     else if (id === 'home' && onHome) setNavigationRequest({ action: 'food', sequence: Date.now() });
@@ -311,10 +327,14 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
         presentationStyle="pageSheet"
         onRequestClose={() => setIsAuthModalVisible(false)}
       >
-        <AuthModalScreen
-          onClose={() => setIsAuthModalVisible(false)}
-          onSuccess={() => setIsAuthModalVisible(false)}
-        />
+        <StatusBar style="dark" />
+        {/* Android draws this sheet full screen, under the status bar and camera. */}
+        <View style={[styles.authSheet, Platform.OS === 'android' && { paddingTop: insets.top }]}>
+          <AuthModalScreen
+            onClose={() => setIsAuthModalVisible(false)}
+            onSuccess={() => setIsAuthModalVisible(false)}
+          />
+        </View>
       </Modal>
       <ToastHost bottom={insets.bottom + CART_BAR_SPACE + Math.max(0, fontScale - 1) * CART_BAR_TEXT + (isLayerOpen ? 0 : TAB_BAR_HEIGHT)} />
       <ConfirmSheetHost />
@@ -359,6 +379,7 @@ const styles = StyleSheet.create({
   },
   hiddenHome: { opacity: 0 },
   tabScreen: { ...StyleSheet.absoluteFill, backgroundColor: colors.background },
+  authSheet: { flex: 1, backgroundColor: colors.background },
   homeTop: { backgroundColor: home.headerTop, paddingTop: Platform.OS === 'web' ? 8 : 0 },
   bottomNavBar: {
     flexDirection: 'row',

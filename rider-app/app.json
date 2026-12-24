@@ -24,7 +24,7 @@
     "android": {
       "package": "com.fleet24.rider",
       "adaptiveIcon": {
-        "backgroundColor": "#193B2C",
+        "backgroundColor": "#D9F078",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -46,6 +46,15 @@
     "plugins": [
       "expo-font",
       [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160,
+          "resizeMode": "contain",
+          "backgroundColor": "#F3F7EE"
+        }
+      ],
+      [
         "expo-location",
         {
           "locationAlwaysAndWhenInUsePermission": "Fleet24 Rider requires background location access to provide customers and dispatch with accurate ETAs during active delivery.",
@@ -58,7 +67,7 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/icon.png",
+          "icon": "./assets/notification-icon.png",
           "color": "#193B2C"
         }
       ]

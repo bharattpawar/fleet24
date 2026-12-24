@@ -9,7 +9,9 @@ jest.mock('react-native', () => ({
   View: 'View', Text: 'Text', TextInput: 'TextInput', TouchableOpacity: 'TouchableOpacity',
   Modal: 'Modal', ScrollView: 'ScrollView', ActivityIndicator: 'ActivityIndicator',
   Platform: { OS: 'ios' }, StyleSheet: { create: (value: any) => value },
+  useWindowDimensions: () => ({ width: 360, height: 800 }),
 }));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 jest.mock('../api/feedback', () => ({ FEEDBACK_ISSUES: [], getOrderFeedback: jest.fn(), submitOrderFeedback: jest.fn() }));
 

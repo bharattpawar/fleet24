@@ -63,7 +63,7 @@ export const PaymentConflictModal: React.FC<PaymentConflictModalProps> = ({
           {/* Hero Section */}
           <View style={styles.heroSection}>
             <View style={styles.iconCircle}>
-              <Ionicons name="shield-checkmark" size={38} color="#92400E" />
+              <Ionicons name="shield-checkmark" size={38} color={colors.warningText} />
             </View>
 
             <Text style={styles.heroTitle}>Payment Received, Under Review</Text>
@@ -84,7 +84,7 @@ export const PaymentConflictModal: React.FC<PaymentConflictModalProps> = ({
           {/* Captured Payment Evidence Card */}
           <View style={styles.card}>
             <View style={styles.cardHeaderRow}>
-              <Ionicons name="receipt-outline" size={18} color="#92400E" />
+              <Ionicons name="receipt-outline" size={18} color={colors.warningText} />
               <Text style={styles.cardHeaderTitle}>Captured Payment Summary</Text>
             </View>
 
@@ -92,7 +92,7 @@ export const PaymentConflictModal: React.FC<PaymentConflictModalProps> = ({
               <Text style={styles.amountLabel}>AMOUNT PAID</Text>
               <Text style={styles.amountValue}>{formattedAmount}</Text>
               <View style={styles.capturedBadge}>
-                <Ionicons name="checkmark-circle" size={12} color="#24533F" />
+                <Ionicons name="checkmark-circle" size={12} color={colors.primary} />
                 <Text style={styles.capturedBadgeText}>CONFIRMED BY GATEWAY</Text>
               </View>
             </View>
@@ -126,7 +126,7 @@ export const PaymentConflictModal: React.FC<PaymentConflictModalProps> = ({
 
           {/* Operational Policy & Fulfillment Notice */}
           <View style={styles.noticeCard}>
-            <Ionicons name="information-circle-outline" size={20} color="#92400E" style={styles.noticeIcon} />
+            <Ionicons name="information-circle-outline" size={20} color={colors.warningText} style={styles.noticeIcon} />
             <View style={{ flex: 1 }}>
               <Text style={styles.noticeTitle}>Why did fulfillment not start?</Text>
               <Text style={styles.noticeBody}>
@@ -162,7 +162,7 @@ export const PaymentConflictModal: React.FC<PaymentConflictModalProps> = ({
 const styles = appStyles({
   container: {
     flex: 1,
-    backgroundColor: '#FAF9F5',
+    backgroundColor: colors.background,
   },
   scrollContent: {
     paddingHorizontal: spacing.lg,
@@ -177,9 +177,9 @@ const styles = appStyles({
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: '#FEF3C7',
+    backgroundColor: colors.warningSurface,
     borderWidth: 2,
-    borderColor: '#FDE68A',
+    borderColor: colors.warningSurface,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: spacing.md,
@@ -187,22 +187,22 @@ const styles = appStyles({
   heroTitle: {
     fontSize: 22,
     fontWeight: '700',
-    color: '#17211B',
+    color: colors.textPrimary,
     textAlign: 'center',
     letterSpacing: -0.3,
   },
   orderNumberText: {
     fontSize: 14,
-    color: '#65736B',
+    color: colors.textSecondary,
     marginTop: spacing.xs,
     fontFamily: 'monospace',
   },
   statusPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FEF3C7',
+    backgroundColor: colors.warningSurface,
     borderWidth: 1,
-    borderColor: '#FCD34D',
+    borderColor: colors.warningSurface,
     paddingVertical: 5,
     paddingHorizontal: spacing.md,
     borderRadius: borderRadius.full,
@@ -212,35 +212,30 @@ const styles = appStyles({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#D97706',
+    backgroundColor: colors.warningText,
     marginRight: spacing.xs,
   },
   statusText: {
     fontSize: 11,
     fontWeight: '800',
-    color: '#92400E',
+    color: colors.warningText,
     letterSpacing: 0.5,
   },
   heroDescription: {
     fontSize: 13,
-    color: '#4B5563',
+    color: colors.textSecondary,
     textAlign: 'center',
     lineHeight: 19,
     marginTop: spacing.md,
     paddingHorizontal: spacing.sm,
   },
   card: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: borderRadius.lg,
     padding: spacing.lg,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.border,
     marginBottom: spacing.lg,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 3,
-    elevation: 1,
   },
   cardHeaderRow: {
     flexDirection: 'row',
@@ -251,26 +246,26 @@ const styles = appStyles({
   cardHeaderTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#17211B',
+    color: colors.textPrimary,
   },
   amountBox: {
-    backgroundColor: '#F5F8F5',
+    backgroundColor: colors.background,
     borderRadius: borderRadius.md,
     padding: spacing.md,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#EEF3EF',
+    borderColor: colors.border,
   },
   amountLabel: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#65736B',
+    color: colors.textSecondary,
     letterSpacing: 0.8,
   },
   amountValue: {
     fontSize: 24,
     fontWeight: '800',
-    color: '#17211B',
+    color: colors.textPrimary,
     marginTop: 2,
     letterSpacing: -0.5,
   },
@@ -278,7 +273,7 @@ const styles = appStyles({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#ECFDF5',
+    backgroundColor: colors.surfaceGreen,
     paddingHorizontal: spacing.sm,
     paddingVertical: 3,
     borderRadius: borderRadius.full,
@@ -287,12 +282,12 @@ const styles = appStyles({
   capturedBadgeText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#24533F',
+    color: colors.primary,
     letterSpacing: 0.3,
   },
   divider: {
     height: 1,
-    backgroundColor: '#EEF3EF',
+    backgroundColor: colors.border,
     marginVertical: spacing.md,
   },
   detailRow: {
@@ -303,22 +298,22 @@ const styles = appStyles({
   },
   detailLabel: {
     fontSize: 12,
-    color: '#65736B',
+    color: colors.textSecondary,
   },
   detailValue: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#17211B',
+    color: colors.textPrimary,
   },
   monoText: {
     fontFamily: 'monospace',
   },
   noticeCard: {
     flexDirection: 'row',
-    backgroundColor: '#FFFBEB',
+    backgroundColor: colors.warningSurface,
     borderRadius: borderRadius.lg,
     borderWidth: 1,
-    borderColor: '#FDE68A',
+    borderColor: colors.warningSurface,
     padding: spacing.md,
     marginBottom: spacing.xl,
   },
@@ -329,12 +324,12 @@ const styles = appStyles({
   noticeTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#92400E',
+    color: colors.warningText,
     marginBottom: 2,
   },
   noticeBody: {
     fontSize: 12,
-    color: '#78350F',
+    color: colors.warningText,
     lineHeight: 17,
   },
   actionsContainer: {
@@ -347,11 +342,11 @@ const styles = appStyles({
   closeBtn: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: spacing.md,
+    minHeight: 48,
   },
   closeBtnText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#65736B',
+    color: colors.textSecondary,
   },
 });
