@@ -41,7 +41,7 @@ export function DishSheet({ visible, onClose, item, outletId, restaurantName, qu
         </View>
       }
     >
-      <View style={styles.photo}><ExplorePhoto key={item.imageUrl} uri={item.imageUrl} /></View>
+      {item.imageUrl ? <View style={styles.photo}><ExplorePhoto key={item.imageUrl} uri={item.imageUrl} /></View> : null}
       <View style={styles.marks}>
         <VegBadge isVeg={item.isVeg} />
         <Text style={styles.mark}>{item.isVeg ? 'Veg' : 'Non-veg'}</Text>

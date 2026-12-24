@@ -185,6 +185,8 @@ export function FoodMenu({ ref, outletId, restaurantName, isOpen, sections, with
         renderItem={renderItem}
         // Counted with the header, which comes first.
         stickyHeaderIndices={showTabs ? STICKY_TABS : undefined}
+        // React Native turns this off on Android while something is pinned. Switching it as the tabs come and go crashes the app.
+        removeClippedSubviews={false}
         ListHeaderComponent={<View onLayout={event => { headerHeight.current = event.nativeEvent.layout.height; }}>{header}</View>}
         ListHeaderComponentStyle={styles.column}
         ListEmptyComponent={empty}

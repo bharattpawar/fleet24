@@ -80,6 +80,8 @@ describe('Restaurant menu', () => {
     await settle();
     expect(texts()).toEqual(expect.arrayContaining(['Breads (1)', 'Starters (2)', 'Drinks (1)', 'Naan', 'Lassi']));
     expect(list().props.stickyHeaderIndices).toEqual([1]);
+    // Android crashes if this changes while the tabs come and go.
+    expect(list().props.removeClippedSubviews).toBe(false);
   });
 
   it('a tab jumps to its category and stays chosen while the list moves', async () => {
