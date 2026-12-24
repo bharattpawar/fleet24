@@ -28,7 +28,10 @@ import { partnerWording } from './src/utils/partnerWording';
 import { ConfirmSheetHost } from './src/components/ui/ConfirmSheet';
 import { ToastHost } from './src/components/ui/Toast';
 import { StartupSplash } from './src/components/motion/StartupSplash';
+import { holdNativeSplash } from './src/utils/nativeSplash';
 import { appStyles } from './src/theme/appStyles';
+
+holdNativeSplash();
 
 type IconName = keyof typeof Ionicons.glyphMap;
 /** Toasts stay clear of the bottom tabs, whose labels grow with the text size setting. */

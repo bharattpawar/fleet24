@@ -14,7 +14,7 @@
     "android": {
       "package": "com.fleet24.restaurant",
       "adaptiveIcon": {
-        "backgroundColor": "#193B2C",
+        "backgroundColor": "#F5F8F5",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -29,7 +29,16 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-font"
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160,
+          "resizeMode": "contain",
+          "backgroundColor": "#F3F7EE"
+        }
+      ]
     ],
     "extra": {
       "eas": {

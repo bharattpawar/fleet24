@@ -12,4 +12,4 @@ export function characterFrameTrack(atlas: CharacterAtlas, axis: 'x' | 'y', size
   return { inputRange, outputRange, extrapolate: 'clamp' as const };
 }
 
-export const startupTiming = { entrance: 400, minimum: 1700, networkDeadline: 4000, exit: 300, fade: 240, reducedMinimum: 140 } as const;
+export const startupTiming = { entrance: 400, minimum: 800, networkDeadline: 4000, exit: 300, fade: 240, reducedMinimum: 140 } as const;
