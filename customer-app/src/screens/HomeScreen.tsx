@@ -1,6 +1,6 @@
 import { appStyles } from '../theme/appStyles';
 import React, { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Animated, AppState, FlatList, RefreshControl, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { Animated, AppState, FlatList, RefreshControl, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { cuisineCategories, normalizeCategory } from '../utils/homeCategories';
 import { useDeliveryLocation, useServiceAreas } from '../context/DeliveryLocationContext';
@@ -17,9 +17,10 @@ import { AddressSelectionModal, Address } from '../components/AddressSelectionMo
 import { Button } from '../components/Button';
 import { ScreenEmptyState } from '../components/ScreenEmptyState';
 import { BANNER_HEIGHT, BannerCarousel, LocationRow, PINNED_HEIGHT, PinnedSearch, PromoTiles, SearchRow, ShortcutRow } from '../components/home/HomeHeader';
+import { CategoryTiles } from '../components/home/CategoryTiles';
 import { HomeSkeleton } from '../components/home/HomeSkeleton';
 import {
-  CardFacts, CuisineCircles, CuratedRow, DealRail, OfferRail, RestaurantListItem, SearchResults,
+  CardFacts, CuisineCircles, CuratedRow, DealRail, OfferRail, RestaurantListItem,
 } from '../components/home/HomeSections';
 import {
   FeedAction, FeedSection, FeedShortcut, VegFacts,
@@ -28,12 +29,20 @@ import {
 import { useFavorites } from '../hooks/useFavorites';
 import { useAndroidBack } from '../hooks/useAndroidBack';
 import { useIsActive } from '../navigation/LayerStack';
-import { useHomeSearch } from '../hooks/useHomeSearch';
 import { fallbackArt } from '../utils/imageRef';
 import { home, headerGradient } from '../theme/homeTheme';
 import { restaurantColumns } from '../theme/homeLayout';
 import { motion, useReducedMotion } from '../theme/motion';
 import { colors } from '../theme/tokens';
+
+/** What the search screen takes over from Home. */
+export interface SearchEntry {
+  /** The delivery place as a query string, or nothing. */
+  coordinates: string;
+  hints: string[];
+  /** Categories sold near this address, the most common first. */
+  categories: string[];
+}
 
 interface HomeScreenProps {
   onSelectOutlet: (outlet: OutletSummary, dishId?: string) => void;
@@ -41,6 +50,7 @@ interface HomeScreenProps {
   onRequireAuth?: () => void;
   onOpenProfile?: () => void;
   onOpenOrders?: () => void;
+  onOpenSearch: (search: SearchEntry) => void;
   navigationRequest?: { action: FeedShortcut["action"]; sequence: number };
   /** Veg mode lives in the app so restaurant menus follow it too. */
   vegMode?: boolean;
@@ -75,6 +85,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onRequireAuth,
   onOpenProfile,
   onOpenOrders,
+  onOpenSearch,
   navigationRequest,
   vegMode = false,
   onToggleVeg,
@@ -88,14 +99,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const serviceAreas = useServiceAreas();
   const { user, isAuthenticated } = useAuth();
   const { addresses, location, selectedAddress, isLoading: isLocationLoading, selectAddress, addAddress, updateAddress } = useDeliveryLocation();
-  const { favoriteIds, loadedIds, toggleFavorite, favoritesError } = useFavorites(isAuthenticated);
+  const { favoriteIds, loadedIds, toggleFavorite, favoritesError } = useFavorites();
 
   const [feed, setFeed] = useState<HomeFeed>({ outlets: [], sections: [] });
   /** Why the last load failed. What was on screen stays there. */
   const [failure, setFailure] = useState<'offline' | 'server' | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
   const [openOnly, setOpenOnly] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [categoryOutlets, setCategoryOutlets] = useState<string[] | null>(null);
@@ -116,7 +126,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   useEffect(() => { void preferenceStorage.get(BANNER_KEY).then(saved => setExpectBanner(saved === '1')); }, []);
 
   const list = useRef<FlatList<OutletSummary>>(null);
-  const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   // Positions of the sections a tap can scroll to; the last two are inside the body.
   const bodyY = useRef(0);
   const railY = useRef(0);
@@ -127,7 +136,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const coordinates = location?.latitude && location?.longitude
     ? '?latitude=' + encodeURIComponent(location.latitude) + '&longitude=' + encodeURIComponent(location.longitude)
     : '';
-  const { search, submitSearch } = useHomeSearch(searchQuery, coordinates);
 
   // Newest request wins: location changes can overlap.
   const requestVersion = useRef(0);
@@ -205,7 +213,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const banners = sections.filter(s => s.kind === 'banner');
   const categorySections = sections.filter(s => s.kind === 'category');
   const categories = cuisineCategories(categoriesByOutlet);
-  const searching = searchQuery.trim().length >= 2;
 
   const baseOutlets = vegMode && feed.vegByOutlet ? vegOutlets(outlets, vegByOutlet) : outlets;
   const activeCategory = categories.some(c => c.id === selectedCategory) ? selectedCategory : 'all';
@@ -263,7 +270,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       case 'food':
         setSelectedShortcut(index);
         clearFilters();
-        setSearchQuery('');
         list.current?.scrollToOffset({ offset: 0, animated: true });
         break;
       case 'offers':
@@ -308,12 +314,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     const id = scrollPosition.addListener(({ value }) => { scrollY.current = value; });
     return () => scrollPosition.removeListener(id);
   }, [scrollPosition]);
-  const focusSearch = () => {
-    list.current?.scrollToOffset({ offset: 0, animated: false });
-    input.current?.focus();
-  };
+  const openSearch = () => onOpenSearch({ coordinates, hints, categories: categories.map(category => category.name) });
   useAndroidBack(() => {
-    if (searchQuery) { setSearchQuery(''); return true; }
     if (scrollY.current > TOP) {
       scrollY.current = 0;
       list.current?.scrollToOffset({ offset: 0, animated: true });
@@ -464,6 +466,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         />
       )}
 
+      {isGrocery && !nothingHere && <CategoryTiles categories={categories} selected={activeCategory} onPress={(id, name) => (id === activeCategory ? clearFilters() : handleCategory(id, name))} />}
+
       {sections.map(renderAdminSection)}
 
       {!isGrocery && isAuthenticated && favourites.length > 0 && (
@@ -474,6 +478,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       )}
       {favoritesError ? <Text style={styles.inlineError}>{favoritesError}</Text> : null}
 
+      {isGrocery && !nothingHere && (
+        <View style={styles.soon}>
+          <Ionicons name="information-circle-outline" size={18} color={home.accent} />
+          <Text style={styles.soonText}>Browse and build your cart. Grocery checkout is coming soon.</Text>
+        </View>
+      )}
       {!nothingHere && <View onLayout={e => { listY.current = e.nativeEvent.layout.y; }}>
         <Text style={styles.listTitle} accessibilityRole="header">{words.listTitle(listOutlets.length, location !== null)}</Text>
       </View>}
@@ -498,20 +508,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         />
         <View onLayout={e => setSearchY(e.nativeEvent.layout.y)}>
           <SearchRow
-            query={searchQuery}
-            onQuery={setSearchQuery}
-            onSubmit={submitSearch}
+            onPress={openSearch}
             hints={hints}
             vegMode={vegMode}
             onToggleVeg={toggleVeg}
-            inputRef={input}
           />
         </View>
         {/* Keeps the place of the banner, so the page does not jump when it arrives. */}
-        {!searching && loading && !isGrocery && expectBanner && (
+        {loading && !isGrocery && expectBanner && (
           <View style={[styles.bannerGap, styles.bannerWait]}><View style={styles.bannerWaitTitle} /><View style={styles.bannerWaitText} /></View>
         )}
-        {!searching && !loading && (
+        {!loading && (
           <>
             {shortcuts.length > 0 && <ShortcutRow shortcuts={shortcuts} selected={Math.min(selectedShortcut, shortcuts.length - 1)} onPress={handleShortcut} />}
             {banners.length > 0 && <View style={styles.bannerGap}><BannerCarousel banners={banners} onAction={handleAction} /></View>}
@@ -519,10 +526,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         )}
       </View>
 
-      {searching
-        ? <SearchResults search={search} vegMode={vegMode} facts={facts} onSelectOutlet={openOutlet} onRetry={submitSearch} />
-        : loading ? <HomeSkeleton cuisines={!isGrocery} />
-        : !failed && body}
+      {loading ? <HomeSkeleton cuisines={!isGrocery} /> : !failed && body}
     </View>
   );
 
@@ -568,11 +572,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         numColumns={columns}
         columnWrapperStyle={columns > 1 ? styles.restaurantGridRow : undefined}
         showsVerticalScrollIndicator={false}
-        data={searching || loading || failed ? NO_OUTLETS : listOutlets}
+        data={loading || failed ? NO_OUTLETS : listOutlets}
         keyExtractor={outletKey}
         renderItem={renderItem}
         ListHeaderComponent={header}
-        ListEmptyComponent={searching || loading ? undefined : emptyList}
+        ListEmptyComponent={loading ? undefined : emptyList}
         keyboardShouldPersistTaps="handled"
         onScroll={onScroll}
         scrollEventThrottle={16}
@@ -585,9 +589,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       <PinnedSearch
         scrollY={scrollPosition}
         pinAt={searchY}
-        query={searchQuery}
         hints={isGrocery ? hints : [DEFAULT_SEARCH_HINT]}
-        onPress={focusSearch}
+        onPress={openSearch}
         vegMode={vegMode}
         onToggleVeg={toggleVeg}
       />
@@ -686,6 +689,9 @@ const styles = appStyles({
   vegDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: home.veg },
   vegNoteText: { flex: 1, color: home.ink, fontSize: 13, lineHeight: 18, fontWeight: '600' },
   link: { color: home.accent, fontSize: 13, fontWeight: '800' },
+
+  soon: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: G, marginTop: 20, padding: 12, borderRadius: 14, backgroundColor: home.accentSoft },
+  soonText: { flex: 1, color: home.ink, fontSize: 13, lineHeight: 18, fontWeight: '600' },
 
   listTitle: { color: home.ink, fontSize: 20, lineHeight: 26, fontWeight: '800', letterSpacing: -0.3, marginHorizontal: G, marginTop: 24 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginHorizontal: G, marginTop: 12, marginBottom: 16 },

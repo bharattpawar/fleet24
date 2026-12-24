@@ -3,6 +3,7 @@ import { ScrollView, View } from 'react-native';
 import { appStyles } from '../../theme/appStyles';
 import { home } from '../../theme/homeTheme';
 import { Skeleton, SkeletonGroup } from '../ui/Skeleton';
+import { TILE_HEIGHT } from './CategoryTiles';
 import { CIRCLE, LIST_PHOTO } from './HomeSections';
 
 /** The shape of Home below its header while the first reply is on its way. */
@@ -20,6 +21,12 @@ export function HomeSkeleton({ cuisines }: { cuisines: boolean }) {
               </View>
             ))}
           </ScrollView>
+        </View>
+      )}
+      {!cuisines && (
+        <View style={styles.block}>
+          <Skeleton width={190} height={20} />
+          <View style={styles.tiles}>{[0, 1, 2, 3].map((index) => <View key={index} style={styles.tile}><Skeleton height={TILE_HEIGHT} radius={16} /></View>)}</View>
         </View>
       )}
       <View style={styles.block}>
@@ -43,6 +50,8 @@ const styles = appStyles({
   block: { marginTop: 24, paddingHorizontal: home.gutter, gap: 12 },
   circles: { gap: 12 },
   circle: { width: CIRCLE, alignItems: 'center', gap: 8 },
+  tiles: { flexDirection: 'row', gap: 8 },
+  tile: { flex: 1 },
   row: { flexDirection: 'row', gap: 12, padding: 10, borderRadius: 18, borderWidth: 1, borderColor: home.hairline },
   lines: { flex: 1, justifyContent: 'center', gap: 12 },
 });

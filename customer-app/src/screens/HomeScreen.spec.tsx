@@ -42,7 +42,6 @@ jest.mock('../context/DeliveryLocationContext', () => ({
   useServiceAreas: () => 'Greater Noida',
 }));
 jest.mock('../hooks/useFavorites', () => ({ useFavorites: () => ({ favoriteIds: mockFavourites, loadedIds: mockFavourites, toggleFavorite: jest.fn(), favoritesError: null }) }));
-jest.mock('../hooks/useHomeSearch', () => ({ useHomeSearch: () => ({ search: { status: 'idle' }, submitSearch: jest.fn() }) }));
 jest.mock('../components/CartSummaryBar', () => ({ CartSummaryBar: () => null }));
 jest.mock('../components/AddressSelectionModal', () => ({ AddressSelectionModal: () => null }));
 
@@ -50,6 +49,7 @@ const mockLocation = { kind: 'zone', latitude: '28.4', longitude: '77.5', title:
 const mockFavourites = new Set<string>();
 
 import { ApiError, apiRequest } from '../api/client';
+import { SectionProvider } from '../context/SectionContext';
 import { HomeScreen } from './HomeScreen';
 
 const request = apiRequest as jest.Mock;
@@ -61,7 +61,7 @@ const texts = () => renderer.root.findAllByType('Text' as any).map(text => [].co
 const loadingShown = () => renderer.root.findAllByProps({ accessibilityLabel: 'Loading' }).length > 0;
 const settle = () => act(async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); });
 const open = async () => {
-  act(() => { renderer = TestRenderer.create(<HomeScreen onSelectOutlet={jest.fn()} />); });
+  act(() => { renderer = TestRenderer.create(<HomeScreen onSelectOutlet={jest.fn()} onOpenSearch={jest.fn()} />); });
   await settle();
 };
 const press = async (label: string) => {
@@ -141,6 +141,19 @@ describe('Home', () => {
     await open();
     expect(texts()).toContain('No restaurants at this address');
     expect(texts()).not.toContain('Something went wrong');
+  });
+
+  it('grocery shows what the shops sell, filters by it, and says that checkout is not open yet', async () => {
+    request.mockResolvedValue({ outlets: [outlet('a', { vertical: 'grocery' }), outlet('b', { vertical: 'grocery' })], sections: [], categoriesByOutlet: { a: ['Dairy', 'Staples'], b: ['Staples'] } });
+    act(() => { renderer = TestRenderer.create(<SectionProvider section="grocery"><HomeScreen onSelectOutlet={jest.fn()} onOpenSearch={jest.fn()} /></SectionProvider>); });
+    await settle();
+    expect(texts()).toEqual(expect.arrayContaining(['Shop by category', 'Browse and build your cart. Grocery checkout is coming soon.', '2 grocery shops near you']));
+    expect(texts().indexOf('Staples')).toBeLessThan(texts().indexOf('Dairy'));
+    await press('Dairy');
+    expect(texts()).toContain('Kitchen a');
+    expect(texts()).not.toContain('Kitchen b');
+    await press('Dairy');
+    expect(texts()).toContain('Kitchen b');
   });
 
   it('filters to open restaurants with the chip', async () => {

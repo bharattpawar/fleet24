@@ -25,7 +25,6 @@ export function ShopHeader({ outlet, scrollY }: { outlet: OutletSummary; scrollY
   const open = outlet.isAcceptingOrders;
   const eta = formatEta(outlet.deliveryEta);
   const place = [outlet.outletName !== outlet.restaurantName && outlet.outletName, outlet.address].filter(Boolean).join(' · ');
-  const offer = [outlet.offerTitle, outlet.offerSubtitle].filter(Boolean).join(' · ');
   return (
     <View style={styles.wrap}>
       <View style={styles.card}>
@@ -46,19 +45,30 @@ export function ShopHeader({ outlet, scrollY }: { outlet: OutletSummary; scrollY
             {typeof outlet.distanceKm === 'number' ? <Fact icon="location-outline" text={`${outlet.distanceKm.toFixed(1)} km`} /> : null}
           </View>
         </View>
-        {offer ? (
-          <View style={styles.offer}>
-            <Ionicons name="pricetag" size={16} color={colors.primary} />
-            <Text style={styles.offerText}>{offer}</Text>
-          </View>
-        ) : null}
+        <OfferStrip outlet={outlet} />
       </View>
-      {!open && (
-        <View style={styles.closed} accessibilityRole="alert">
-          <Ionicons name="moon-outline" size={18} color={colors.warningText} />
-          <Text style={styles.closedText}>Closed right now. You can still browse.</Text>
-        </View>
-      )}
+      {!open && <ClosedNotice />}
+    </View>
+  );
+}
+
+/** The offer on the whole shop, if there is one. */
+export function OfferStrip({ outlet }: { outlet: OutletSummary }) {
+  const offer = [outlet.offerTitle, outlet.offerSubtitle].filter(Boolean).join(' · ');
+  if (!offer) return null;
+  return (
+    <View style={styles.offer}>
+      <Ionicons name="pricetag" size={16} color={colors.primary} />
+      <Text style={styles.offerText}>{offer}</Text>
+    </View>
+  );
+}
+
+export function ClosedNotice() {
+  return (
+    <View style={styles.closed} accessibilityRole="alert">
+      <Ionicons name="moon-outline" size={18} color={colors.warningText} />
+      <Text style={styles.closedText}>Closed right now. You can still browse.</Text>
     </View>
   );
 }

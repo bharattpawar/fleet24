@@ -1,9 +1,11 @@
 import React from 'react';
 import { Text, View } from 'react-native';
 import { appStyles } from '../theme/appStyles';
+import { useSection } from '../context/SectionContext';
 import { borderRadius, colors, spacing } from '../theme/tokens';
 import { SaveDishButton } from './eat-list/SaveDishButton';
 import { ExplorePhoto } from './ExplorePhoto';
+import { HomeImage } from './home/HomeImage';
 import { menuItemPrices, rupees, type MenuItemCardProps } from './MenuItemCard';
 import { QuantityStepper } from './QuantityStepper';
 import { BottomSheet } from './ui/BottomSheet';
@@ -15,6 +17,7 @@ export function DishSheet({ visible, onClose, item, outletId, restaurantName, qu
   visible: boolean;
   onClose: () => void;
 }) {
+  const isGrocery = useSection() === 'grocery';
   if (!item) return null;
   const { price, strikePrice } = menuItemPrices(item);
   const isAvailable = item.effectiveIsAvailable && isOutletOpen;
@@ -41,10 +44,18 @@ export function DishSheet({ visible, onClose, item, outletId, restaurantName, qu
         </View>
       }
     >
-      {item.imageUrl ? <View style={styles.photo}><ExplorePhoto key={item.imageUrl} uri={item.imageUrl} /></View> : null}
+      {item.imageUrl ? (
+        <View style={[styles.photo, isGrocery && styles.packPhoto]}>
+          {isGrocery ? <HomeImage source={item.imageUrl} alt={item.name} fit="contain" /> : <ExplorePhoto key={item.imageUrl} uri={item.imageUrl} />}
+        </View>
+      ) : null}
       <View style={styles.marks}>
-        <VegBadge isVeg={item.isVeg} />
-        <Text style={styles.mark}>{item.isVeg ? 'Veg' : 'Non-veg'}</Text>
+        {isGrocery ? (item.packSize ? <Text style={styles.mark}>{item.packSize}</Text> : null) : (
+          <>
+            <VegBadge isVeg={item.isVeg} />
+            <Text style={styles.mark}>{item.isVeg ? 'Veg' : 'Non-veg'}</Text>
+          </>
+        )}
         {strikePrice != null && item.discountLabel ? <Text style={styles.discount}>{item.discountLabel}</Text> : null}
         <View style={styles.spring} />
         {outletId ? <SaveDishButton onOpen={onClose} target={{ outletId, menuItemId: item.id, name: item.name, restaurantName: restaurantName || '', imageUrl: item.imageUrl }} /> : null}
@@ -56,6 +67,8 @@ export function DishSheet({ visible, onClose, item, outletId, restaurantName, qu
 
 const styles = appStyles({
   photo: { width: '100%', aspectRatio: 4 / 3, marginTop: spacing.sm, borderRadius: borderRadius.lg, overflow: 'hidden', backgroundColor: colors.surfaceMuted },
+  // Pack photos have a white ground of their own.
+  packPhoto: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderLight },
   marks: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.md, minHeight: 44 },
   mark: { fontSize: 14, lineHeight: 20, fontWeight: '600', color: colors.textSecondary },
   discount: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: borderRadius.sm, overflow: 'hidden', backgroundColor: colors.surfaceGreen, color: colors.primary, fontSize: 12, lineHeight: 17, fontWeight: '800' },

@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { apiRequest } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 
 /**
  * Hearted restaurants, stored on the server per customer.
  * Toggle is optimistic and rolls back if the request fails.
  */
-export function useFavorites(isAuthenticated: boolean) {
+function useSavedFavorites(isAuthenticated: boolean) {
   const [ids, setIds] = useState<Set<string>>(new Set());
   /** As the server last sent them, without the hearts tapped since. */
   const [loadedIds, setLoadedIds] = useState(ids);
@@ -45,5 +46,19 @@ export function useFavorites(isAuthenticated: boolean) {
     }
   }, [ids]);
 
-  return { favoriteIds: ids, loadedIds, toggleFavorite: toggle, favoritesError: error };
+  return useMemo(() => ({ favoriteIds: ids, loadedIds, toggleFavorite: toggle, favoritesError: error }), [ids, loadedIds, toggle, error]);
+}
+
+const FavoritesContext = createContext<ReturnType<typeof useSavedFavorites> | null>(null);
+
+/** Home and search show the same hearts. */
+export function FavoritesProvider({ children }: { children: React.ReactNode }) {
+  const favorites = useSavedFavorites(useAuth().isAuthenticated);
+  return <FavoritesContext.Provider value={favorites}>{children}</FavoritesContext.Provider>;
+}
+
+export function useFavorites() {
+  const favorites = useContext(FavoritesContext);
+  if (!favorites) throw new Error('useFavorites needs a FavoritesProvider');
+  return favorites;
 }

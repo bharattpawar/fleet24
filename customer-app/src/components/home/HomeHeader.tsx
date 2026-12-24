@@ -6,7 +6,6 @@ import {
   NativeSyntheticEvent,
   ScrollView,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
   useWindowDimensions,
@@ -89,20 +88,18 @@ export function ShortcutRow({ shortcuts, selected, onPress }: { shortcuts: FeedS
 
 /* ------------------------------------------------------------------ search + veg */
 
-export function SearchRow({ query, onQuery, onSubmit, hints, vegMode, onToggleVeg, inputRef }: {
-  query: string;
-  onQuery: (text: string) => void;
-  onSubmit: () => void;
+/** Leads to the search screen. */
+export function SearchRow({ onPress, hints, vegMode, onToggleVeg }: {
+  onPress: () => void;
   hints: string[];
   vegMode: boolean;
   /** Left out in Grocery, which has no veg mode. */
   onToggleVeg?: () => void;
-  inputRef?: React.Ref<React.ComponentRef<typeof TextInput>>;
 }) {
   const words = sectionWording(useSection()).search;
   return (
     <View style={styles.searchRow}>
-      <SearchBar value={query} onChangeText={onQuery} onSubmit={onSubmit} hints={hints} label={words.label} inputRef={inputRef} style={styles.searchBox} />
+      <SearchBar onPress={onPress} hints={hints} label={words.label} style={styles.searchBox} />
       {onToggleVeg && <VegSwitch on={vegMode} onToggle={onToggleVeg} />}
     </View>
   );
@@ -117,11 +114,10 @@ const PIN_OVER = 24;
  * Search and VEG on a white bar that slides in once the header's own search has scrolled away.
  * Only the scroll position moves it. Screen readers use the header's search, so this copy is hidden.
  */
-export function PinnedSearch({ scrollY, pinAt, query, hints, onPress, vegMode, onToggleVeg }: {
+export function PinnedSearch({ scrollY, pinAt, hints, onPress, vegMode, onToggleVeg }: {
   scrollY: Animated.Value;
   /** Scroll offset at which the header's search reaches the top. */
   pinAt: number;
-  query: string;
   hints: string[];
   onPress: () => void;
   vegMode: boolean;
@@ -139,7 +135,7 @@ export function PinnedSearch({ scrollY, pinAt, query, hints, onPress, vegMode, o
         transform: [{ translateY: scrollY.interpolate({ ...range, outputRange: [-PINNED_HEIGHT, 0] }) }],
       }]}
     >
-      <SearchBar outlined value={query} hints={hints.slice(0, 1)} label={words.label} onPress={onPress} style={[styles.searchBox, styles.pinnedBox]} />
+      <SearchBar outlined hints={hints.slice(0, 1)} label={words.label} onPress={onPress} style={[styles.searchBox, styles.pinnedBox]} />
       {onToggleVeg && <VegSwitch compact on={vegMode} onToggle={onToggleVeg} />}
     </Animated.View>
   );

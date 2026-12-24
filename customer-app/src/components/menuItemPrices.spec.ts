@@ -1,6 +1,7 @@
 import { menuItemPrices } from './MenuItemCard';
 
 jest.mock('./ExplorePhoto', () => ({ ExplorePhoto: () => null }));
+jest.mock('./home/HomeImage', () => ({ HomeImage: () => null }));
 jest.mock('./VegBadge', () => ({ VegBadge: () => null }));
 jest.mock('./QuantityStepper', () => ({ QuantityStepper: () => null }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));

@@ -69,7 +69,7 @@ const food: Wording = {
 const grocery: Wording = {
   search: { label: 'Search grocery shops and items', noun: 'an item or shop name.' },
   searchItems: 'Items',
-  searchShops: 'Grocery shops',
+  searchShops: 'Shops',
   listTitle: countedTitle('grocery shop'),
   shop: 'shop',
   shops: 'shops',

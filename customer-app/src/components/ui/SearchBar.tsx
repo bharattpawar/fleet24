@@ -11,7 +11,7 @@ const HINT_EVERY = 2600;
 const HINT_SLIDE = 200;
 
 interface SearchBarProps {
-  value: string;
+  value?: string;
   /** Read out by screen readers. */
   label: string;
   /** Names shown one after another as "Search for ‘…’" while the bar is empty. */
@@ -29,7 +29,7 @@ interface SearchBarProps {
 }
 
 /** The search box: a real field, or with `onPress` a button that looks like one. */
-export function SearchBar({ value, label, hints, onPress, onChangeText, onSubmit, onFocusChange, inputRef, outlined, style }: SearchBarProps) {
+export function SearchBar({ value = '', label, hints, onPress, onChangeText, onSubmit, onFocusChange, inputRef, outlined, style }: SearchBarProps) {
   const [focused, setFocused] = useState(false);
   const box = [styles.box, outlined && styles.outlined, focused && styles.focused, style];
   const icon = <Ionicons name="search" size={20} color={colors.textSecondary} />;
