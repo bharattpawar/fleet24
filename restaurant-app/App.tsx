@@ -28,6 +28,7 @@ import { partnerWording } from './src/utils/partnerWording';
 import { ConfirmSheetHost } from './src/components/ui/ConfirmSheet';
 import { ToastHost } from './src/components/ui/Toast';
 import { StartupSplash } from './src/components/motion/StartupSplash';
+import { StateView } from './src/components/ui/StateView';
 import { holdNativeSplash } from './src/utils/nativeSplash';
 import { appStyles } from './src/theme/appStyles';
 
@@ -44,7 +45,7 @@ const MainNavigator: React.FC = () => {
   const { width } = useWindowDimensions();
   const isWide = width >= 1000;
 
-  const { isAuthenticated, isLoading, applicationStatus, vertical } = useRestaurantAuth();
+  const { isAuthenticated, isLoading, isReconnecting, reconnect, applicationStatus, vertical } = useRestaurantAuth();
   const words = partnerWording(vertical);
   const [currentTab, setCurrentTab] = useState<MainTab>('orders');
   const [isEditingApplication, setIsEditingApplication] = useState(false);
@@ -68,6 +69,14 @@ const MainNavigator: React.FC = () => {
         </View>
         <ActivityIndicator size="large" color={colors.limeAccent} />
         <Text style={styles.loadingText}>Opening Fleet24</Text>
+      </View>
+    );
+  }
+
+  if (isReconnecting) {
+    return (
+      <View style={styles.reconnecting}>
+        <StateView icon="cloud-offline-outline" title="Can’t connect" message="Check your internet. You are still signed in, and the app opens as soon as you are back online." actionLabel="Try again" onAction={() => void reconnect()} />
       </View>
     );
   }
@@ -193,6 +202,8 @@ const MainNavigator: React.FC = () => {
                   />
                 </View>
                 <Text
+                  maxFontSizeMultiplier={1.3}
+                  numberOfLines={1}
                   style={[
                     styles.navLabel,
                     isActive ? styles.navLabelActive : null,
@@ -257,6 +268,7 @@ const styles = appStyles({
     flex: 1,
     backgroundColor: colors.background,
   },
+  reconnecting: { flex: 1, backgroundColor: colors.background },
   loadingContainer: {
     flex: 1,
     backgroundColor: colors.surfaceDark,

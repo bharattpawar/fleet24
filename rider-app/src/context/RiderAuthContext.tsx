@@ -13,6 +13,10 @@ interface RiderAuthContextType {
   isAuthenticated: boolean;
   isMockSession: boolean;
   isLoading: boolean;
+  /** A login is saved, but the server could not be reached yet to confirm it. */
+  isReconnecting: boolean;
+  /** Tries the saved login again now. */
+  reconnect: () => Promise<void>;
   profile: RiderProfile | null;
   /** Signed in, but no rider profile yet: show the registration form. */
   needsRegistration: boolean;
@@ -39,11 +43,16 @@ const RiderAuthContext = createContext<RiderAuthContextType | undefined>(undefin
 
 /** How often an online, idle rider re-checks for an assigned delivery in case socket/push missed it. */
 const ASSIGNMENT_POLL_INTERVAL_MS = 15000;
+const RECONNECT_INTERVAL_MS = 5000;
 
 export const RiderAuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [isMockSession, setIsMockSession] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isReconnecting, setIsReconnecting] = useState<boolean>(false);
+  const isTryingRef = useRef(false);
+  /** The last profile request got no answer about the login (no internet, or the server is down). */
+  const isUnreachableRef = useRef(false);
   const [profile, setProfile] = useState<RiderProfile | null>(null);
   const [needsRegistration, setNeedsRegistration] = useState<boolean>(false);
   const [activeDelivery, setActiveDelivery] = useState<ActiveDeliveryDetails | null>(null);
@@ -113,6 +122,7 @@ export const RiderAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return profileRef.current;
     }
 
+    isUnreachableRef.current = false;
     try {
       const data = await riderApi.getProfile();
       setProfile(data);
@@ -127,11 +137,13 @@ export const RiderAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setIsAuthenticated(true);
         return null;
       }
-      if (err.message && (err.message.includes('401') || err.message.includes('Unauthorized'))) {
+      if (err instanceof ApiError && err.status === 401) {
         await authStorage.clear();
         setIsAuthenticated(false);
         setIsMockSession(false);
         setProfile(null);
+      } else {
+        isUnreachableRef.current = true;
       }
       return null;
     }
@@ -166,6 +178,32 @@ export const RiderAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   }, []);
 
+  const reconnect = useCallback(async () => {
+    if (isTryingRef.current) return;
+    isTryingRef.current = true;
+    try {
+      const prof = await refreshProfile();
+      if (prof?.verificationStatus === 'approved') await refreshActiveDelivery();
+      if (!isUnreachableRef.current) setIsReconnecting(false);
+    } finally {
+      isTryingRef.current = false;
+    }
+  }, [refreshProfile, refreshActiveDelivery]);
+
+  // A saved login whose server cannot be reached is kept: try again every few seconds, and at once
+  // when the app comes back to the front.
+  useEffect(() => {
+    if (!isReconnecting) return;
+    const timer = setInterval(() => void reconnect(), RECONNECT_INTERVAL_MS);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void reconnect();
+    });
+    return () => {
+      clearInterval(timer);
+      subscription.remove();
+    };
+  }, [isReconnecting, reconnect]);
+
   // Initial authentication restoration (runs ONCE on mount)
   useEffect(() => {
     let isMounted = true;
@@ -185,6 +223,11 @@ export const RiderAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           }
         } catch {
           // Token invalid or expired
+        }
+        if (isUnreachableRef.current && isMounted) {
+          setIsReconnecting(true);
+          setIsLoading(false);
+          return;
         }
       }
 
@@ -562,6 +605,8 @@ export const RiderAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         isAuthenticated,
         isMockSession,
         isLoading,
+        isReconnecting,
+        reconnect,
         profile,
         needsRegistration,
         registerRider,

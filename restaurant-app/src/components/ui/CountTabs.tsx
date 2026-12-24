@@ -85,9 +85,9 @@ const styles = appStyles({
   tab: { flexGrow: 1, minHeight: 48, maxWidth: 220, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: spacing.sm },
   label: { fontSize: 14, lineHeight: 20, fontWeight: '600', color: colors.textSecondary },
   labelActive: { fontWeight: '800', color: colors.primary },
-  badge: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceMuted },
+  badge: { minWidth: 22, minHeight: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceMuted },
   badgeActive: { backgroundColor: colors.primary },
-  badgeText: { fontSize: 13, lineHeight: 18, fontWeight: '800', color: colors.textPrimary },
+  badgeText: { fontSize: 13, includeFontPadding: false, fontWeight: '800', color: colors.textPrimary },
   badgeTextActive: { color: colors.textWhite },
   line: { position: 'absolute', left: 0, bottom: 0, width: 1, height: 3, backgroundColor: colors.primary },
 });

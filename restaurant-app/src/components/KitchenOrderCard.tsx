@@ -100,7 +100,7 @@ export function KitchenOrderCard({
           style={styles.header}
         >
           <View style={styles.grow}>
-            <Text style={styles.orderNumber}>#{order.orderNumber}</Text>
+            <Text style={styles.orderNumber} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>#{order.orderNumber}</Text>
             {isNew || !firstItem ? (
               <Text style={styles.meta}>{isNew ? `${age} · ${count}` : count}</Text>
             ) : (

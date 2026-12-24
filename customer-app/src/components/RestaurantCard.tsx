@@ -95,10 +95,6 @@ const styles = appStyles({
     paddingHorizontal: 9, paddingVertical: 3, borderRadius: 10, fontSize: 11, fontWeight: '600',
   },
   content: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingTop: 11, paddingBottom: 15, gap: 10 },
-  icon: {
-    width: 34, height: 34, borderRadius: 10, backgroundColor: c.tint,
-    alignItems: 'center', justifyContent: 'center',
-  },
   details: { flex: 1 },
   name: { color: c.ink, fontSize: 21, lineHeight: 25, fontWeight: '800', letterSpacing: -0.6 },
   editorialName: { fontFamily: 'HomeBold' },

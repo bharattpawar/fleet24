@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { Alert } from 'react-native';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { Alert, AppState } from 'react-native';
 import { authStorage } from '../api/storage';
 import { restaurantApi } from '../api/restaurantApi';
 import { setAuthFailureListener, resetAuthFailureState, attemptTokenRefresh } from '../api/client';
@@ -15,6 +15,10 @@ import type { PartnerVertical } from '../utils/partnerWording';
 interface RestaurantAuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
+  /** A login is saved, but the server could not be reached yet to confirm it. */
+  isReconnecting: boolean;
+  /** Tries the saved login again now. */
+  reconnect: () => Promise<void>;
   staffUser: StaffUser | null;
   outlets: OperatingOutlet[];
   activeOutlet: OperatingOutlet | null;
@@ -35,11 +39,16 @@ interface RestaurantAuthContextType {
   submitApplication: (payload: Record<string, unknown>) => Promise<void>;
 }
 
+const RECONNECT_INTERVAL_MS = 5000;
+const NO_ACCESS = 'This account does not have restaurant access.';
+
 const RestaurantAuthContext = createContext<RestaurantAuthContextType | undefined>(undefined);
 
 export const RestaurantAuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isReconnecting, setIsReconnecting] = useState<boolean>(false);
+  const isTryingRef = useRef(false);
   const [staffUser, setStaffUser] = useState<StaffUser | null>(null);
   const [outlets, setOutlets] = useState<OperatingOutlet[]>([]);
   const [activeOutlet, setActiveOutletState] = useState<OperatingOutlet | null>(null);
@@ -58,6 +67,7 @@ export const RestaurantAuthProvider: React.FC<{ children: React.ReactNode }> = (
     }
     disconnectRestaurantSocket();
     setIsAuthenticated(false);
+    setIsReconnecting(false);
     setStaffUser(null);
     setOutlets([]);
     setActiveOutletState(null);
@@ -143,7 +153,7 @@ export const RestaurantAuthProvider: React.FC<{ children: React.ReactNode }> = (
   const checkApplication = useCallback(async (): Promise<ApplicationStatus> => {
     const mine = await onboardingApi.getMyApplication();
     if (mine.status === 'approved') {
-      if (!(await loadProfile())) throw new Error('This account does not have restaurant access.');
+      if (!(await loadProfile())) throw new Error(NO_ACCESS);
     }
     setMyApplication(mine);
     return mine.status;
@@ -163,6 +173,7 @@ export const RestaurantAuthProvider: React.FC<{ children: React.ReactNode }> = (
 
       await checkApplication();
       setIsAuthenticated(true);
+      setIsReconnecting(false);
     } catch (err: any) {
       const isAuthError =
         err?.message?.includes('expired') ||
@@ -174,11 +185,36 @@ export const RestaurantAuthProvider: React.FC<{ children: React.ReactNode }> = (
         await logout();
       } else {
         console.warn('[RestaurantAuthContext] Network or transient error during session restoration:', err?.message);
+        setIsReconnecting(err?.message !== NO_ACCESS);
       }
     } finally {
       setIsLoading(false);
     }
   }, [checkApplication, logout]);
+
+  const reconnect = useCallback(async () => {
+    if (isTryingRef.current) return;
+    isTryingRef.current = true;
+    try {
+      await initAuth();
+    } finally {
+      isTryingRef.current = false;
+    }
+  }, [initAuth]);
+
+  // A saved login whose server cannot be reached is kept: try again every few seconds, and at once
+  // when the app comes back to the front.
+  useEffect(() => {
+    if (!isReconnecting) return;
+    const timer = setInterval(() => void reconnect(), RECONNECT_INTERVAL_MS);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void reconnect();
+    });
+    return () => {
+      clearInterval(timer);
+      subscription.remove();
+    };
+  }, [isReconnecting, reconnect]);
 
   // Setup single-flight auth failure listener
   useEffect(() => {
@@ -277,6 +313,8 @@ export const RestaurantAuthProvider: React.FC<{ children: React.ReactNode }> = (
       value={{
         isAuthenticated,
         isLoading,
+        isReconnecting,
+        reconnect,
         staffUser,
         outlets,
         activeOutlet,

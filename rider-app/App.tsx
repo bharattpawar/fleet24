@@ -21,13 +21,14 @@ import { RiderApplicationStatusScreen } from './src/screens/RiderApplicationStat
 import { RiderApprovedScreen } from './src/screens/RiderApprovedScreen';
 import { riderGate, type RiderVehicleType } from './src/utils/riderOnboarding';
 import { StartupSplash } from './src/components/motion/StartupSplash';
+import { StateView } from './src/components/ui/StateView';
 import { holdNativeSplash } from './src/utils/nativeSplash';
 import { appStyles } from './src/theme/appStyles';
 
 holdNativeSplash();
 
 const MainNavigator: React.FC = () => {
-  const { isAuthenticated, isLoading, isMockSession, needsRegistration, profile } = useRiderAuth();
+  const { isAuthenticated, isLoading, isReconnecting, reconnect, isMockSession, needsRegistration, profile } = useRiderAuth();
   const [isEditingApplication, setIsEditingApplication] = useState(false);
   const [wasWaiting, setWasWaiting] = useState(false);
 
@@ -49,6 +50,14 @@ const MainNavigator: React.FC = () => {
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={colors.primary} />
         <Text style={styles.loadingText}>Opening Fleet24 Rider…</Text>
+      </View>
+    );
+  }
+
+  if (isReconnecting) {
+    return (
+      <View style={styles.reconnecting}>
+        <StateView icon="cloud-offline-outline" title="Can’t connect" message="Check your internet. You are still signed in, and the app opens as soon as you are back online." actionLabel="Try again" onAction={() => void reconnect()} />
       </View>
     );
   }
@@ -183,6 +192,7 @@ const styles = appStyles({
     flex: 1,
   },
   newOrder: { position: 'absolute', left: 0, right: 0, zIndex: 10 },
+  reconnecting: { flex: 1, backgroundColor: colors.background },
   loadingContainer: {
     flex: 1,
     backgroundColor: colors.background,
