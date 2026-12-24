@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { SITE, hasLaunchUpdates } from './config';
 import { ArrowIcon } from './icons';
 import { Phone } from './Phone';
-import { prefersReducedMotion, useReveal, useScrollFrame, useScrub, useStack } from './motion';
+import { clamp01, prefersReducedMotion, usePullBack, useScrollFrame, useScrub, useStack } from './motion';
 
 const img = (name: string, widths: number[]) => ({
   src: `/images/${name}-${widths[0]}.webp`,
@@ -112,7 +112,6 @@ function HeroPlate() {
 }
 
 function Hero() {
-  const driftRef = useScrub<HTMLDivElement>(0, -14, true);
   return (
     <section className="hero" aria-labelledby="hero-title">
       <div className="wrap hero__copy">
@@ -126,7 +125,7 @@ function Hero() {
         </p>
         <PrimaryCta className="btn--lime" />
       </div>
-      <div className="hero__plate" ref={driftRef}>
+      <div className="hero__plate">
         <HeroPlate />
       </div>
     </section>
@@ -160,7 +159,6 @@ const AISLES = [
 
 function Worlds() {
   const stackRef = useRef<HTMLDivElement>(null);
-  const [aislesRef, aislesIn] = useReveal<HTMLUListElement>(0.12);
   useStack(stackRef);
   return (
     <div className="stack" ref={stackRef}>
@@ -204,10 +202,8 @@ function Worlds() {
             <img src="/images/grocery-bag-384.webp" width={384} height={384} alt="A paper bag of oranges, milk and bread." loading="lazy" decoding="async" />
           </div>
           <div className="grocery__aisles">
-            <ul ref={aislesRef} className={`aisles${aislesIn ? ' is-in' : ''}`}>
-              {AISLES.map((a, i) => (
-                <li key={a} style={{ transitionDelay: `${i * 45}ms` }}>{a}</li>
-              ))}
+            <ul className="aisles">
+              {AISLES.map((a) => <li key={a} data-rule>{a}</li>)}
             </ul>
             <p className="small">Planned range. What you see at launch depends on the shops near you.</p>
           </div>
@@ -244,17 +240,9 @@ const STEPS = [
   { title: 'Follow it home.', body: 'Watch your order travel from the shop to your door.' },
 ];
 
-function StepPhone({ index }: { index: number }) {
-  const [ref, inView] = useReveal<HTMLDivElement>(0.1);
-  return (
-    <div ref={ref} className={`step__phone${inView ? ' is-in' : ''}`}>
-      <Phone screen={index} only />
-    </div>
-  );
-}
-
 function AppTour() {
   const listRef = useRef<HTMLOListElement>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
   useScrollFrame(() => {
     const items = listRef.current?.children;
@@ -265,12 +253,30 @@ function AppTour() {
       if (box.top + box.height / 2 < window.innerHeight * 0.75) current = i;
     }
     setActive(current);
+
+    // The rider's place on its route follows the scroll, both ways.
+    const vh = window.innerHeight;
+    const step = items[items.length - 1];
+    const map = step.querySelector('.step__phone')!.getBoundingClientRect();
+    let ride: number;
+    if (map.height) {
+      // Phone layout: from 60% of the map showing until it reaches the header. The first bit of road is cropped.
+      const start = vh - 0.6 * map.height;
+      ride = 0.12 + 0.88 * clamp01((start - map.top) / Math.max(200, start - 64));
+    } else {
+      // Sticky phone: from the last step becoming active until the phone lets go (30vh of padding in .tour__steps).
+      const box = step.getBoundingClientRect();
+      const start = 0.75 * vh - box.height / 2;
+      const end = 88 - 0.3 * vh;
+      ride = clamp01((start - box.top) / Math.max(200, start - end));
+    }
+    gridRef.current?.style.setProperty('--ride', ride.toFixed(4));
   });
   return (
     <section id="app" className="tour" aria-labelledby="app-title">
       <div className="wrap">
         <h2 id="app-title" className="title">One app for the neighbourhood.</h2>
-        <div className="tour__grid">
+        <div className="tour__grid" ref={gridRef}>
           <div className="tour__stage">
             <Phone screen={active} />
           </div>
@@ -281,7 +287,9 @@ function AppTour() {
                   <h3 className="subtitle">{s.title}</h3>
                   <p className="lead">{s.body}</p>
                 </div>
-                <StepPhone index={i} />
+                <div className="step__phone">
+                  <Phone screen={i} only />
+                </div>
               </li>
             ))}
           </ol>
@@ -300,27 +308,29 @@ const PARTNERS = [
 ];
 
 function Partners() {
-  const [ref, inView] = useReveal<HTMLUListElement>(0.3);
+  const photoRef = usePullBack<HTMLImageElement>();
   const href = SITE.partnerUrl ?? (SITE.supportEmail ? `mailto:${SITE.supportEmail}?subject=Partner%20with%20Fleet24` : null);
   return (
     <section id="partners" className="partners" aria-labelledby="partners-title">
       <div className="wrap partners__grid">
-        <img
-          className="partners__photo"
-          {...img('kitchen', [360, 576])}
-          sizes="(min-width: 960px) 480px, 90vw"
-          width={576}
-          height={720}
-          alt="Paneer curry, dal, rice and naan on a wooden table."
-          loading="lazy"
-          decoding="async"
-        />
+        <div className="partners__photo">
+          <img
+            ref={photoRef}
+            {...img('kitchen', [360, 576])}
+            sizes="(min-width: 960px) 480px, 90vw"
+            width={576}
+            height={720}
+            alt="Paneer curry, dal, rice and naan on a wooden table."
+            loading="lazy"
+            decoding="async"
+          />
+        </div>
         <div className="partners__copy">
           <h2 id="partners-title" className="subtitle">Built with the people who already serve you.</h2>
-          <ul ref={ref} className={`verbs${inView ? ' is-in' : ''}`}>
-            {PARTNERS.map((p, i) => (
+          <ul className="verbs">
+            {PARTNERS.map((p) => (
               <li key={p.verb}>
-                <h3 className="verb"><span style={{ transitionDelay: `${i * 120}ms` }}>{p.verb}</span></h3>
+                <h3 className="verb">{p.verb}</h3>
                 <p>{p.body}</p>
               </li>
             ))}

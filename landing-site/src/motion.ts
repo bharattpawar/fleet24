@@ -3,33 +3,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 export const prefersReducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
-
-/** Turns true once the element enters the viewport. Content stays visible without JS. */
-export function useReveal<T extends HTMLElement>(threshold = 0.2) {
-  const ref = useRef<T>(null);
-  const [inView, setInView] = useState(false);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    if (prefersReducedMotion() || !('IntersectionObserver' in window)) {
-      setInView(true);
-      return;
-    }
-    const io = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setInView(true);
-          io.disconnect();
-        }
-      },
-      { threshold, rootMargin: '0px 0px -8% 0px' },
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [threshold]);
-  return [ref, inView] as const;
-}
+export const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 
 /** Calls `fn` at most once per frame while the page scrolls or resizes. */
 export function useScrollFrame(fn: () => void, enabled = true) {
@@ -61,6 +35,7 @@ export function useScrollFrame(fn: () => void, enabled = true) {
  * CSS does the sticking; this only measures heights and decorates with transform/opacity:
  * - the covered panel's `.panel__inner` shrinks and its `.panel__dim` darkens,
  * - `[data-arrive="x,y,scale,rotate"]` objects travel from that offset to rest as their panel enters.
+ * - each `[data-rule]` row gets `--rule`, 0 to 1, as it rises into view, so its line draws across.
  * Without JS, or with reduced motion, the panels are ordinary sections.
  */
 export function useStack(ref: RefObject<HTMLElement | null>) {
@@ -96,7 +71,17 @@ export function useStack(ref: RefObject<HTMLElement | null>) {
         return { el, left: 1 - clamp01(entered / distance) }; // distance still to travel, 1 to 0
       }),
     );
+    const rules = panels.map((panel, i) => {
+      const stickTop = Math.min(0, vh - panel.offsetHeight);
+      return [...panel.querySelectorAll<HTMLElement>('[data-rule]')].map((el) => {
+        const offset = offsetWithin(el, panel);
+        // Low rows stop early when the panel sticks: finish before that. 64px allows for the mobile URL bar.
+        const distance = Math.max(1, Math.min(0.3 * vh, vh - stickTop - offset - 64));
+        return { el, drawn: clamp01((vh - tops[i] - offset) / distance) };
+      });
+    });
     panels.forEach((panel, i) => {
+      rules[i].forEach(({ el, drawn }) => el.style.setProperty('--rule', drawn.toFixed(3)));
       if (i + 1 < panels.length) {
         const covered = clamp01(1 - tops[i + 1] / vh);
         const inner = panel.querySelector<HTMLElement>('.panel__inner');
@@ -134,19 +119,33 @@ function promote(el: HTMLElement, progress: number) {
 }
 
 /** Moves an element by `from` to `to` (percent of its height) while its parent crosses the viewport. */
-export function useScrub<T extends HTMLElement>(from: number, to: number, desktopOnly = false) {
+export function useScrub<T extends HTMLElement>(from: number, to: number) {
   const ref = useRef<T>(null);
-  const [enabled] = useState(
-    () => !prefersReducedMotion() && (!desktopOnly || window.matchMedia('(min-width: 960px)').matches),
-  );
+  const [enabled] = useState(() => !prefersReducedMotion());
   useScrollFrame(() => {
     const el = ref.current;
     const box = el?.parentElement?.getBoundingClientRect();
     if (!el || !box) return;
-    // 0 when the parent's top is at the bottom of the screen (or at the page top), 1 once it has passed through
-    const start = Math.min(window.innerHeight, box.top + window.scrollY);
-    const p = clamp01((start - box.top) / box.height);
+    // 0 when the parent's top is at the bottom of the screen, 1 once it has passed through
+    const p = clamp01((window.innerHeight - box.top) / box.height);
     el.style.transform = `translate3d(0, ${(from + (to - from) * p).toFixed(2)}%, 0)`;
+  }, enabled);
+  return ref;
+}
+
+/** The camera pulls back: a cropped image opens out to its full frame as the frame nears mid-screen. */
+export function usePullBack<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [enabled] = useState(() => !prefersReducedMotion());
+  useScrollFrame(() => {
+    const el = ref.current;
+    const box = el?.parentElement?.getBoundingClientRect();
+    if (!el || !box) return;
+    const vh = window.innerHeight;
+    const p = clamp01((vh - box.top) / (0.55 * vh + box.height / 2));
+    const zoom = window.innerWidth < 960 ? 0.3 : 0.2;
+    el.style.transform = `scale(${(1 + zoom * (1 - p)).toFixed(4)})`;
+    promote(el, p);
   }, enabled);
   return ref;
 }
