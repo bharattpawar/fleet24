@@ -327,10 +327,14 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
         presentationStyle="pageSheet"
         onRequestClose={() => setIsAuthModalVisible(false)}
       >
-        <AuthModalScreen
-          onClose={() => setIsAuthModalVisible(false)}
-          onSuccess={() => setIsAuthModalVisible(false)}
-        />
+        <StatusBar style="dark" />
+        {/* Android draws this sheet full screen, under the status bar and camera. */}
+        <View style={[styles.authSheet, Platform.OS === 'android' && { paddingTop: insets.top }]}>
+          <AuthModalScreen
+            onClose={() => setIsAuthModalVisible(false)}
+            onSuccess={() => setIsAuthModalVisible(false)}
+          />
+        </View>
       </Modal>
       <ToastHost bottom={insets.bottom + CART_BAR_SPACE + Math.max(0, fontScale - 1) * CART_BAR_TEXT + (isLayerOpen ? 0 : TAB_BAR_HEIGHT)} />
       <ConfirmSheetHost />
@@ -375,6 +379,7 @@ const styles = StyleSheet.create({
   },
   hiddenHome: { opacity: 0 },
   tabScreen: { ...StyleSheet.absoluteFill, backgroundColor: colors.background },
+  authSheet: { flex: 1, backgroundColor: colors.background },
   homeTop: { backgroundColor: home.headerTop, paddingTop: Platform.OS === 'web' ? 8 : 0 },
   bottomNavBar: {
     flexDirection: 'row',

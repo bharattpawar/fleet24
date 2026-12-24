@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, spacing, borderRadius } from '../theme/tokens';
+import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { Button } from './Button';
 import { ListRow, RowGroup } from './ListRow';
@@ -99,6 +100,7 @@ export const AddressSelectionModal: React.FC<AddressSelectionModalProps> = ({
       presentationStyle="pageSheet"
       onRequestClose={() => (pickerRef.current ? pickerRef.current.back() : onClose())}
     >
+      <StatusBar style="dark" />
       {/* Android draws this sheet full screen, under the status bar and camera. */}
       <View style={[styles.sheet, Platform.OS === 'android' && { paddingTop: insets.top }]}>
       {picker ? (

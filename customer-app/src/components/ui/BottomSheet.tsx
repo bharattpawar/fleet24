@@ -75,7 +75,8 @@ function SheetContent({ title, onClose, footer, children, progress, reduced, hei
 
   return (
     <Modal transparent visible animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose} onShow={onShow}>
-      <KeyboardAvoidingView behavior="padding" style={styles.root}>
+      {/* The top padding keeps the title clear of the status bar when the keyboard pushes the sheet up. */}
+      <KeyboardAvoidingView behavior="padding" style={[styles.root, { paddingTop: insets.top }]}>
         {/* The scrim only fades; it never travels with the sheet. */}
         <Animated.View style={[styles.scrim, { opacity: progress }]}>
           <TouchableOpacity style={styles.fill} activeOpacity={1} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />

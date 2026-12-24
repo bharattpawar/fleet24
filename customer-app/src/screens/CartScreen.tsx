@@ -644,7 +644,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
             ) : selectedAddress ? (
               <View style={styles.grow}>
                 <Text style={styles.addressTitle} numberOfLines={1}>
-                  {etaText ? `Delivery in ${etaText}` : 'Deliver'} to {selectedAddress.label || 'Home'}
+                  {etaText ? `${etaText} to ` : 'Deliver to '}{selectedAddress.label || 'Home'}
                 </Text>
                 <Text style={styles.addressText} numberOfLines={2}>
                   {[selectedAddress.addressLine1, selectedAddress.addressLine2, [selectedAddress.city, selectedAddress.postalCode].filter(Boolean).join(' ')].filter(Boolean).join(', ')}
