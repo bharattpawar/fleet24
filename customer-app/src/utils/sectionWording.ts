@@ -24,9 +24,6 @@ interface Wording {
   cartEmpty: string;
   cartEmptyHint: (areas: string) => string;
   cartEmptyAction: string;
-  cartHeader: string;
-  cartEyebrow: string;
-  notes: string;
   notesHint: string;
 }
 
@@ -60,10 +57,7 @@ const food: Wording = {
   cartEmpty: 'Your cart is empty',
   cartEmptyHint: (areas: string) => `Find your next favourite meal from neighbourhood kitchens in ${areas}.`,
   cartEmptyAction: 'Browse Restaurants',
-  cartHeader: 'Your favourites, ready for checkout',
-  cartEyebrow: 'YOUR NEXT MEAL',
-  notes: 'COOKING / DELIVERY NOTES',
-  notesHint: 'e.g. Call upon arrival, leave at hostel reception, less spicy',
+  notesHint: 'Add a note, e.g. call upon arrival, leave at hostel reception, less spicy',
 };
 
 const grocery: Wording = {
@@ -89,10 +83,7 @@ const grocery: Wording = {
   cartEmpty: 'Your grocery cart is empty',
   cartEmptyHint: areas => `Add items from a grocery shop in ${areas}. Your food cart is kept separately.`,
   cartEmptyAction: 'Browse grocery shops',
-  cartHeader: 'Kept separate from your food cart',
-  cartEyebrow: 'YOUR GROCERIES',
-  notes: 'DELIVERY NOTES',
-  notesHint: 'e.g. Call upon arrival, leave at hostel reception',
+  notesHint: 'Add a note, e.g. call upon arrival, leave at hostel reception',
 };
 
 export const sectionWording = (section: Section): Wording => (section === 'grocery' ? grocery : food);

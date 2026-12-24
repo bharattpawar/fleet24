@@ -216,6 +216,7 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
             onRequireAuth={requireAuth}
             onViewOrders={() => handleTabChange('orders')}
             onTrackOrder={openTracking}
+            onBackToHome={() => handleTabChange('home')}
           />
         </SectionProvider>
       ),
