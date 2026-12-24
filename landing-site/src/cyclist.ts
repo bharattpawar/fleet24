@@ -82,15 +82,17 @@ function silhouette(pose: Pose, scale: number) {
   const tyres = new Path2D();
   const spokes = new Path2D();
 
-  const blob = (...balls: Ball[]) => {
+  const head = new Path2D();
+  const outline = (path: Path2D, balls: Ball[]) => {
     const pts: [number, number][] = [];
     for (const [p, r] of balls) {
       const [x, y] = at(p);
       for (const [c, s] of ROUND) pts.push([x + c * r * scale, y + s * r * scale]);
     }
-    hull(pts).forEach(([x, y], i) => (i ? solid.lineTo(x, y) : solid.moveTo(x, y)));
-    solid.closePath();
+    hull(pts).forEach(([x, y], i) => (i ? path.lineTo(x, y) : path.moveTo(x, y)));
+    path.closePath();
   };
+  const blob = (...balls: Ball[]) => outline(solid, balls);
   const line = (path: Path2D, pts: P[]) => pts.forEach((p, i) => path[i ? 'lineTo' : 'moveTo'](...at(p)));
   const tube = (r: number, ...pts: P[]) => {
     if (!tubes.has(r)) tubes.set(r, new Path2D());
@@ -155,13 +157,14 @@ function silhouette(pose: Pose, scale: number) {
   blob([off(chest, 0, 0.04), 0.115], [off(chest, 0.12, 0.2), 0.1]);
 
   // Head and helmet
-  const head = off(chest, 0.16, 0.35);
-  blob([head, 0.165], [off(head, 0.08, -0.1), 0.085]);
-  blob([off(head, -0.02, 0.07), 0.21], [off(head, -0.13, 0.03), 0.12], [off(head, 0.14, 0.09), 0.09]);
-  blob([off(head, 0.1, 0.1), 0.05], [off(head, 0.24, 0.07, 0.05), 0.016], [off(head, 0.24, 0.07, -0.05), 0.016]);
+  const face = off(chest, 0.16, 0.35);
+  outline(head, [[face, 0.165], [off(face, 0.08, -0.1), 0.085]]);
+  outline(head, [[off(face, -0.02, 0.07), 0.21], [off(face, -0.13, 0.03), 0.12], [off(face, 0.14, 0.09), 0.09]]);
+  outline(head, [[off(face, 0.1, 0.1), 0.05], [off(face, 0.24, 0.07, 0.05), 0.016], [off(face, 0.24, 0.07, -0.05), 0.016]]);
+  solid.addPath(head);
 
   // Delivery bag on the back, tilted with it
-  const centre = off(back, -0.4, 0.16);
+  const centre = off(back, -0.42, -0.1);
   const tilt = lerp(-0.5, -0.36, stand);
   const corner = (u: number, v: number, w: number): Ball => [
     [centre[0] + u * Math.cos(tilt) - v * Math.sin(tilt), centre[1] + u * Math.sin(tilt) + v * Math.cos(tilt), w],
@@ -171,7 +174,7 @@ function silhouette(pose: Pose, scale: number) {
   for (const u of [-0.3, 0.3]) for (const v of [-0.34, 0.34]) for (const w of [-0.33, 0.33]) corners.push(corner(u, v, w));
   blob(...corners);
 
-  return { solid, tubes, tyres, spokes };
+  return { solid, head, tubes, tyres, spokes };
 }
 
 /** Draws the silhouette with a thin edge of light on the side `rim` points to. */
@@ -182,7 +185,7 @@ export function drawCyclist(
   ink: string,
   rim: { colour: string; x: number; y: number },
 ) {
-  const { solid, tubes, tyres, spokes } = silhouette(pose, scale);
+  const { solid, head, tubes, tyres, spokes } = silhouette(pose, scale);
   const pass = (colour: string) => {
     ctx.fillStyle = colour;
     ctx.strokeStyle = colour;
@@ -207,4 +210,16 @@ export function drawCyclist(
   ctx.stroke(spokes);
   ctx.restore();
   pass(ink);
+  // Riding at us, the bag is right behind his head: light the edge of the head so it still reads.
+  const facing = Math.max(0, -Math.sin(pose.heading)) ** 2;
+  if (facing > 0.05) {
+    ctx.save();
+    ctx.globalAlpha *= facing;
+    ctx.translate(rim.x, rim.y);
+    ctx.fillStyle = rim.colour;
+    ctx.fill(head);
+    ctx.restore();
+    ctx.fillStyle = ink;
+    ctx.fill(head);
+  }
 }
