@@ -10,8 +10,8 @@ jest.mock('react-native', () => {
     addListener() { return '1'; }
     removeListener() {}
   }
-  const List = forwardRef(function List({ data, renderItem, keyExtractor, ListHeaderComponent, ListEmptyComponent }: any, _ref: unknown) {
-    return createElement('List', null, ListHeaderComponent,
+  const List = forwardRef(function List({ data, renderItem, keyExtractor, ListHeaderComponent, ListEmptyComponent, refreshControl }: any, _ref: unknown) {
+    return createElement('List', null, refreshControl, ListHeaderComponent,
       data.length
         ? data.map((item: any, index: number) => createElement('Row', { key: keyExtractor?.(item) ?? index }, renderItem({ item, index })))
         : ListEmptyComponent);
@@ -122,6 +122,17 @@ describe('Home', () => {
     await press('Try again');
     expect(texts()).toContain('Kitchen a');
     expect(texts()).not.toContain(title);
+  });
+
+  it('keeps the last list and says so when a refresh fails offline', async () => {
+    request.mockResolvedValueOnce({ outlets: [outlet('a')], sections: [] });
+    await open();
+    request.mockRejectedValue(new ApiError('failed', 0));
+    act(() => renderer.root.findByType('RefreshControl' as any).props.onRefresh());
+    await settle();
+    expect(texts()).toContain('Kitchen a');
+    expect(texts()).toContain('You’re offline. Showing what we last loaded.');
+    expect(texts()).not.toContain('No internet connection');
   });
 
   it('says so when the address has no restaurants', async () => {

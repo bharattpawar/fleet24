@@ -109,6 +109,7 @@ export function SearchRow({ query, onQuery, onSubmit, hints, vegMode, onToggleVe
 }
 
 export const PINNED_HEIGHT = 60;
+export const BANNER_HEIGHT = 112;
 /** Scroll distance over which the pinned bar arrives. */
 const PIN_OVER = 24;
 
@@ -338,7 +339,7 @@ const styles = appStyles({
   vegMark: { width: 9, height: 9, borderWidth: 1, borderColor: home.veg, borderRadius: 2, alignItems: 'center', justifyContent: 'center' },
   vegDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: home.veg },
 
-  banner: { height: 112, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
+  banner: { height: BANNER_HEIGHT, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
   bannerSpacious: { height: 158 },
   bannerArtSpacious: { width: 220, height: 150, top: 10 },
   bannerTitleSpacious: { fontSize: 30, lineHeight: 36 },

@@ -15,7 +15,7 @@ import { CartSummaryBar } from '../components/CartSummaryBar';
 import { AddressSelectionModal, Address } from '../components/AddressSelectionModal';
 import { Button } from '../components/Button';
 import { ScreenEmptyState } from '../components/ScreenEmptyState';
-import { BannerCarousel, LocationRow, PINNED_HEIGHT, PinnedSearch, PromoTiles, SearchRow, ShortcutRow } from '../components/home/HomeHeader';
+import { BANNER_HEIGHT, BannerCarousel, LocationRow, PINNED_HEIGHT, PinnedSearch, PromoTiles, SearchRow, ShortcutRow } from '../components/home/HomeHeader';
 import { HomeSkeleton } from '../components/home/HomeSkeleton';
 import {
   CardFacts, CuisineCircles, CuratedRow, DealRail, OfferRail, RestaurantListItem, SearchResults,
@@ -353,6 +353,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const toggleVeg = isGrocery ? undefined : () => onToggleVeg?.();
   const firstRail = sections.findIndex(s => s.kind === 'rail');
   const failed = failure !== null && !hasContent;
+  /** No restaurants at all here: one message says so, without a title and filters for an empty list. */
+  const nothingHere = outlets.length === 0;
 
   const renderAdminSection = (section: FeedSection, index: number) => {
     switch (section.kind) {
@@ -394,7 +396,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </TouchableOpacity>
         </View>
       )}
-      {!selectedAddress && !isLocationLoading && (
+      {!selectedAddress && !isLocationLoading && !nothingHere && (
         <View style={styles.setAddress}>
           <View style={styles.setAddressIcon}><Ionicons name="location" size={22} color={home.accent} /></View>
           <View style={styles.setAddressCopy}>
@@ -453,14 +455,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       )}
       {favoritesError ? <Text style={styles.inlineError}>{favoritesError}</Text> : null}
 
-      <View onLayout={e => { listY.current = e.nativeEvent.layout.y; }}>
+      {!nothingHere && <View onLayout={e => { listY.current = e.nativeEvent.layout.y; }}>
         <Text style={styles.listTitle} accessibilityRole="header">{words.listTitle(listOutlets.length, location !== null)}</Text>
-      </View>
-      <View style={styles.chips}>
+      </View>}
+      {!nothingHere && <View style={styles.chips}>
         <FilterChip label="Open now" on={openOnly} onPress={() => setOpenOnly(value => !value)} />
         {isAuthenticated && <FilterChip label="Favourites" on={favouritesOnly} onPress={() => setFavouritesOnly(value => !value)} />}
         {filterActive && !favouritesOnly && <FilterChip label={filterName} on onPress={clearFilters} accessibilityLabel={`Showing ${filterName}. Clear`} />}
-      </View>
+      </View>}
     </FadeIn>
   );
 
@@ -486,6 +488,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             inputRef={input}
           />
         </View>
+        {/* Keeps the place of the banner, so the page does not jump when it arrives. */}
+        {!searching && loading && !isGrocery && (
+          <View style={[styles.bannerGap, styles.bannerWait]}><View style={styles.bannerWaitTitle} /><View style={styles.bannerWaitText} /></View>
+        )}
         {!searching && !loading && (
           <>
             {shortcuts.length > 0 && <ShortcutRow shortcuts={shortcuts} selected={Math.min(selectedShortcut, shortcuts.length - 1)} onPress={handleShortcut} />}
@@ -510,6 +516,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       subtitle={failure === 'offline' ? 'Check your network and try again.' : 'It’s not you. Please try again.'}
       action={isRefreshing ? 'Trying…' : 'Try again'}
       onPress={onRefresh}
+    />
+  ) : nothingHere && notServiceable ? undefined : nothingHere && !location ? (
+    <ScreenEmptyState
+      compact
+      icon="location-outline"
+      title="Set delivery location"
+      subtitle={`See which ${words.shops} deliver to your door.`}
+      action={isAuthenticated ? 'Add address' : 'Sign in'}
+      onPress={openAddressPicker}
     />
   ) : (
     <ScreenEmptyState
@@ -623,6 +638,9 @@ const styles = appStyles({
     overflow: 'hidden',
   },
   bannerGap: { marginTop: 8 },
+  bannerWait: { height: BANNER_HEIGHT, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  bannerWaitTitle: { width: 180, height: 20, borderRadius: 8, backgroundColor: home.cardBorder },
+  bannerWaitText: { width: 110, height: 12, borderRadius: 6, backgroundColor: home.cardBorder },
   block: { marginTop: 24 },
   blockTitle: { color: home.ink, fontSize: 20, lineHeight: 26, fontWeight: '800', letterSpacing: -0.3, marginHorizontal: G },
   inlineError: { color: colors.error, fontSize: 13, marginHorizontal: G, marginTop: 8 },

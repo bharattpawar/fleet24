@@ -26,7 +26,7 @@ export const LIST_PHOTO = { width: 112, height: 128 };
 
 export function OfferFilterPills({ tabs, active, onChange }: { tabs: { label: string; filter: RailFilter }[]; active: number; onChange: (index: number) => void }) {
   return (
-    <View style={styles.pills} accessibilityRole="tablist">
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pills} accessibilityRole="tablist">
       {tabs.map((tab, i) => {
         const selected = i === active;
         return (
@@ -41,7 +41,7 @@ export function OfferFilterPills({ tabs, active, onChange }: { tabs: { label: st
           </TouchableOpacity>
         );
       })}
-    </View>
+    </ScrollView>
   );
 }
 
@@ -206,7 +206,7 @@ export const RestaurantListItem = React.memo(function RestaurantListItem({ outle
           {offer ? (
             <View style={styles.offerStrip}>
               <Ionicons name="pricetag" size={12} color={home.accent} />
-              <Text style={styles.offerText} numberOfLines={1}>{offer}</Text>
+              <Text style={styles.offerText} numberOfLines={2}>{offer}</Text>
             </View>
           ) : null}
         </View>
@@ -346,10 +346,10 @@ export function SearchResults({ search, vegMode, facts, onSelectOutlet, onRetry 
 }
 
 const styles = appStyles({
-  pills: { flexDirection: 'row', marginHorizontal: G, padding: 4, borderRadius: 999, backgroundColor: home.pill },
-  pill: { flex: 1, minHeight: 40, borderRadius: 999, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
-  pillSelected: { backgroundColor: home.sheet, boxShadow: '0px 1px 4px rgba(16, 25, 79, 0.16)' },
-  pillText: { color: home.muted, fontSize: 12, fontFamily: 'HomeBold', fontWeight: '800', letterSpacing: 0 },
+  pills: { flexDirection: 'row', gap: 8, paddingHorizontal: G },
+  pill: { minHeight: 44, borderRadius: 999, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, borderWidth: 1, borderColor: home.hairline, backgroundColor: home.sheet },
+  pillSelected: { borderColor: home.accent, backgroundColor: home.accentSoft },
+  pillText: { color: home.ink, fontSize: 13, fontFamily: 'HomeBold', fontWeight: '800', letterSpacing: 0 },
   pillTextSelected: { color: home.accent },
 
   dealRail: { paddingHorizontal: G, paddingTop: 14 },

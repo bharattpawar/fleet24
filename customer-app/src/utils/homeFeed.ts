@@ -73,7 +73,7 @@ export interface FeedSection {
 }
 
 /** Used only when admin has not published search hints yet. */
-export const DEFAULT_SEARCH_HINT = 'dishes & kitchens';
+export const DEFAULT_SEARCH_HINT = 'dishes';
 
 export function searchHints(sections: FeedSection[]): string[] {
   const hints = sections.find(section => section.kind === 'search_hints')?.hints?.filter(hint => hint.trim()) ?? [];
