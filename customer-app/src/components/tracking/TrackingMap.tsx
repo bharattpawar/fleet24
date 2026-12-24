@@ -1,12 +1,14 @@
 import { appStyles } from '../../theme/appStyles';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
 import MapView, { Marker, Polyline } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from '../../theme/tokens';
+import { colors, elevation } from '../../theme/tokens';
 import { isAfterPickup, pointsToFit, regionForPoints, type MapPoint } from '../../utils/trackingMap';
 import { projectOnRoute, remainingRoute, type Route } from '../../utils/route';
 import { mapsUnavailable } from '../../utils/mapsAvailability';
+import { usePresence } from '../../hooks/usePresence';
+import { motion } from '../../theme/motion';
 import { useRiderMotion } from '../../hooks/useRiderMotion';
 import { LIGHT_MAP_STYLE, PIN_COLOR, ROUTE_COLOR } from './mapStyle';
 
@@ -50,6 +52,8 @@ export function TrackingMap({
   const isReady = useRef(false);
   const movedByCustomer = useRef(false);
   const framedAt = useRef(0);
+  /** Which framing of the trip the customer moved away from; a new framing makes it out of date. */
+  const [movedFrom, setMovedFrom] = useState<string | null>(null);
   const phase = isAfterPickup(deliveryStatus);
   // Before pickup the rider is on the way to the pickup point, not on the route to the customer.
   const position = useRiderMotion(rider, phase ? route : null);
@@ -71,6 +75,7 @@ export function TrackingMap({
   // Always re-frame when the trip changes: pickup, first rider position, route found, map resized.
   const hasRider = !!rider;
   const hasRoute = !!route;
+  const framing = [phase, hasRider, hasRoute, expanded].join();
   useEffect(() => {
     movedByCustomer.current = false;
     if (isReady.current) fit(true);
@@ -111,6 +116,7 @@ export function TrackingMap({
         }}
         onPanDrag={() => {
           movedByCustomer.current = true;
+          setMovedFrom(framing);
         }}
         userInterfaceStyle="light"
         customMapStyle={LIGHT_MAP_STYLE}
@@ -158,19 +164,29 @@ export function TrackingMap({
           <Ionicons name={expanded ? 'contract' : 'expand'} size={20} color={colors.textPrimary} />
         </TouchableOpacity>
       )}
-      <TouchableOpacity
-        accessibilityRole="button"
-        accessibilityLabel="Recenter map"
-        style={[styles.mapButton, styles.recenterBtn]}
+      <RecenterButton
+        visible={movedFrom === framing}
         onPress={() => {
           movedByCustomer.current = false;
+          setMovedFrom(null);
           fit(true);
         }}
-        activeOpacity={0.85}
-      >
-        <Ionicons name="locate" size={22} color={colors.primary} />
-      </TouchableOpacity>
+      />
     </View>
+  );
+}
+
+/** Only offered once the customer has moved the map away from the trip. */
+function RecenterButton({ visible, onPress }: { visible: boolean; onPress: () => void }) {
+  const { mounted, progress } = usePresence(visible, { enter: motion.duration.micro, exit: motion.duration.micro });
+  if (!mounted) return null;
+  return (
+    <Animated.View style={[styles.recenterBtn, { opacity: progress }]} pointerEvents={visible ? 'auto' : 'none'}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Recenter map" style={[styles.mapButton, styles.recenterFace]} onPress={onPress} activeOpacity={0.85}>
+        <Ionicons name="locate" size={20} color={colors.primary} />
+        <Text style={styles.recenterText}>Recentre</Text>
+      </TouchableOpacity>
+    </Animated.View>
   );
 }
 
@@ -246,20 +262,15 @@ const styles = appStyles({
     borderTopColor: PIN_COLOR,
   },
   mapButton: {
-    position: 'absolute',
-    right: 14,
-    width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
-    elevation: 3,
-    shadowColor: '#17211B',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.18,
-    shadowRadius: 4,
+    boxShadow: elevation.floating,
   },
-  expandBtn: { top: 14 },
-  recenterBtn: { bottom: 14 },
+  expandBtn: { position: 'absolute', top: 14, right: 14, width: 44 },
+  recenterBtn: { position: 'absolute', bottom: 14, right: 14 },
+  recenterFace: { flexDirection: 'row', gap: 6, paddingHorizontal: 14 },
+  recenterText: { fontSize: 14, lineHeight: 20, fontWeight: '700', color: colors.primary },
 });

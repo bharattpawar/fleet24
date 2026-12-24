@@ -7,7 +7,7 @@ import { colors, spacing } from '../../theme/tokens';
 import { billPrice, cardPrice } from '../../utils/money';
 import { Button } from '../Button';
 import { QuantityStepper } from '../QuantityStepper';
-import { Figure } from './Figure';
+import { ChangingText } from '../ui/ChangingText';
 
 const SLIDE = -48;
 
@@ -94,7 +94,7 @@ function Row({ item, last, onIncrement, onDecrement, onRemove }: { item: CartIte
       ) : (
         <View style={styles.actions}>
           <QuantityStepper quantity={item.quantity} itemName={item.name} onIncrement={onIncrement} onDecrement={onDecrement} />
-          <Figure value={billPrice(item.totalPrice)} style={styles.total} />
+          <ChangingText value={billPrice(item.totalPrice)} style={styles.total} />
         </View>
       )}
     </View>

@@ -30,7 +30,7 @@ import { PressableScale } from '../components/ui/PressableScale';
 import { confirm } from '../components/ui/ConfirmSheet';
 import { CartItems } from '../components/cart/CartItems';
 import { Bill, useConfirmedBill } from '../components/cart/Bill';
-import { Figure } from '../components/cart/Figure';
+import { ChangingText } from '../components/ui/ChangingText';
 import { PaymentVeil } from '../components/cart/PaymentVeil';
 import { billPrice } from '../utils/money';
 import { warn } from '../utils/haptics';
@@ -722,7 +722,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
         <View style={[styles.payBar, { paddingBottom: insets.bottom + spacing.md }]}>
           <View style={styles.payTotal}>
             <Text style={styles.payLabel} numberOfLines={1}>{(bill ?? cart).deliveryFeePending ? 'Before delivery fee' : 'To pay'}</Text>
-            <Figure value={hasTotal ? billPrice((bill ?? cart).totalPayable) : 'Updating…'} dimmed={dimmed} style={styles.payAmount} />
+            <ChangingText value={hasTotal ? billPrice((bill ?? cart).totalPayable) : 'Updating…'} dimmed={dimmed} style={styles.payAmount} />
           </View>
           <PressableScale
             containerStyle={styles.payTarget}

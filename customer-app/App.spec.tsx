@@ -95,7 +95,7 @@ it('goes back through tracking, cart and restaurant to the same Home', () => {
 });
 
 it('opens tracking over Orders and comes back to Orders, then Home', () => {
-  tap('Reorder');
+  tap('Orders');
   act(() => screen('Orders').onTrackOrder('order-1'));
   back();
   expect(screens()).toEqual(['Home', 'Orders']);
@@ -150,7 +150,7 @@ it('shows Orders, with nothing over it, when the cart asks for them', () => {
 });
 
 it('only the Food tab pressed on Home resets Home', () => {
-  tap('Reorder');
+  tap('Orders');
   tap('Food');
   expect(screen('Home').navigationRequest).toBeUndefined();
   tap('Food');

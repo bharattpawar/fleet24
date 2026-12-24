@@ -1,9 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { Animated, StyleProp, TextStyle } from 'react-native';
+import { Animated, StyleProp, TextProps, TextStyle } from 'react-native';
 import { motion, useReducedMotion } from '../../theme/motion';
 
-/** An amount that rises into place when it changes. `dimmed` marks one the server has not confirmed yet. */
-export function Figure({ value, dimmed = false, style }: { value: string; dimmed?: boolean; style?: StyleProp<TextStyle> }) {
+interface ChangingTextProps extends Omit<TextProps, 'children' | 'style'> {
+  value: string;
+  /** An amount the server has not confirmed yet. */
+  dimmed?: boolean;
+  style?: StyleProp<TextStyle>;
+}
+
+/** An amount or status that rises into place whenever it changes. */
+export function ChangingText({ value, dimmed = false, style, ...rest }: ChangingTextProps) {
   const reduced = useReducedMotion();
   const [shown, setShown] = useState(() => ({ value, progress: new Animated.Value(1) }));
   if (shown.value !== value) setShown({ value, progress: new Animated.Value(reduced ? 1 : 0) });
@@ -16,6 +23,7 @@ export function Figure({ value, dimmed = false, style }: { value: string; dimmed
 
   return (
     <Animated.Text
+      {...rest}
       style={[
         style,
         {

@@ -5,7 +5,7 @@ import { appStyles } from '../../theme/appStyles';
 import { borderRadius, colors, spacing } from '../../theme/tokens';
 import { billPrice } from '../../utils/money';
 import { taxLabel } from '../../utils/taxes';
-import { Figure } from './Figure';
+import { ChangingText } from '../ui/ChangingText';
 
 /**
  * What the bill may show. While a change is being confirmed the cart on screen holds an estimate,
@@ -37,7 +37,7 @@ export function Bill({ bill, dimmed, hasTotal }: { bill: CartData; dimmed: boole
       <Line label={taxLabel(bill.taxes)} value={amount(bill.taxAmount)} dimmed={dimmed} />
       <View style={[styles.line, styles.totalLine]}>
         <Text style={styles.totalLabel}>To pay</Text>
-        <Figure value={amount(bill.totalPayable)} dimmed={dimmed} style={styles.total} />
+        <ChangingText value={amount(bill.totalPayable)} dimmed={dimmed} style={styles.total} />
       </View>
       {hasTotal && saved > 0 && <Text style={styles.saved}>You save {billPrice(saved)} on this order</Text>}
     </View>
@@ -48,7 +48,7 @@ function Line({ label, value, dimmed, saving }: { label: string; value: string; 
   return (
     <View style={styles.line}>
       <Text style={[styles.label, saving && styles.saving]}>{label}</Text>
-      <Figure value={value} dimmed={dimmed} style={[styles.value, saving && styles.saving]} />
+      <ChangingText value={value} dimmed={dimmed} style={[styles.value, saving && styles.saving]} />
     </View>
   );
 }

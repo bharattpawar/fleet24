@@ -80,7 +80,7 @@ export const ConfirmDeliveryCard: React.FC<ConfirmDeliveryCardProps> = ({ onConf
               activeOpacity={0.85}
             >
               {isSubmitting ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
+                <ActivityIndicator size="small" color={colors.surface} />
               ) : (
                 <Text style={styles.primaryBtnText}>Yes, I got it</Text>
               )}
@@ -99,7 +99,6 @@ const styles = appStyles({
     backgroundColor: colors.surface,
     borderRadius: borderRadius.lg,
     padding: spacing.lg,
-    marginTop: spacing.md,
     borderWidth: 1,
     borderColor: colors.border,
   },
@@ -144,22 +143,22 @@ const styles = appStyles({
   primaryBtn: {
     backgroundColor: colors.primary,
     borderRadius: borderRadius.md,
-    paddingVertical: spacing.md,
+    minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },
   primaryBtnText: {
     ...typography.itemTitle,
-    color: '#FFFFFF',
+    color: colors.surface,
   },
   secondaryBtn: {
     flex: 1,
     borderRadius: borderRadius.md,
-    paddingVertical: spacing.md,
+    minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.controlBorder,
   },
   secondaryBtnText: {
     ...typography.itemTitle,

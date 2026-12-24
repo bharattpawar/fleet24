@@ -16,7 +16,13 @@ import { StatusBar } from 'expo-status-bar';
 import { useAndroidBack } from '../hooks/useAndroidBack';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, spacing, typography, borderRadius } from '../theme/tokens';
+import { colors, spacing, borderRadius } from '../theme/tokens';
+import { success } from '../utils/haptics';
+import { showToast } from '../components/ui/Toast';
+import { ChangingText } from '../components/ui/ChangingText';
+import { ScreenEmptyState } from '../components/ScreenEmptyState';
+import { RateOrderModal } from '../components/RateOrderModal';
+import { RiderCard, TrackingEnd, TrackingSkeleton, TrackingSteps, type OrderRefund } from '../components/tracking/TrackingParts';
 import { apiRequest } from '../api/client';
 import {
   getTrackingSocket,
@@ -44,6 +50,9 @@ export interface CustomerDeliveryResponse {
   orderStatus: string;
   vertical?: OrderVertical;
   paymentStatus?: string;
+  /** Why it ended, and what happened to the money, when the server says so. */
+  cancelReason?: string | null;
+  refund?: OrderRefund | null;
   deliveryStatus: string;
   /** True once the rider has picked up the order; the customer can then confirm receipt. */
   canConfirmDelivery?: boolean;
@@ -87,6 +96,8 @@ interface DeliveryTrackingScreenProps {
   onBack: () => void;
 }
 
+/** The map's share of the screen's height. */
+const MAP_SHARE = 0.45;
 /** Space under the last card. */
 const SCROLL_END = 40;
 
@@ -114,23 +125,24 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
   const [isStaleLocation, setIsStaleLocation] = useState(false);
   /** When the rider's position was last known, on this phone's clock. */
   const locationAt = useRef<number | null>(null);
-  const [lastLocationTime, setLastLocationTime] = useState<string | null>(null);
+  const [locationMinutes, setLocationMinutes] = useState<number | null>(null);
+  const [isRating, setIsRating] = useState(false);
 
   const socketRef = useRef<any>(null);
   const isSubscribedRef = useRef(false);
-  const verticalRef = useRef<OrderVertical | undefined>(undefined);
 
   // 1. Initial REST Snapshot fetch
   const fetchDeliverySnapshot = useCallback(async (options?: { silent?: boolean }): Promise<TrackingSnapshotStatus | null> => {
     try {
       const [res, order] = await Promise.all([
         apiRequest<CustomerDeliveryResponse>(`/orders/${orderId}/delivery`),
-        apiRequest<{ status: string; vertical?: OrderVertical; payment?: { status: string } }>(`/orders/${orderId}`),
+        apiRequest<{ status: string; vertical?: OrderVertical; cancellationReason?: string | null; payment?: { status: string; refunds?: OrderRefund[] } }>(`/orders/${orderId}`),
       ]);
       res.orderStatus = order.status;
       res.vertical = order.vertical;
-      verticalRef.current = order.vertical;
       res.paymentStatus = order.payment?.status;
+      res.cancelReason = order.cancellationReason;
+      res.refund = order.payment?.refunds?.[0] ?? null;
       setData(res);
 
       if (res.rider?.location) {
@@ -140,13 +152,13 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
         });
         locationAt.current = Date.now() - res.rider.location.ageSeconds * 1000;
         setIsStaleLocation(res.rider.location.ageSeconds * 1000 > LOCATION_STALE_MS);
-        setLastLocationTime(res.rider.location.updatedAt);
+        setLocationMinutes(Math.floor(res.rider.location.ageSeconds / 60));
       }
       return { deliveryStatus: res.deliveryStatus, orderStatus: res.orderStatus };
     } catch (err: any) {
       // Background recovery refreshes must not spam alerts; only the user-visible load does.
       if (!options?.silent) {
-        Alert.alert('Tracking Unavailable', err.message || 'Could not load order tracking details.');
+        showToast({ message: err.message || 'Could not load order tracking details.' });
       }
       return null;
     } finally {
@@ -157,6 +169,7 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
 
   const handleConfirmDelivery = useCallback(async () => {
     await confirmDeliveryReceived(orderId);
+    success();
     setData((prev) =>
       prev
         ? {
@@ -182,7 +195,10 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
   // Updates simply stop when the rider's phone goes quiet, so the age has to be checked here.
   useEffect(() => {
     const timer = setInterval(() => {
-      if (locationAt.current !== null) setIsStaleLocation(Date.now() - locationAt.current > LOCATION_STALE_MS);
+      if (locationAt.current === null) return;
+      const age = Date.now() - locationAt.current;
+      setIsStaleLocation(age > LOCATION_STALE_MS);
+      setLocationMinutes(Math.floor(age / 60_000));
     }, 5000);
     return () => clearInterval(timer);
   }, []);
@@ -253,7 +269,7 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
         });
         locationAt.current = Date.now();
         setIsStaleLocation(false);
-        setLastLocationTime(evt.updatedAt);
+        setLocationMinutes(0);
       }
 
       function onRiderAssigned(evt: DeliveryRiderAssignedEvent) {
@@ -273,6 +289,7 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
               }
             : prev,
         );
+        showToast({ message: `${evt.rider.fullName || 'Your rider'} is delivering your order` });
       }
 
       function onStatusUpdated(evt: DeliveryStatusUpdatedEvent) {
@@ -302,7 +319,7 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
               }
             : prev,
         );
-        Alert.alert('Delivered!', verticalRef.current === 'grocery' ? 'Your groceries have been delivered.' : evt.message || 'Your order has been delivered. Enjoy your meal!');
+        success();
       }
 
       function onCancelled(evt: DeliveryCancelledEvent) {
@@ -314,11 +331,13 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
                 ...prev,
                 deliveryStatus: 'cancelled',
                 orderStatus: 'cancelled',
+                cancelReason: evt.reason || prev.cancelReason,
                 canConfirmDelivery: false,
               }
             : prev,
         );
-        Alert.alert('Order Cancelled', evt.reason || 'This delivery has been cancelled.');
+        // Asks once more for the reason and the refund, which the event does not carry.
+        void fetchDeliverySnapshot({ silent: true });
       }
 
       function onError(evt: DeliveryErrorEvent) {
@@ -386,37 +405,49 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
     };
   }, [orderId, fetchDeliverySnapshot]);
 
-  if (isLoading) {
-    return (
-      <View style={[styles.centerContainer, { paddingTop: insets.top }]}>
-        <ActivityIndicator size="large" color={colors.primary} />
-        <Text style={styles.loadingText}>Connecting to live delivery...</Text>
-      </View>
-    );
-  }
+  const plainHeader = (
+    <View style={[styles.plainHeader, { paddingTop: insets.top }]}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={onBack} style={styles.heroIcon}>
+        <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
+      </TouchableOpacity>
+    </View>
+  );
+
+  if (isLoading) return <TrackingSkeleton top={insets.top} mapHeight={Math.round(windowHeight * MAP_SHARE)} onBack={onBack} />;
 
   if (!data) {
     return (
-      <View style={[styles.centerContainer, { paddingTop: insets.top }]}>
-        <Ionicons name="alert-circle-outline" size={48} color={colors.error} />
-        <Text style={styles.errorText}>Order delivery details not found.</Text>
-        <TouchableOpacity style={styles.backButton} onPress={onBack}>
-          <Text style={styles.backButtonText}>Go Back</Text>
-        </TouchableOpacity>
+      <View style={styles.container}>
+        {plainHeader}
+        <ScreenEmptyState
+          tone="error"
+          icon="cloud-offline-outline"
+          title="Couldn’t load this delivery"
+          subtitle="Check your connection and try again."
+          action="Try again"
+          onPress={() => {
+            setIsLoading(true);
+            void fetchDeliverySnapshot();
+          }}
+        />
       </View>
     );
   }
 
   if (data.orderStatus === 'pending_payment' || data.paymentStatus !== 'captured') {
+    const ended = ['cancelled', 'rejected'].includes(data.orderStatus);
+    const failed = data.paymentStatus === 'failed';
     return (
-      <View style={[styles.centerContainer, { paddingTop: insets.top }]}>
-        <Text style={styles.errorText}>
-          {['cancelled', 'rejected'].includes(data.orderStatus) ? 'Order cancelled' :
-            data.paymentStatus === 'failed' ? 'Payment failed' : 'Awaiting payment confirmation'}
-        </Text>
-        <TouchableOpacity style={styles.backButton} onPress={onViewOrders}>
-          <Text style={styles.backButtonText}>View Orders</Text>
-        </TouchableOpacity>
+      <View style={styles.container}>
+        {plainHeader}
+        <ScreenEmptyState
+          tone={ended || failed ? 'error' : 'warning'}
+          icon={ended ? 'close-circle-outline' : failed ? 'card-outline' : 'time-outline'}
+          title={ended ? 'Order cancelled' : failed ? 'Payment failed' : 'Awaiting payment confirmation'}
+          subtitle={`Order #${data.orderNumber} from ${data.restaurant.name}. See Orders for its payment status.`}
+          action="View orders"
+          onPress={onViewOrders}
+        />
       </View>
     );
   }
@@ -457,6 +488,7 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
     deliveryStatus === 'at_restaurant' ? words.atPickup : rider ? 'Your rider is heading to pickup' : waiting.headline;
 
   const isLive = !isFinished && !isCancelled;
+  const isMapBig = isMapExpanded && isLive;
   const eta = deliveryStatus === 'picked_up' && !isStaleLocation ? etaMinutes(route, riderCoords) : null;
   const liveLabel = !isWsConnected
     ? isReconnecting ? 'Reconnecting…' : 'Checking for updates'
@@ -469,16 +501,16 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
       <View style={[styles.hero, { paddingTop: insets.top + 8 }]}>
         <View style={styles.heroRow}>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={onBack} style={styles.heroIcon}>
-            <Ionicons name="arrow-back" size={22} color="#FFFFFF" />
+            <Ionicons name="arrow-back" size={22} color={colors.surface} />
           </TouchableOpacity>
-          <Text accessibilityRole="header" style={styles.heroTitle}>{deliveryHeadline}</Text>
+          <ChangingText accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.heroTitle} value={deliveryHeadline} />
           <View style={styles.heroSpacer} />
         </View>
         {isLive && (
           <View style={styles.heroChips}>
             <View style={styles.heroChip} accessibilityLiveRegion="polite">
-              {eta !== null && <Text style={styles.heroEta}>{`${eta} ${eta === 1 ? 'min' : 'mins'}  •  `}</Text>}
-              <Text style={styles.heroChipText}>{eta !== null && isWsConnected ? 'Live' : liveLabel}</Text>
+              {eta !== null && <ChangingText style={styles.heroEta} value={`${eta} ${eta === 1 ? 'min' : 'mins'}  •  `} />}
+              <ChangingText style={styles.heroChipText} value={eta !== null && isWsConnected ? 'Live' : liveLabel} />
             </View>
             <TouchableOpacity
               accessibilityRole="button"
@@ -488,65 +520,50 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
               onPress={() => { void handleRefresh(); }}
               style={styles.heroRefresh}
             >
-              {isRefreshing ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Ionicons name="refresh" size={20} color="#FFFFFF" />}
+              {isRefreshing ? <ActivityIndicator size="small" color={colors.surface} /> : <Ionicons name="refresh" size={20} color={colors.surface} />}
             </TouchableOpacity>
           </View>
         )}
       </View>
 
-      {/* 2. Map */}
-      <TrackingMap
-        restaurant={restaurantPoint}
-        dropoff={dropoffPoint}
-        rider={isLive ? riderCoords : null}
-        route={isLive ? route : null}
-        restaurantName={restaurant.name}
-        pickupKind={data.vertical === 'grocery' ? 'shop' : 'restaurant'}
-        deliveryStatus={deliveryStatus}
-        isStaleLocation={isStaleLocation}
-        expanded={isMapExpanded}
-        onToggleExpanded={() => setIsMapExpanded((value) => !value)}
-        style={isMapExpanded ? styles.mapExpanded : { height: Math.round(windowHeight * 0.45) }}
-      />
+      {/* 2. Map, while there is something to follow */}
+      {isLive && (
+        <TrackingMap
+          restaurant={restaurantPoint}
+          dropoff={dropoffPoint}
+          rider={riderCoords}
+          route={route}
+          restaurantName={restaurant.name}
+          pickupKind={data.vertical === 'grocery' ? 'shop' : 'restaurant'}
+          deliveryStatus={deliveryStatus}
+          isStaleLocation={isStaleLocation}
+          expanded={isMapBig}
+          onToggleExpanded={() => setIsMapExpanded((value) => !value)}
+          style={isMapBig ? styles.mapExpanded : { height: Math.round(windowHeight * MAP_SHARE) }}
+        />
+      )}
 
       <ScrollView
-        style={isMapExpanded ? styles.hidden : styles.details}
+        style={isMapBig ? styles.hidden : styles.details}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: SCROLL_END + insets.bottom }]}
         showsVerticalScrollIndicator={false}
       >
+        {!isLive && (
+          <TrackingEnd
+            delivered={isFinished}
+            reason={data.cancelReason}
+            refund={data.refund}
+            onRate={() => setIsRating(true)}
+          />
+        )}
+
         {/* 3. "I got my order": completes the delivery once the rider has picked it up */}
         {canConfirm && !isFinished && !isCancelled && (
           <ConfirmDeliveryCard onConfirm={handleConfirmDelivery} />
         )}
 
         {/* 4. Rider Information Card */}
-        {rider ? (
-          <View style={styles.riderCard}>
-            <View style={styles.riderAvatar}>
-              <Ionicons name="person" size={24} color="#FFFFFF" />
-            </View>
-            <View style={styles.riderDetails}>
-              <Text style={styles.riderName}>{rider.fullName || 'Fleet24 Rider'}</Text>
-              <Text style={styles.riderVehicle}>
-                {rider.vehicleType.toUpperCase()} {rider.vehicleNumber ? `• ${rider.vehicleNumber}` : ''}
-              </Text>
-              {lastLocationTime && isLive && (
-                <Text style={styles.locationFreshnessText}>
-                  {`${isStaleLocation ? 'Last known location' : 'GPS updated'} · ${new Date(lastLocationTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`}
-                </Text>
-              )}
-            </View>
-            <View style={styles.verifiedBadge}>
-              <Ionicons name="shield-checkmark" size={16} color={colors.primary} />
-              <Text style={styles.verifiedBadgeText}>Verified</Text>
-            </View>
-          </View>
-        ) : !isCancelled && (
-          <View style={styles.riderWaitingCard}>
-            <ActivityIndicator size="small" color={colors.primary} />
-            <Text style={styles.riderWaitingText}>{waiting.note}</Text>
-          </View>
-        )}
+        {isLive && <RiderCard rider={rider ?? null} waiting={waiting.note} locationMinutes={riderCoords ? locationMinutes : null} />}
 
         {/* Order and pickup contact */}
         <View style={styles.orderCard}>
@@ -563,302 +580,44 @@ export const DeliveryTrackingScreen: React.FC<DeliveryTrackingScreenProps> = ({
           </View>
         </View>
 
-        {/* 5. Delivery Progress Timeline */}
-        <View style={styles.timelineCard}>
-          <Text style={styles.timelineHeading}>Delivery Progress</Text>
-
-          {[
-            { label: 'Rider Assigned', desc: 'A delivery partner has been assigned' },
-            ...words.pickupSteps,
-            { label: 'Arrived at Doorstep', desc: 'Rider is at your delivery address' },
-            { label: 'Delivered', desc: 'Order handoff successfully completed' },
-          ].map((step, idx) => {
-            const isCompletedStep = currentStep >= idx && !isCancelled;
-            const isCurrent = currentStep === idx && !isCancelled;
-
-            return (
-              <View key={idx} style={styles.timelineStepRow}>
-                <View style={styles.stepIndicatorCol}>
-                  <View
-                    style={[
-                      styles.stepDot,
-                      isCompletedStep && styles.stepDotCompleted,
-                      isCurrent && styles.stepDotCurrent,
-                    ]}
-                  >
-                    {isCompletedStep ? (
-                      <Ionicons name="checkmark" size={12} color="#FFFFFF" />
-                    ) : (
-                      <View style={styles.stepDotInner} />
-                    )}
-                  </View>
-                  {idx < 5 && (
-                    <View
-                      style={[
-                        styles.stepLine,
-                        currentStep > idx && !isCancelled && styles.stepLineCompleted,
-                      ]}
-                    />
-                  )}
-                </View>
-
-                <View style={styles.stepInfoCol}>
-                  <Text
-                    style={[
-                      styles.stepLabel,
-                      isCompletedStep && styles.stepLabelCompleted,
-                      isCurrent && styles.stepLabelCurrent,
-                    ]}
-                  >
-                    {step.label}
-                  </Text>
-                  <Text style={styles.stepDesc}>{step.desc}</Text>
-                </View>
-              </View>
-            );
-          })}
-        </View>
+        {!isCancelled && (
+          <TrackingSteps
+            current={currentStep}
+            steps={[
+              { label: 'Rider Assigned', desc: 'A delivery partner has been assigned' },
+              ...words.pickupSteps,
+              { label: 'Arrived at Doorstep', desc: 'Rider is at your delivery address' },
+              { label: 'Delivered', desc: 'Order handoff successfully completed' },
+            ]}
+          />
+        )}
       </ScrollView>
+      <RateOrderModal visible={isRating} orderId={orderId} orderNumber={orderNumber} restaurantName={restaurant.name} vertical={data.vertical} onClose={() => setIsRating(false)} />
     </View>
   );
 };
 
 const styles = appStyles({
-  trackingActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
-  trackingAction: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 44, backgroundColor: '#F2F7EC', paddingHorizontal: 13, borderRadius: 14 },
-  trackingActionText: { color: colors.primary, fontSize: 12, fontWeight: '700' },
-  hero: { backgroundColor: colors.primary, paddingHorizontal: 12, paddingBottom: 16 },
-  heroRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  container: { flex: 1, backgroundColor: colors.background },
+  plainHeader: { paddingHorizontal: spacing.md },
+  hero: { backgroundColor: colors.primary, paddingHorizontal: spacing.md, paddingBottom: spacing.lg },
+  heroRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   heroIcon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   heroSpacer: { width: 44 },
-  heroTitle: { flex: 1, color: '#FFFFFF', fontSize: 21, lineHeight: 27, fontWeight: '800', letterSpacing: -0.4, textAlign: 'center' },
-  heroChips: { flexDirection: 'row', justifyContent: 'center', gap: 10, marginTop: 8 },
-  heroChip: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingHorizontal: 16, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.14)' },
-  heroEta: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
-  heroChipText: { color: '#FFFFFF', fontSize: 15, fontWeight: '600' },
-  heroRefresh: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.14)' },
+  heroTitle: { flex: 1, color: colors.surface, fontSize: 20, lineHeight: 26, fontWeight: '800', letterSpacing: -0.4, textAlign: 'center' },
+  heroChips: { flexDirection: 'row', justifyContent: 'center', gap: spacing.sm, marginTop: spacing.sm },
+  heroChip: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingHorizontal: spacing.lg, borderRadius: borderRadius.md, backgroundColor: 'rgba(255,255,255,0.14)' },
+  heroEta: { color: colors.surface, fontSize: 16, lineHeight: 21, fontWeight: '800' },
+  heroChipText: { color: colors.surface, fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  heroRefresh: { width: 44, height: 44, borderRadius: borderRadius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.14)' },
   mapExpanded: { flex: 1 },
   details: { flex: 1 },
   hidden: { display: 'none' },
-  orderCard: { marginHorizontal: spacing.lg, marginBottom: spacing.md, padding: spacing.lg, backgroundColor: colors.surface, borderRadius: borderRadius.md, borderWidth: 1, borderColor: colors.border },
-  orderPlace: { fontSize: 16, fontWeight: '700', color: colors.textPrimary },
-  orderNumber: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  centerContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: spacing.xl,
-    backgroundColor: colors.background,
-  },
-  loadingText: {
-    ...typography.body,
-    marginTop: spacing.md,
-    color: colors.textSecondary,
-  },
-  errorText: {
-    ...typography.body,
-    marginTop: spacing.md,
-    color: colors.error,
-    textAlign: 'center',
-  },
-  backButton: {
-    marginTop: spacing.lg,
-    backgroundColor: colors.primary,
-    paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.md,
-    borderRadius: borderRadius.md,
-  },
-  backButtonText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  headerBackBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: colors.surfaceMuted,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: spacing.md,
-  },
-  headerTitleBox: {
-    flex: 1,
-  },
-  headerTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  scrollContent: {
-    paddingTop: spacing.lg,
-  },
-  riderCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginHorizontal: spacing.lg,
-    marginBottom: spacing.md,
-    backgroundColor: colors.surface,
-    padding: spacing.md,
-    borderRadius: borderRadius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    shadowColor: colors.cardShadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 1,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  riderAvatar: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: spacing.md,
-  },
-  riderDetails: {
-    flex: 1,
-  },
-  riderName: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  riderVehicle: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 2,
-  },
-  locationFreshnessText: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    marginTop: 3,
-    fontWeight: '500',
-  },
-  verifiedBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: colors.surfaceGreen,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: borderRadius.full,
-  },
-  verifiedBadgeText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.primary,
-  },
-  riderWaitingCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    marginHorizontal: spacing.lg,
-    marginBottom: spacing.md,
-    backgroundColor: colors.surfaceMuted,
-    padding: spacing.md,
-    borderRadius: borderRadius.md,
-  },
-  riderWaitingText: {
-    fontSize: 13,
-    color: colors.textSecondary,
-    fontWeight: '500',
-  },
-  timelineCard: {
-    marginHorizontal: spacing.lg,
-    backgroundColor: colors.surface,
-    padding: spacing.lg,
-    borderRadius: borderRadius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    shadowColor: colors.cardShadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 1,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  timelineHeading: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.textPrimary,
-    marginBottom: spacing.md,
-  },
-  timelineStepRow: {
-    flexDirection: 'row',
-    minHeight: 52,
-  },
-  stepIndicatorCol: {
-    alignItems: 'center',
-    width: 28,
-  },
-  stepDot: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: colors.surfaceMuted,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: colors.border,
-  },
-  stepDotCompleted: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  stepDotCurrent: {
-    borderColor: colors.primary,
-    backgroundColor: colors.surfaceGreen,
-  },
-  stepDotInner: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.border,
-  },
-  stepLine: {
-    width: 2,
-    flex: 1,
-    backgroundColor: colors.borderLight,
-    marginVertical: 2,
-  },
-  stepLineCompleted: {
-    backgroundColor: colors.primary,
-  },
-  stepInfoCol: {
-    flex: 1,
-    marginLeft: spacing.sm,
-    paddingBottom: spacing.sm,
-  },
-  stepLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.textSecondary,
-  },
-  stepLabelCompleted: {
-    color: colors.textPrimary,
-  },
-  stepLabelCurrent: {
-    color: colors.primary,
-    fontWeight: '700',
-  },
-  stepDesc: {
-    fontSize: 12,
-    color: colors.textMuted,
-    marginTop: 2,
-  },
+  scrollContent: { paddingTop: spacing.lg, paddingHorizontal: spacing.lg, gap: spacing.md },
+  orderCard: { padding: spacing.lg, backgroundColor: colors.surface, borderRadius: borderRadius.lg, borderWidth: 1, borderColor: colors.border },
+  orderPlace: { fontSize: 16, lineHeight: 21, fontWeight: '700', color: colors.textPrimary },
+  orderNumber: { fontSize: 12, lineHeight: 17, color: colors.textSecondary },
+  trackingActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
+  trackingAction: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, backgroundColor: colors.surfaceGreen, paddingHorizontal: spacing.md, borderRadius: borderRadius.md },
+  trackingActionText: { color: colors.primary, fontSize: 14, lineHeight: 20, fontWeight: '600' },
 });

@@ -9,23 +9,27 @@ import {
   View,
   Text,
   FlatList,
-  TouchableOpacity,
-  ActivityIndicator,
   RefreshControl,
   Alert,
   AppState,
 } from 'react-native';
-import { colors, spacing, typography, borderRadius } from '../theme/tokens';
-import { Ionicons } from '@expo/vector-icons';
+import { colors, spacing, borderRadius } from '../theme/tokens';
+import { Button } from '../components/Button';
+import { confirm } from '../components/ui/ConfirmSheet';
+import { showToast } from '../components/ui/Toast';
+import { Skeleton, SkeletonGroup } from '../components/ui/Skeleton';
+import { OrderCard } from '../components/orders/OrderCard';
+import { OrderDetailsSheet } from '../components/orders/OrderDetailsSheet';
+import { orderRows } from '../utils/orderList';
+import { cardPrice } from '../utils/money';
 import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
 import { apiRequest, API_BASE_URL } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { mergeSections, onlySection, withSection } from '../api/section';
-import { orderWording, type OrderVertical } from '../utils/orderWording';
+import { type OrderVertical } from '../utils/orderWording';
 import { USE_MOCK_DATA, MOCK_ORDERS } from '../api/mockData';
 import { PAYMENTS_UNAVAILABLE_LABEL, usePaymentsAvailable } from '../api/usePaymentsAvailable';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -64,7 +68,6 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
   onTrackOrder,
 }) => {
   const serviceAreas = useServiceAreas();
-  const insets = useSafeAreaInsets();
   const { isAuthenticated } = useAuth();
   const [orders, setOrders] = useState<OrderItemSummary[]>(USE_MOCK_DATA ? MOCK_ORDERS : []);
   const [isLoading, setIsLoading] = useState(!USE_MOCK_DATA);
@@ -72,6 +75,10 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
   const [payingOrderId, setPayingOrderId] = useState<string | null>(null);
   const paymentsAvailable = usePaymentsAvailable();
   const [ratingOrder, setRatingOrder] = useState<{ id: string; orderNumber: string; restaurantName: string; vertical?: OrderVertical } | null>(null);
+
+  const [details, setDetails] = useState<{ order: OrderItemSummary; open: boolean } | null>(null);
+  /** The last request failed, so an empty list does not mean there are no orders. */
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const requestVersion = useRef(0);
   const retryLock = useRef(false);
@@ -97,10 +104,12 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
         apiRequest<{ orders: OrderItemSummary[] }>(withSection('/orders', 'grocery')).catch(() => null),
       ]);
       if (version === requestVersion.current) {
+        setLoadFailed(false);
         setOrders(previous => mergeSections(food.orders || [], onlySection(grocery ? grocery.orders || [] : previous, 'grocery')));
       }
     } catch {
       // Keep the last snapshot if a background refresh fails.
+      if (version === requestVersion.current) setLoadFailed(true);
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
@@ -254,400 +263,159 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
     }
   };
 
-  const handleCancelOrder = async (orderId: string) => {
-    Alert.alert('Cancel Order', 'Are you sure you want to cancel this order?', [
-      { text: 'Keep Order', style: 'cancel' },
-      {
-        text: 'Yes, Cancel',
-        style: 'destructive',
-        onPress: async () => {
-          if (USE_MOCK_DATA) {
-            setOrders((prev) =>
-              prev.map((o) => (o.id === orderId ? { ...o, status: 'cancelled' } : o)),
-            );
-            Alert.alert('Order Cancelled', 'Your order was successfully cancelled.');
-            return;
-          }
+  const handleCancelOrder = (orderId: string) => {
+    confirm({
+      title: 'Cancel order?',
+      message: 'Are you sure you want to cancel this order?',
+      confirmLabel: 'Yes, cancel',
+      cancelLabel: 'Keep order',
+      destructive: true,
+      onConfirm: async () => {
+        if (USE_MOCK_DATA) {
+          setOrders((prev) =>
+            prev.map((o) => (o.id === orderId ? { ...o, status: 'cancelled' } : o)),
+          );
+          showToast({ message: 'Your order was cancelled.' });
+          return;
+        }
 
-          try {
-            await apiRequest(`/orders/${orderId}/cancel`, {
-              method: 'POST',
-              body: JSON.stringify({ reason: 'Customer requested cancellation from app' }),
-            });
-            Alert.alert('Order Cancelled', 'Your order was successfully cancelled.');
-            fetchOrders();
-          } catch (err: unknown) {
-            const msg = err instanceof Error ? err.message : 'Cannot cancel order';
-            Alert.alert('Cancellation Notice', msg);
-          }
-        },
+        try {
+          await apiRequest(`/orders/${orderId}/cancel`, {
+            method: 'POST',
+            body: JSON.stringify({ reason: 'Customer requested cancellation from app' }),
+          });
+          showToast({ message: 'Your order was cancelled.' });
+          fetchOrders();
+        } catch (err: unknown) {
+          showToast({ message: err instanceof Error ? err.message : 'Cannot cancel order' });
+        }
       },
-    ]);
+    });
   };
 
   if (!isAuthenticated && !USE_MOCK_DATA) {
     return (
-      <ScreenEmptyState icon="receipt-outline" title="Sign in to view your orders" subtitle="Follow your food from the kitchen to your door, or order your favourites again." action="Log In / Sign Up" onPress={onRequireAuth} />
+      <ScreenEmptyState icon="receipt-outline" title="Sign in to view your orders" subtitle="Follow your food from the kitchen to your door, and see what you ordered before." action="Sign in" onPress={onRequireAuth} />
     );
   }
 
-  const renderStatusBadge = (status: string, paymentStatus?: string, verifying = false, refund?: OrderRefundSummary | null, vertical?: OrderVertical) => {
-    const words = orderWording(vertical);
-    switch (status) {
-      case 'placed':
-        return (
-          <View style={[styles.statusBadge, styles.statusPlaced]}>
-            <View style={[styles.statusDot, { backgroundColor: colors.primary }]} />
-            <Text style={[styles.statusBadgeText, { color: colors.primaryDark }]}>CONFIRMED</Text>
-          </View>
-        );
-      case 'confirmed':
-        return (
-          <View style={[styles.statusBadge, styles.statusPlaced]}>
-            <View style={[styles.statusDot, { backgroundColor: colors.primary }]} />
-            <Text style={[styles.statusBadgeText, { color: colors.primaryDark }]}>{words.accepted.toUpperCase()}</Text>
-          </View>
-        );
-      case 'preparing':
-        return (
-          <View style={[styles.statusBadge, styles.statusPlaced]}>
-            <Ionicons name={words.icon} size={12} color={colors.primary} />
-            <Text style={[styles.statusBadgeText, { color: colors.primaryDark }]}>{words.preparingBadge.toUpperCase()}</Text>
-          </View>
-        );
-      case 'ready_for_pickup':
-        return (
-          <View style={[styles.statusBadge, styles.statusPlaced]}>
-            <Ionicons name="bag-check-outline" size={12} color={colors.primary} />
-            <Text style={[styles.statusBadgeText, { color: colors.primaryDark }]}>READY FOR PICKUP</Text>
-          </View>
-        );
-      case 'out_for_delivery':
-        return (
-          <View style={[styles.statusBadge, styles.statusPlaced]}>
-            <Ionicons name="bicycle-outline" size={12} color={colors.primary} />
-            <Text style={[styles.statusBadgeText, { color: colors.primaryDark }]}>OUT FOR DELIVERY</Text>
-          </View>
-        );
-      case 'delivered':
-        return (
-          <View style={[styles.statusBadge, styles.statusPlaced]}>
-            <Ionicons name="checkmark-circle" size={12} color={colors.primary} />
-            <Text style={[styles.statusBadgeText, { color: colors.primaryDark }]}>DELIVERED</Text>
-          </View>
-        );
-      case 'pending_payment':
-        return (
-          <View style={[styles.statusBadge, styles.statusPending]}>
-            <Ionicons name="time-outline" size={12} color={colors.accent} />
-            <Text style={[styles.statusBadgeText, { color: colors.accent }]}>
-              {paymentStatus === 'failed'
-                ? 'PAYMENT FAILED'
-                : verifying
-                ? 'VERIFYING PAYMENT'
-                : 'AWAITING PAYMENT'}
-            </Text>
-          </View>
-        );
-      case 'payment_conflict':
-        return (
-          <View style={[styles.statusBadge, styles.statusConflict]}>
-            <Ionicons name="shield-outline" size={12} color="#92400E" />
-            <Text style={[styles.statusBadgeText, { color: '#92400E' }]}>
-              {refund?.status === 'processed'
-                ? 'REFUND COMPLETED'
-                : refund?.status === 'pending'
-                ? 'REFUND IN PROGRESS'
-                : refund?.status === 'failed'
-                ? 'REFUND NEEDS REVIEW'
-                : 'PAYMENT UNDER REVIEW'}
-            </Text>
-          </View>
-        );
-      case 'cancelled':
-        return (
-          <View style={[styles.statusBadge, styles.statusCancelled]}>
-            <View style={[styles.statusDot, { backgroundColor: colors.error }]} />
-            <Text style={[styles.statusBadgeText, { color: colors.error }]}>
-              {refund?.status === 'processed'
-                ? 'CANCELLED & REFUNDED'
-                : refund?.status === 'pending'
-                ? 'CANCELLED • REFUND IN PROGRESS'
-                : 'CANCELLED'}
-            </Text>
-          </View>
-        );
-      case 'rejected':
-        return (
-          <View style={[styles.statusBadge, styles.statusCancelled]}>
-            <View style={[styles.statusDot, { backgroundColor: colors.error }]} />
-            <Text style={[styles.statusBadgeText, { color: colors.error }]}>REJECTED</Text>
-          </View>
-        );
-      default:
-        // Neutral fallback for any unknown future status without misleading financial claim
-        return (
-          <View style={[styles.statusBadge, styles.statusNeutral]}>
-            <View style={[styles.statusDot, { backgroundColor: '#65736B' }]} />
-            <Text style={[styles.statusBadgeText, { color: '#4B5563' }]}>
-              {status ? status.replace(/_/g, ' ').toUpperCase() : 'ORDER RECORDED'}
-            </Text>
-          </View>
-        );
+  const renderActions = (item: OrderItemSummary) => {
+    // Strictly NO Pay Now, NO Retry, NO Live Tracking for conflict orders
+    if (item.status === 'payment_conflict') return null;
+    const cancel = (
+      <Button key="cancel" title="Cancel" variant="quiet" size="sm" onPress={() => handleCancelOrder(item.id)} />
+    );
+    if (item.status === 'pending_payment') {
+      const verifying = verifyingOrderId === item.id && item.paymentStatus !== 'failed';
+      return (
+        <View style={styles.actions}>
+          <Button
+            title={paymentsAvailable ? `Pay ${cardPrice(parseFloat(item.totalPayable))} now` : PAYMENTS_UNAVAILABLE_LABEL}
+            size="sm"
+            style={styles.wide}
+            loading={payingOrderId === item.id || verifying}
+            disabled={!paymentsAvailable || Boolean(payingOrderId) || verifying}
+            onPress={() => handlePayNow(item)}
+          />
+          {cancel}
+        </View>
+      );
     }
+    const trackable =
+      ['placed', 'confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery'].includes(item.status) &&
+      (USE_MOCK_DATA || item.paymentStatus === 'captured');
+    if (item.status === 'delivered') {
+      return (
+        <View style={styles.actions}>
+          <Button
+            title="Rate order or report a problem"
+            variant="secondary"
+            size="sm"
+            style={styles.wide}
+            onPress={() => setRatingOrder({ id: item.id, orderNumber: item.orderNumber, restaurantName: item.restaurantName, vertical: item.vertical })}
+          />
+        </View>
+      );
+    }
+    if (!trackable && item.status !== 'placed') return null;
+    return (
+      <View style={styles.actions}>
+        {trackable && <Button title="Track" size="sm" style={styles.wide} onPress={() => onTrackOrder?.(item.id)} />}
+        {item.status === 'placed' && cancel}
+      </View>
+    );
   };
 
-  const renderHeader = () => (
-    <ScreenHeader title="My orders" subtitle={`${orders.length} orders · ${orders.some(order => order.vertical === 'grocery') ? 'Your latest food and grocery deliveries' : 'Your latest deliveries and favourite meals'}`} icon="receipt-outline">
-      {paymentNotice && <Text accessibilityRole="alert" style={styles.paymentHeaderNotice}>{paymentNotice}</Text>}
+  const header = (
+    <ScreenHeader title="Your orders">
+      {paymentNotice && <Text accessibilityRole="alert" style={styles.paymentNotice}>{paymentNotice}</Text>}
     </ScreenHeader>
   );
 
   return (
     <View style={styles.container}>
       {isLoading ? (
-        <View style={[styles.centerContainer, { paddingTop: insets.top + 60 }]}>
-          <ActivityIndicator color={colors.primary} size="large" />
-          <Text style={styles.loadingText}>Loading your orders...</Text>
+        <View style={styles.list}>
+          {header}
+          <SkeletonGroup style={styles.skeleton}>
+            {[0, 1, 2, 3].map((row) => <Skeleton key={row} height={124} radius={borderRadius.lg} />)}
+          </SkeletonGroup>
         </View>
       ) : (
         <FlatList
-          data={orders}
-          keyExtractor={(item) => item.id}
-          ListHeaderComponent={renderHeader}
-          contentContainerStyle={[styles.listContent, { paddingTop: insets.top + 16 }]}
+          data={orderRows(orders)}
+          keyExtractor={(row) => row.id}
+          ListHeaderComponent={header}
+          contentContainerStyle={styles.list}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
               refreshing={isRefreshing}
               onRefresh={onRefresh}
               tintColor={colors.primary}
+              colors={[colors.primary]}
             />
           }
-          renderItem={({ item }) => {
-            const isCancellable =
-              item.status === 'pending_payment' || item.status === 'placed';
-            const isPendingPayment = item.status === 'pending_payment';
-
-            return (
-              <View style={styles.orderCard}>
-                {/* Top: Restaurant Header & Status */}
-                <View style={styles.cardHeader}>
-                  <View style={styles.outletIconCircle}>
-                    <Ionicons name={orderWording(item.vertical).icon} size={18} color={colors.primary} />
-                  </View>
-                  <View style={styles.headerTextCol}>
-                    <Text style={styles.restName} numberOfLines={2}>
-                      {item.restaurantName}
-                    </Text>
-                    <Text style={styles.outletName} numberOfLines={1}>
-                      {item.outletName}
-                    </Text>
-                  </View>
-                </View>
-                <View style={styles.orderStatusRow}>
-                  {renderStatusBadge(
-                    item.status,
-                    item.paymentStatus,
-                    verifyingOrderId === item.id,
-                    item.refund,
-                    item.vertical,
-                  )}
-                </View>
-
-                {/* Conflict Notice Card for payment_conflict orders */}
-                {item.status === 'payment_conflict' && (
-                  <View style={styles.conflictCardBox}>
-                    <View style={styles.conflictHeaderRow}>
-                      <Ionicons name="alert-circle" size={16} color="#92400E" />
-                      <Text style={styles.conflictHeading}>Payment Received, Under Review</Text>
-                    </View>
-                    <Text style={styles.conflictBodyText}>
-                      We received your payment of ₹{parseFloat(item.totalPayable).toFixed(0)}, but this
-                      order could not be placed because another order is already active. Our team is
-                      reviewing the payment for refund approval.
-                    </Text>
-                    {item.refund && (
-                      <View style={styles.refundSnippetBox}>
-                        <View style={styles.refundSnippetRow}>
-                          <Text style={styles.refundSnippetLabel}>Refund Status:</Text>
-                          <Text style={styles.refundSnippetValue}>
-                            {item.refund.status === 'processed'
-                              ? 'Completed'
-                              : item.refund.status === 'pending'
-                              ? 'In Progress'
-                              : item.refund.status === 'failed'
-                              ? 'Needs Review'
-                              : item.refund.status}
-                          </Text>
-                        </View>
-                        {item.refund.refundId && (
-                          <View style={styles.refundSnippetRow}>
-                            <Text style={styles.refundSnippetLabel}>Reference:</Text>
-                            <Text style={[styles.refundSnippetValue, { fontFamily: 'monospace' }]}>
-                              {item.refund.refundId}
-                            </Text>
-                          </View>
-                        )}
-                      </View>
-                    )}
-                  </View>
-                )}
-
-                {/* Refund Information Banner for cancelled orders with refund details */}
-                {item.status === 'cancelled' && item.refund && (
-                  <View style={styles.refundInfoBox}>
-                    <Ionicons
-                      name={item.refund.status === 'processed' ? 'checkmark-circle' : 'time-outline'}
-                      size={15}
-                      color={item.refund.status === 'processed' ? '#24533F' : '#92400E'}
-                    />
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.refundInfoTitle}>
-                        {item.refund.status === 'processed'
-                          ? `Refund of ₹${parseFloat(String(item.refund.amount || item.totalPayable)).toFixed(0)} Completed`
-                          : item.refund.status === 'pending'
-                          ? `Refund of ₹${parseFloat(String(item.refund.amount || item.totalPayable)).toFixed(0)} In Progress`
-                          : 'Refund Requires Operations Review'}
-                      </Text>
-                      {item.refund.refundId && (
-                        <Text style={styles.refundInfoSub}>
-                          Gateway Ref: {item.refund.refundId}
-                        </Text>
-                      )}
-                    </View>
-                  </View>
-                )}
-
-                {/* Middle: Order metadata */}
-                <View style={styles.cardDivider} />
-
-                <View style={styles.cardMetaRow}>
-                  <View style={styles.metaLeftCol}>
-                    <View style={styles.orderNumberCapsule}>
-                      <Text style={styles.orderNum}>#{item.orderNumber}</Text>
-                    </View>
-                    <View style={styles.dateTimeRow}>
-                      <Ionicons name="calendar-outline" size={12} color={colors.textSecondary} />
-                      <Text style={styles.itemsCount}>
-                        {item.itemCount} {item.itemCount === 1 ? 'item' : 'items'} •{' '}
-                        {new Date(item.createdAt).toLocaleDateString('en-IN', {
-                          day: 'numeric',
-                          month: 'short',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.priceCol}>
-                    <Text style={styles.priceLabel}>TOTAL</Text>
-                    <Text style={styles.totalPrice}>₹{parseFloat(item.totalPayable).toFixed(0)}</Text>
-                  </View>
-                </View>
-
-                {/* Bottom: Action row */}
-                {isPendingPayment ? (
-                  <View style={styles.actionRowContainer}>
-                    <TouchableOpacity
-                      style={[styles.payNowBtn, !paymentsAvailable && { opacity: 0.55 }]}
-                      activeOpacity={0.88}
-                      disabled={!paymentsAvailable || Boolean(payingOrderId) || (verifyingOrderId === item.id && item.paymentStatus !== 'failed')}
-                      onPress={() => handlePayNow(item)}
-                    >
-                      {payingOrderId === item.id || (verifyingOrderId === item.id && item.paymentStatus !== 'failed') ? (
-                        <ActivityIndicator size="small" color="#FFFFFF" />
-                      ) : (
-                        <>
-                          <Ionicons name="card-outline" size={16} color="#FFFFFF" />
-                          <Text style={styles.payNowBtnText}>
-                            {paymentsAvailable
-                              ? `Complete Payment • ₹${parseFloat(item.totalPayable).toFixed(0)}`
-                              : PAYMENTS_UNAVAILABLE_LABEL}
-                          </Text>
-                          <Ionicons name="arrow-forward" size={14} color="#FFFFFF" />
-                        </>
-                      )}
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={styles.cancelTextBtn}
-                      activeOpacity={0.7}
-                      onPress={() => handleCancelOrder(item.id)}
-                    >
-                      <Text style={styles.cancelTextBtnLabel}>Cancel</Text>
-                    </TouchableOpacity>
-                  </View>
-                ) : item.status === 'payment_conflict' ? (
-                  // Strictly NO Pay Now, NO Retry, NO Live Tracking for conflict orders
-                  null
-                ) : (
-                  <View style={styles.actionRowContainer}>
-                    {/* Live Tracking Button for active in-flight deliveries */}
-                    {['placed', 'confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery', 'delivered'].includes(item.status) &&
-                      (USE_MOCK_DATA || item.paymentStatus === 'captured') && (
-                      <TouchableOpacity
-                        style={styles.trackOrderBtn}
-                        activeOpacity={0.88}
-                        onPress={() => onTrackOrder?.(item.id)}
-                      >
-                        <Ionicons name="navigate-circle" size={16} color="#FFFFFF" />
-                        <Text style={styles.trackOrderBtnText}>
-                          {item.status === 'delivered' ? 'View Delivery Summary' : 'Live Delivery Tracking'}
-                        </Text>
-                        <Ionicons name="arrow-forward" size={14} color="#FFFFFF" />
-                      </TouchableOpacity>
-                    )}
-
-                    {item.status === 'delivered' && (
-                      <TouchableOpacity
-                        style={styles.rateOrderBtn}
-                        activeOpacity={0.85}
-                        accessibilityRole="button"
-                        onPress={() => setRatingOrder({ id: item.id, orderNumber: item.orderNumber, restaurantName: item.restaurantName, vertical: item.vertical })}
-                      >
-                        <Ionicons name="star-outline" size={16} color={colors.primary} />
-                        <Text style={styles.rateOrderBtnText}>Rate order / Report a problem</Text>
-                      </TouchableOpacity>
-                    )}
-
-                    {isCancellable && (
-                      <TouchableOpacity
-                        style={styles.cancelTextBtn}
-                        activeOpacity={0.7}
-                        onPress={() => handleCancelOrder(item.id)}
-                      >
-                        <Text style={styles.cancelTextBtnLabel}>Cancel</Text>
-                      </TouchableOpacity>
-                    )}
-                  </View>
-                )}
+          renderItem={({ item: row }) =>
+            row.kind === 'heading' ? (
+              <Text accessibilityRole="header" style={styles.heading}>{row.title}</Text>
+            ) : (
+              <View style={styles.row}>
+                <OrderCard order={row.order} verifying={verifyingOrderId === row.order.id} onPress={() => setDetails({ order: row.order, open: true })}>
+                  {renderActions(row.order)}
+                </OrderCard>
               </View>
-            );
-          }}
+            )
+          }
           ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <View style={styles.emptyIconCircle}>
-                <Ionicons name="fast-food-outline" size={40} color={colors.primary} />
-              </View>
-              <Text style={styles.emptyTitle}>No orders placed yet</Text>
-              <Text style={styles.emptySub}>
-                Explore delicious meals from top restaurants in {serviceAreas} and enjoy lightning-fast delivery.
-              </Text>
-              {onExploreFood && (
-                <TouchableOpacity
-                  style={styles.exploreBtn}
-                  onPress={onExploreFood}
-                  activeOpacity={0.85}
-                >
-                  <Text style={styles.exploreBtnText}>Browse Restaurants</Text>
-                  <Ionicons name="arrow-forward" size={14} color="#FFFFFF" />
-                </TouchableOpacity>
-              )}
-            </View>
+            loadFailed ? (
+              <ScreenEmptyState
+                compact
+                tone="error"
+                icon="cloud-offline-outline"
+                title="Couldn’t load your orders"
+                subtitle="Check your connection and try again."
+                action="Try again"
+                onPress={() => {
+                  setIsLoading(true);
+                  void fetchOrders();
+                }}
+              />
+            ) : (
+              <ScreenEmptyState
+                compact
+                icon="receipt-outline"
+                title="No orders yet"
+                subtitle={`Your orders from restaurants and shops in ${serviceAreas} will be listed here.`}
+                action={onExploreFood ? 'Browse restaurants' : undefined}
+                onPress={onExploreFood}
+              />
+            )
           }
         />
+      )}
+      {details && (
+        <OrderDetailsSheet key={details.order.id} order={details.order} visible={details.open} onClose={() => setDetails({ ...details, open: false })} />
       )}
       <RateOrderModal
         visible={!!ratingOrder}
@@ -662,411 +430,12 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
 };
 
 const styles = appStyles({
-  paymentHeaderNotice: { color: '#FFFFFF', fontSize: 12, lineHeight: 18, marginTop: 12 },
-  orderStatusRow: { alignItems: 'flex-start', marginTop: 12 },
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  listContent: {
-    paddingHorizontal: spacing.lg,
-    paddingBottom: 40,
-  },
-  header: {
-    marginBottom: spacing.lg,
-    paddingTop: spacing.xs,
-  },
-  headerTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  screenHeading: {
-    fontSize: 28,
-    fontWeight: '800',
-    color: colors.textPrimary,
-    letterSpacing: -0.5,
-  },
-  orderCountBadge: {
-    backgroundColor: colors.surfaceGreen,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: borderRadius.full,
-  },
-  orderCountBadgeText: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: colors.primaryDark,
-  },
-  headerSub: {
-    fontSize: 13.5,
-    color: colors.textSecondary,
-    marginTop: 4,
-  },
-  orderCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: borderRadius.xl,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.md + 2,
-    marginBottom: spacing.md,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  outletIconCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.surfaceGreen,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTextCol: {
-    flex: 1,
-  },
-  restName: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: colors.textPrimary,
-    letterSpacing: -0.2,
-  },
-  outletName: {
-    fontSize: 12.5,
-    color: colors.textSecondary,
-    marginTop: 2,
-  },
-  statusBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 9,
-    paddingVertical: 4.5,
-    borderRadius: borderRadius.full,
-  },
-  statusPlaced: {
-    backgroundColor: colors.surfaceGreen,
-  },
-  statusPending: {
-    backgroundColor: '#FEF6EE',
-  },
-  statusCancelled: {
-    backgroundColor: '#FDF2F2',
-  },
-  statusConflict: {
-    backgroundColor: '#FEF3C7',
-    borderWidth: 1,
-    borderColor: '#FDE68A',
-  },
-  statusNeutral: {
-    backgroundColor: '#EEF3EF',
-  },
-  conflictCardBox: {
-    backgroundColor: '#FFFBEB',
-    borderRadius: borderRadius.md,
-    borderWidth: 1,
-    borderColor: '#FDE68A',
-    padding: spacing.sm + 2,
-    marginTop: spacing.sm,
-  },
-  conflictHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 4,
-  },
-  conflictHeading: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#92400E',
-  },
-  conflictBodyText: {
-    fontSize: 11.5,
-    color: '#78350F',
-    lineHeight: 16,
-  },
-  refundSnippetBox: {
-    marginTop: 6,
-    paddingTop: 6,
-    borderTopWidth: 1,
-    borderTopColor: '#FDE68A',
-    gap: 2,
-  },
-  refundSnippetRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  refundSnippetLabel: {
-    fontSize: 11,
-    color: '#92400E',
-    fontWeight: '600',
-  },
-  refundSnippetValue: {
-    fontSize: 11,
-    color: '#78350F',
-    fontWeight: '700',
-  },
-  refundInfoBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#F0FDF4',
-    borderRadius: borderRadius.md,
-    borderWidth: 1,
-    borderColor: '#BBF7D0',
-    padding: spacing.sm,
-    marginTop: spacing.sm,
-  },
-  refundInfoTitle: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: '#24533F',
-  },
-  refundInfoSub: {
-    fontSize: 11,
-    color: '#24533F',
-    fontFamily: 'monospace',
-    marginTop: 1,
-  },
-  statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  statusBadgeText: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.4,
-  },
-  cardDivider: {
-    height: 1,
-    backgroundColor: colors.borderLight,
-    marginVertical: spacing.md,
-  },
-  cardMetaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  metaLeftCol: {
-    flex: 1,
-  },
-  orderNumberCapsule: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#F3F2EB',
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: borderRadius.sm,
-    marginBottom: 4,
-  },
-  orderNum: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.textSecondary,
-    letterSpacing: 0.2,
-  },
-  dateTimeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginTop: 2,
-  },
-  itemsCount: {
-    fontSize: 12.5,
-    color: colors.textSecondary,
-  },
-  priceCol: {
-    alignItems: 'flex-end',
-  },
-  priceLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: colors.textMuted,
-    letterSpacing: 0.5,
-  },
-  totalPrice: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: colors.textPrimary,
-    letterSpacing: -0.3,
-  },
-  actionRowContainer: {
-    marginTop: spacing.md,
-    gap: 8,
-  },
-  payNowBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: colors.primary,
-    paddingVertical: 11,
-    paddingHorizontal: 16,
-    borderRadius: borderRadius.md,
-    shadowColor: colors.primaryDark,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  payNowBtnText: {
-    color: '#FFFFFF',
-    fontSize: 13.5,
-    fontWeight: '800',
-    letterSpacing: 0.2,
-  },
-  trackOrderBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: colors.primary,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: borderRadius.md,
-    shadowColor: colors.primaryDark,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 3,
-    elevation: 2,
-  },
-  trackOrderBtnText: {
-    color: '#FFFFFF',
-    fontSize: 13.5,
-    fontWeight: '700',
-    letterSpacing: 0.1,
-  },
-  cancelTextBtn: {
-    alignItems: 'center',
-    paddingVertical: 6,
-  },
-  rateOrderBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    borderWidth: 1,
-    borderColor: colors.primary,
-    paddingVertical: 9,
-    paddingHorizontal: 16,
-    borderRadius: borderRadius.md,
-  },
-  rateOrderBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.primary,
-  },
-  cancelTextBtnLabel: {
-    fontSize: 12.5,
-    color: colors.textMuted,
-    fontWeight: '600',
-  },
-  cardActionsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: spacing.md,
-    paddingTop: spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: colors.borderLight,
-  },
-  kitchenStatusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  kitchenStatusText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.primary,
-  },
-  cancelOrderSmallBtn: {
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-  },
-  cancelOrderSmallText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.error,
-  },
-  centerContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.xxl,
-  },
-  loadingText: {
-    marginTop: spacing.sm,
-    color: colors.textSecondary,
-    fontSize: 13.5,
-  },
-  emptyContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 60,
-    paddingHorizontal: spacing.lg,
-  },
-  emptyIconCircle: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: colors.surfaceGreen,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.md,
-  },
-  emptyTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: colors.textPrimary,
-    marginBottom: 6,
-  },
-  emptySub: {
-    fontSize: 13.5,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    lineHeight: 19,
-    maxWidth: 280,
-  },
-  exploreBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: colors.primary,
-    paddingVertical: 12,
-    paddingHorizontal: 22,
-    borderRadius: borderRadius.full,
-    marginTop: spacing.lg,
-    shadowColor: colors.primaryDark,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.18,
-    shadowRadius: 5,
-    elevation: 3,
-  },
-  exploreBtnText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  loginBtn: {
-    backgroundColor: colors.primary,
-    paddingVertical: 12,
-    paddingHorizontal: 26,
-    borderRadius: borderRadius.full,
-    marginTop: spacing.lg,
-  },
-  loginBtnText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '800',
-  },
+  container: { flex: 1, backgroundColor: colors.background },
+  list: { flexGrow: 1, paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl },
+  skeleton: { gap: spacing.md, paddingTop: spacing.md },
+  heading: { fontSize: 16, lineHeight: 21, fontWeight: '700', color: colors.textPrimary, paddingTop: spacing.md, paddingBottom: spacing.sm },
+  row: { paddingBottom: spacing.md },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  wide: { flex: 1 },
+  paymentNotice: { padding: spacing.md, borderRadius: borderRadius.md, backgroundColor: colors.warningSurface, fontSize: 14, lineHeight: 20, color: colors.warningText },
 });

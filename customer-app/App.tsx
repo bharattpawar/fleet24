@@ -94,7 +94,7 @@ const tabs: {
 }[] = [
   { id: 'home', label: 'Food', icon: 'fast-food-outline', activeIcon: 'fast-food' },
   { id: 'eatlist', label: 'Eat List', icon: 'bookmark-outline', activeIcon: 'bookmark' },
-  { id: 'orders', label: 'Reorder', icon: 'receipt-outline', activeIcon: 'receipt' },
+  { id: 'orders', label: 'Orders', icon: 'receipt-outline', activeIcon: 'receipt' },
   { id: 'cart', label: 'Cart', icon: 'cart-outline', activeIcon: 'cart' },
 ];
 
