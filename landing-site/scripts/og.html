@@ -2,30 +2,18 @@
 <!-- Source of public/og-image.jpg. Open at 1200 x 630 and capture. Needs `pnpm install` for the fonts. -->
 <meta charset="utf-8" />
 <link rel="stylesheet" href="../node_modules/@fontsource/bricolage-grotesque/latin-800.css" />
-<link rel="stylesheet" href="../node_modules/@fontsource/dm-sans/latin-600.css" />
+<link rel="stylesheet" href="../node_modules/@fontsource/dm-sans/latin-400.css" />
 <link rel="stylesheet" href="../src/styles.css" />
 <style>
-  body { width: 1200px; height: 630px; overflow: hidden; background: var(--green); color: var(--on-dark); }
-  .copy { position: absolute; left: 64px; top: 48px; }
-  .wordmark { font-size: 40px; }
-  .soon-label { font-size: 22px; position: absolute; right: 64px; top: 46px; }
-  h1 { margin-top: 20px; font: 800 74px/1 var(--font-head); letter-spacing: -0.04em; }
-  .row { position: absolute; left: 64px; bottom: 82px; display: flex; gap: 44px; }
-  .shop { width: 212px; }
-  .ground { position: absolute; inset: auto 0 0; height: 82px; background: var(--ivory); }
-  .rider { position: absolute; right: 40px; bottom: 18px; width: 290px; }
+  body { position: relative; width: 1200px; height: 630px; overflow: hidden; background: var(--green-deep); color: var(--on-dark); }
+  .wordmark { position: absolute; left: 64px; top: 56px; font-size: 44px; }
+  h1 { position: absolute; left: 64px; top: 168px; font: 800 78px/0.97 var(--font-head); letter-spacing: -0.04em; }
+  p { position: absolute; left: 64px; top: 448px; font-size: 29px; line-height: 1.35; color: var(--on-dark-muted); }
+  .soon { top: 548px; color: var(--lime); }
+  img { position: absolute; right: -112px; top: -10px; width: 650px; }
 </style>
-<div class="copy">
-  <span class="wordmark wordmark--dark">Fleet<span>24</span></span>
-  <h1>Your neighbourhood,<br />at your door.</h1>
-</div>
-<span class="soon-label">Coming soon</span>
-<div class="ground"></div>
-<div class="row" id="row"></div>
-<img class="rider" src="../public/images/rider-480.webp" />
-<script>
-  const stripes = Array.from({ length: 10 }, (_, i) => `<path class="stripe--${i % 2 ? 'b' : 'a'}" d="M${i * 30} 0h30v51a15 15 0 0 1-30 0Z"/>`).join('');
-  row.innerHTML = [['food', 'Food', 'biryani-560.webp'], ['grocery', 'Groceries', 'grocery-bag-384.webp'], ['medicine', 'Medicine', 'medicine.svg']]
-    .map(([k, sign, src]) => `<span class="shop shop--${k}"><span class="shop__sign">${sign}</span><svg class="shop__awning" viewBox="0 0 300 66">${stripes}</svg><span class="shop__window"><img src="../public/images/${src}"></span><span class="shop__step"></span></span>`)
-    .join('');
-</script>
+<img src="../public/images/thali-900.webp" />
+<span class="wordmark">Fleet<span>24</span></span>
+<h1>Your<br />neighbourhood,<br />at your door.</h1>
+<p>Food and groceries in one app.<br />Medicine is planned next.</p>
+<p class="soon">Coming soon</p>

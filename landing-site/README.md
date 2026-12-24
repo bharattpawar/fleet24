@@ -24,13 +24,12 @@ image. When a real domain (planned: fleet24.in) is connected, change them there.
 
 The `.webp` files in `public/images/` and `public/apple-touch-icon.png` are generated from brand art already in the repo:
 
-- `admin-dashboard/public/home-art/`: biryani and grocery bag cut-outs
-- `customer-app/assets/restaurant-covers/`: biryani, dosa, kulcha, rolls and chai photos
-- `customer-app/assets/illustrations/`: cycle rider and "launching soon" character
-- `restaurant-app/` and `rider-app/assets/illustrations/startup/`: chef and scooter rider
+- `admin-dashboard/public/home-art/`: thali, biryani and grocery bag cut-outs
+- `customer-app/assets/restaurant-covers/`: dosa, kulcha, rolls, chai, biryani and kitchen table photos
+- `customer-app/assets/tracking/`: the rider marker on the phone's map
 
-`public/images/art/*.svg` (category drawings) and `public/images/medicine.svg` are original drawings made for this
-page. Edit them by hand. They show no real brand or packaging.
+The medicine capsule is plain CSS, and the phone (`src/Phone.tsx`) is drawn in HTML. Never put a price, shop name,
+rating or delivery time in it.
 
 `public/og-image.jpg` (the social preview) is a 1200 x 630 screenshot of `scripts/og.html`. After changing that file,
 open it in a browser at that size, capture it and save it over the old one.

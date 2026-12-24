@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SITE, hasLaunchUpdates } from './config';
-import { ArrowIcon, DoorIcon } from './icons';
-import { useDepth, useReveal, useScrollFrame } from './motion';
+import { ArrowIcon } from './icons';
+import { Phone } from './Phone';
+import { prefersReducedMotion, useReveal, useScrollFrame, useScrub, useStack } from './motion';
 
 const img = (name: string, widths: number[]) => ({
   src: `/images/${name}-${widths[0]}.webp`,
@@ -10,24 +11,23 @@ const img = (name: string, widths: number[]) => ({
 
 /* ---------- Shared pieces ---------- */
 
-function Wordmark({ onDark = false }: { onDark?: boolean }) {
+function Wordmark() {
   return (
-    <span className={`wordmark${onDark ? ' wordmark--dark' : ''}`}>
+    <span className="wordmark">
       Fleet<span>24</span>
     </span>
   );
 }
 
-/** The one primary action. A real signup link when configured, otherwise a scroll to the categories. */
-function PrimaryCta({ className = '', iconSize = 18 }: { className?: string; iconSize?: number }) {
-  const label = hasLaunchUpdates ? 'Get launch updates' : 'See what’s coming';
+/** The one primary action. A real signup link when configured, otherwise a scroll to the first panel. */
+function PrimaryCta({ className = '' }: { className?: string }) {
   const props = hasLaunchUpdates
     ? { href: SITE.launchUpdatesUrl!, target: '_blank', rel: 'noopener noreferrer' }
-    : { href: '#categories' };
+    : { href: '#food' };
   return (
-    <a className={`btn ${className}${hasLaunchUpdates ? '' : ' btn--down'}`} {...props}>
-      <span>{label}</span>
-      <ArrowIcon size={iconSize} down={!hasLaunchUpdates} />
+    <a className={`btn ${className}`} {...props}>
+      <span>{hasLaunchUpdates ? 'Get launch updates' : 'See what’s coming'}</span>
+      <ArrowIcon down={!hasLaunchUpdates} />
     </a>
   );
 }
@@ -36,7 +36,7 @@ const SECTIONS = [
   { label: 'Food', href: '#food' },
   { label: 'Groceries', href: '#groceries' },
   { label: 'Medicine', href: '#medicine' },
-  { label: 'How it works', href: '#how' },
+  { label: 'The app', href: '#app' },
   { label: 'Partners', href: '#partners' },
 ];
 
@@ -60,328 +60,232 @@ function Header() {
             ))}
           </ul>
         </nav>
-        {hasLaunchUpdates ? (
-          <PrimaryCta className="btn--compact" iconSize={16} />
-        ) : (
-          <span className="soon-label">Coming soon</span>
-        )}
+        <span className="site-header__soon">Coming soon</span>
       </div>
     </header>
   );
 }
 
-/* ---------- Hero: a street of shops, one per thing we deliver ---------- */
+/* ---------- Hero ---------- */
 
-type ShopKind = 'food' | 'grocery' | 'medicine';
+const HERO_SIZES = '(min-width: 960px) 50vw, (min-width: 768px) 60vw, 100vw';
 
-/** Scalloped awning: ten stripes in the shop's two colours. */
-function Awning() {
+/** Once, after load: the thali slides away for a biryani, then a grocery bag, and comes back. */
+function HeroPlate() {
+  const extrasRef = useRef<HTMLDivElement>(null);
+  const [animated] = useState(() => !prefersReducedMotion());
+  const [serving, setServing] = useState(false);
+  useEffect(() => {
+    if (!animated) return;
+    let timer = 0;
+    let cancelled = false;
+    const settled = new Promise<void>((done) => { timer = window.setTimeout(done, 1600); });
+    const images = [...(extrasRef.current?.querySelectorAll('img') ?? [])];
+    // Never swap to an image that is not ready. If one fails to load, the thali simply stays.
+    Promise.all([settled, ...images.map((i) => i.decode())])
+      .then(() => { if (!cancelled) setServing(true); })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [animated]);
   return (
-    <svg className="shop__awning" viewBox="0 0 300 66" aria-hidden="true" focusable="false">
-      {Array.from({ length: 10 }, (_, i) => (
-        <path key={i} className={i % 2 ? 'stripe stripe--b' : 'stripe stripe--a'} d={`M${i * 30} 0h30v51a15 15 0 0 1-30 0Z`} />
-      ))}
-      <path d="M0 0h300v9H0Z" fill="#17211b" opacity="0.14" />
-    </svg>
-  );
-}
-
-function ShopFront({ kind, sign, children }: { kind: ShopKind; sign: string; children: ReactNode }) {
-  return (
-    <span className={`shop shop--${kind}`}>
-      <span className="shop__sign">{sign}</span>
-      <Awning />
-      <span className="shop__window">{children}</span>
-      <span className="shop__step" />
-    </span>
-  );
-}
-
-const SHOPS: { kind: ShopKind; sign: string; href: string; image: ReactNode }[] = [
-  {
-    kind: 'food',
-    sign: 'Food',
-    href: '#food',
-    image: (
-      <img {...img('biryani', [320, 560])} sizes="(min-width: 760px) 240px, 28vw" width={560} height={560} alt="A copper bowl of chicken biryani" fetchPriority="high" decoding="async" />
-    ),
-  },
-  {
-    kind: 'grocery',
-    sign: 'Groceries',
-    href: '#groceries',
-    image: <img src="/images/grocery-bag-384.webp" width={384} height={384} alt="A paper bag of oranges, milk and bread" decoding="async" />,
-  },
-  {
-    kind: 'medicine',
-    sign: 'Medicine',
-    href: '#medicine',
-    image: <img src="/images/medicine.svg" width={480} height={450} alt="Medicine bottles, a strip of tablets and capsules" decoding="async" />,
-  },
-];
-
-/** Tower blocks behind the shops. */
-function Skyline() {
-  const towers = [
-    [0, 150, 70], [84, 96, 54], [150, 178, 82], [300, 120, 60], [372, 206, 66], [452, 140, 90],
-    [610, 188, 58], [680, 110, 84], [800, 214, 72], [886, 150, 60], [1010, 184, 88], [1110, 124, 90],
-  ];
-  return (
-    <svg className="hero__skyline" viewBox="0 0 1200 230" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
-      {towers.map(([x, h, w]) => (
-        <g key={x}>
-          <rect className="tower" x={x} y={230 - h} width={w} height={h} rx={4} />
-          <path className="tower-lights" d={`M${x + w * 0.3} ${246 - h}V230M${x + w * 0.7} ${246 - h}V230`} />
-        </g>
-      ))}
-    </svg>
+    <div className={`plates${serving ? ' is-serving' : ''}`} ref={extrasRef}>
+      <img
+        className="plate plate--thali"
+        {...img('thali', [480, 900])}
+        sizes={HERO_SIZES}
+        width={900}
+        height={900}
+        alt="A steel thali with paneer curry, dal, jeera rice, rotis, salad and chutney."
+        fetchPriority="high"
+      />
+      {animated && (
+        <>
+          <img className="plate plate--biryani" {...img('biryani', [480, 900])} sizes={HERO_SIZES} width={900} height={900} alt="" decoding="async" />
+          <img className="plate plate--bag" src="/images/grocery-bag-384.webp" width={384} height={384} alt="" decoding="async" />
+        </>
+      )}
+    </div>
   );
 }
 
 function Hero() {
+  const driftRef = useScrub<HTMLDivElement>(0, -14, true);
   return (
     <section className="hero" aria-labelledby="hero-title">
-      <div className="hero__scene">
-        <div className="wrap hero__copy">
-          <h1 id="hero-title" className="hero__title">
-            <span className="line"><span>Your neighbourhood,</span></span>
-            <span className="line"><span>at your door.</span></span>
-          </h1>
-          <div className="hero__side">
-            <p className="hero__lede">
-              Food, groceries and medicine from the kitchens and shops around you, in one app. Fleet24 is coming soon.
-            </p>
-            <PrimaryCta className="btn--lime" />
-          </div>
-        </div>
-        <div className="hero__street">
-          <Skyline />
-          <ul className="wrap street">
-            {SHOPS.map((s) => (
-              <li key={s.kind}>
-                <a href={s.href} className="street__shop">
-                  <ShopFront kind={s.kind} sign={s.sign}>{s.image}</ShopFront>
-                </a>
-              </li>
-            ))}
-            <li className="home" aria-hidden="true">
-              <span className="home__roof" />
-              <span className="home__wall">
-                <span className="home__window" />
-                <span className="home__door" />
-              </span>
-            </li>
-          </ul>
-        </div>
+      <div className="wrap hero__copy">
+        <h1 id="hero-title" className="display">
+          <span className="line"><span>Your</span></span>{' '}
+          <span className="line"><span>neighbourhood,</span></span>{' '}
+          <span className="line"><span>at your door.</span></span>
+        </h1>
+        <p className="lead">
+          Restaurant food and groceries from the kitchens and shops around you. Medicine is planned next. All in one app.
+        </p>
+        <PrimaryCta className="btn--lime" />
       </div>
-      <div className="road" role="img" aria-label="A Fleet24 rider on a bicycle, on the way to your door.">
-        <div className="wrap road__lane">
-          <span className="road__line" />
-          <div className="road__ride">
-            <img src="/images/rider-480.webp" width={480} height={480} alt="" decoding="async" />
-          </div>
-          <span className="road__door">
-            <span className="road__pin"><DoorIcon size={20} /></span>
-            <span>Your door</span>
-          </span>
-        </div>
+      <div className="hero__plate" ref={driftRef}>
+        <HeroPlate />
       </div>
     </section>
   );
 }
 
-/* ---------- Category grid ---------- */
+/* ---------- Three worlds: panels that stack over each other ---------- */
 
-type Category = { art: string; label: string; kind: ShopKind };
-const HREF: Record<ShopKind, string> = { food: '#food', grocery: '#groceries', medicine: '#medicine' };
+const DISHES = ['Biryani', 'Thali', 'Dosa', 'Kulcha', 'Rolls', 'Paneer', 'Pizza', 'Chai'];
 
-const CATEGORIES: Category[] = [
-  { art: 'restaurants', label: 'Restaurants', kind: 'food' },
-  { art: 'fruits', label: 'Fruits & vegetables', kind: 'grocery' },
-  { art: 'dairy', label: 'Dairy & bread', kind: 'grocery' },
-  { art: 'staples', label: 'Atta, rice & dal', kind: 'grocery' },
-  { art: 'masala', label: 'Masala & oil', kind: 'grocery' },
-  { art: 'snacks', label: 'Snacks & namkeen', kind: 'grocery' },
-  { art: 'bakery', label: 'Biscuits & bakery', kind: 'grocery' },
-  { art: 'drinks', label: 'Cold drinks & juice', kind: 'grocery' },
-  { art: 'tea', label: 'Tea & coffee', kind: 'grocery' },
-  { art: 'cleaning', label: 'Household & cleaning', kind: 'grocery' },
-  { art: 'personal', label: 'Personal care', kind: 'grocery' },
-  { art: 'baby', label: 'Baby care', kind: 'grocery' },
-  { art: 'pooja', label: 'Pooja needs', kind: 'grocery' },
-  { art: 'medicine', label: 'Medicine', kind: 'medicine' },
-  { art: 'firstaid', label: 'First aid', kind: 'medicine' },
-];
-
-function Categories() {
-  return (
-    <section id="categories" className="categories" aria-labelledby="categories-title">
-      <div className="wrap">
-        <div className="section-head section-head--split">
-          <h2 id="categories-title" className="section-title">One app for the whole list</h2>
-          <p className="section-sub">This is the range we are planning. What you see at launch will depend on the shops near you.</p>
-        </div>
-        <ul className="tiles">
-          {CATEGORIES.map((c) => (
-            <li key={c.art}>
-              <a className={`tile tile--${c.kind}`} href={HREF[c.kind]}>
-                <span className="tile__art">
-                  <img src={`/images/art/${c.art}.svg`} width={96} height={96} alt="" loading="lazy" decoding="async" />
-                </span>
-                <span className="tile__label">{c.label}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </section>
-  );
-}
-
-/* ---------- Food ---------- */
-
-const DISHES = [
-  { key: 'biryani', label: 'Biryani', alt: 'Chicken biryani in a brass pot with raita and kebabs.' },
+const PHOTOS = [
   { key: 'dosa', label: 'Masala dosa', alt: 'A crisp masala dosa with idli, sambar and chutney on a banana leaf.' },
   { key: 'kulcha', label: 'Amritsari kulcha', alt: 'Butter-topped Amritsari kulcha with chole, green chutney and onions.' },
   { key: 'rolls', label: 'Paneer rolls', alt: 'Two paneer rolls with mint chutney and lime.' },
   { key: 'chai', label: 'Chai & bun maska', alt: 'Two glasses of chai with buttered bun maska and namkeen.' },
 ];
 
-function Food() {
-  const leadRef = useDepth<HTMLDivElement>(0.04);
-  return (
-    <section id="food" className="food" aria-labelledby="food-title">
-      <div className="wrap">
-        <div className="section-head section-head--split">
-          <h2 id="food-title" className="section-title">The food you already love</h2>
-          <p className="section-sub">From a Sunday biryani to an evening chai, cooked by the restaurants and small kitchens of your area.</p>
-        </div>
-      </div>
-      <div className="food__scroller" tabIndex={0} role="region" aria-label="Dishes, scroll sideways to see more">
-        <ul className="food__grid wrap">
-          {DISHES.map((d, i) => (
-            <li key={d.key} className={`dish${i === 0 ? ' dish--lead' : ''}`}>
-              <figure>
-                <div className="dish__frame">
-                  <div className="dish__depth" ref={i === 0 ? leadRef : undefined}>
-                    <img
-                      {...img(`food-${d.key}`, [480, 800])}
-                      sizes={i === 0 ? '(min-width: 960px) 48vw, 78vw' : '(min-width: 960px) 24vw, 78vw'}
-                      width={800}
-                      height={600}
-                      alt={d.alt}
-                      loading="lazy"
-                      decoding="async"
-                    />
-                  </div>
-                </div>
-                <figcaption>{d.label}</figcaption>
-              </figure>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </section>
-  );
-}
-
-/* ---------- Groceries ---------- */
-
-const SHELVES = [
-  ['staples', 'masala', 'tea', 'bakery'],
-  ['dairy', 'fruits', 'drinks', 'snacks'],
-  ['cleaning', 'personal', 'baby', 'pooja'],
+const AISLES = [
+  'Fruits & vegetables',
+  'Dairy & bread',
+  'Atta, rice & dal',
+  'Masala & oil',
+  'Snacks & namkeen',
+  'Biscuits & bakery',
+  'Cold drinks & juice',
+  'Tea & coffee',
+  'Household & cleaning',
+  'Personal care',
+  'Baby & pooja needs',
 ];
 
-function Groceries() {
+function Worlds() {
+  const stackRef = useRef<HTMLDivElement>(null);
+  const [aislesRef, aislesIn] = useReveal<HTMLUListElement>(0.12);
+  useStack(stackRef);
   return (
-    <section id="groceries" className="groceries" aria-labelledby="groceries-title">
-      <div className="wrap groceries__grid">
-        <div className="groceries__copy">
-          <h2 id="groceries-title" className="section-title">The kirana run, without the run</h2>
-          <p className="section-sub">
-            Atta and dal, milk and bread, soap and snacks. The things you pick up every week, from the kirana and grocery stores near your home.
-          </p>
-          <p className="section-sub">Search for an item or walk through the shop shelf by shelf, then add it to your basket.</p>
+    <div className="stack" ref={stackRef}>
+      {/* Anchors sit outside the panels: jumping to a stuck panel is unreliable. */}
+      <span id="food" className="anchor" />
+      <section className="panel panel--food" aria-labelledby="food-title">
+        <div className="panel__inner wrap">
+          <div className="food__copy">
+            <h2 id="food-title" className="world-title">Food</h2>
+            <p className="lead">From a Sunday biryani to an evening chai.</p>
+            <ul className="food__list">
+              {DISHES.map((d) => <li key={d}>{d}</li>)}
+            </ul>
+          </div>
+          <div className="food__dish" data-arrive="0,180,0.8,0">
+            <img {...img('biryani', [480, 900])} sizes="(min-width: 960px) 600px, 90vw" width={900} height={900} alt="A copper bowl of chicken biryani." loading="lazy" decoding="async" />
+          </div>
+          <ul className="food__photos">
+            {PHOTOS.map((p) => (
+              <li key={p.key}>
+                <figure>
+                  <img {...img(`food-${p.key}`, [480, 800])} sizes="(min-width: 768px) 24vw, 45vw" width={800} height={600} alt={p.alt} loading="lazy" decoding="async" />
+                  <figcaption>{p.label}</figcaption>
+                </figure>
+              </li>
+            ))}
+          </ul>
         </div>
-        <div className="shelves" role="img" aria-label="Kirana shop shelves with atta, oil, tea, biscuits, milk, vegetables, cold drinks, snacks, cleaning supplies and baby care.">
-          {SHELVES.map((row) => (
-            <div className="shelf" key={row[0]}>
-              {row.map((art) => (
-                <img key={art} src={`/images/art/${art}.svg`} width={96} height={96} alt="" loading="lazy" decoding="async" />
+        <div className="panel__dim" data-dim="0.45" aria-hidden="true" />
+      </section>
+      <div className="stack__hold" />
+
+      <span id="groceries" className="anchor" />
+      <section className="panel panel--grocery" aria-labelledby="groceries-title">
+        <div className="panel__inner wrap">
+          <div className="grocery__copy">
+            <h2 id="groceries-title" className="world-title">Groceries</h2>
+            <p className="lead">The kirana run, without the run.</p>
+          </div>
+          <div className="grocery__bag" data-arrive="0,220,0.86,-9">
+            <img src="/images/grocery-bag-384.webp" width={384} height={384} alt="A paper bag of oranges, milk and bread." loading="lazy" decoding="async" />
+          </div>
+          <div className="grocery__aisles">
+            <ul ref={aislesRef} className={`aisles${aislesIn ? ' is-in' : ''}`}>
+              {AISLES.map((a, i) => (
+                <li key={a} style={{ transitionDelay: `${i * 45}ms` }}>{a}</li>
               ))}
-            </div>
-          ))}
+            </ul>
+            <p className="small">Planned range. What you see at launch depends on the shops near you.</p>
+          </div>
         </div>
-      </div>
-    </section>
+        <div className="panel__dim" data-dim="0.15" aria-hidden="true" />
+      </section>
+      <div className="stack__hold" />
+
+      {/* Medicine is planned, not built. Keep the wording honest. */}
+      <span id="medicine" className="anchor" />
+      <section className="panel panel--medicine" aria-labelledby="medicine-title">
+        <div className="panel__inner wrap">
+          <div className="medicine__copy">
+            <h2 id="medicine-title" className="world-title">Medicine, next.</h2>
+            <p className="lead">
+              We plan to add everyday health essentials from chemists near you, after food and groceries. We will share how it works once it is ready.
+            </p>
+          </div>
+          <div className="capsule" aria-hidden="true">
+            <span className="capsule__half capsule__half--a" data-arrive="-150,0,1,0" />
+            <span className="capsule__half capsule__half--b" data-arrive="150,0,1,0" />
+          </div>
+        </div>
+      </section>
+    </div>
   );
 }
 
-/* ---------- Medicine: planned, not built. Keep the wording honest. ---------- */
-
-function Medicine() {
-  return (
-    <section id="medicine" className="medicine" aria-labelledby="medicine-title">
-      <div className="wrap medicine__grid">
-        <div className="medicine__art">
-          <img src="/images/medicine.svg" width={480} height={450} alt="Medicine bottles, a strip of tablets and capsules." loading="lazy" decoding="async" />
-        </div>
-        <div className="medicine__copy">
-          <h2 id="medicine-title" className="section-title">Medicine is on our list too</h2>
-          <p className="section-sub">
-            We plan to add everyday health essentials from chemists in your neighbourhood. This part is still being planned, so it will come after food and groceries.
-          </p>
-          <p className="section-sub">We will share what is available, and how it works, once it is ready.</p>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/* ---------- How it works ---------- */
+/* ---------- The app ---------- */
 
 const STEPS = [
-  {
-    title: 'Pick a kitchen or shop',
-    body: 'See what is around you, all in one place.',
-    media: (
-      <ShopFront kind="grocery" sign="Open">
-        <img src="/images/art/fruits.svg" width={96} height={96} alt="" loading="lazy" decoding="async" />
-      </ShopFront>
-    ),
-  },
-  {
-    title: 'Add what you need',
-    body: 'Tonight’s dinner or the week’s ration, in a few taps.',
-    media: <img src="/images/grocery-bag-384.webp" width={384} height={384} alt="" loading="lazy" decoding="async" />,
-  },
-  {
-    title: 'Follow it to your door',
-    body: 'Watch your order travel from the shop to you.',
-    media: <img src="/images/rider-480.webp" width={480} height={480} alt="" loading="lazy" decoding="async" />,
-  },
+  { title: 'Choose food or groceries.', body: 'See the kitchens and shops around you.' },
+  { title: 'Add what you need.', body: 'Tonight’s dinner, or the week’s ration.' },
+  { title: 'Follow it home.', body: 'Watch your order travel from the shop to your door.' },
 ];
 
-function HowItWorks() {
-  const [ref, inView] = useReveal<HTMLOListElement>(0.35);
+function StepPhone({ index }: { index: number }) {
+  const [ref, inView] = useReveal<HTMLDivElement>(0.1);
   return (
-    <section id="how" className="how" aria-labelledby="how-title">
+    <div ref={ref} className={`step__phone${inView ? ' is-in' : ''}`}>
+      <Phone screen={index} only />
+    </div>
+  );
+}
+
+function AppTour() {
+  const listRef = useRef<HTMLOListElement>(null);
+  const [active, setActive] = useState(0);
+  useScrollFrame(() => {
+    const items = listRef.current?.children;
+    if (!items) return;
+    let current = 0;
+    for (let i = 0; i < items.length; i++) {
+      const box = items[i].getBoundingClientRect();
+      if (box.top + box.height / 2 < window.innerHeight * 0.75) current = i;
+    }
+    setActive(current);
+  });
+  return (
+    <section id="app" className="tour" aria-labelledby="app-title">
       <div className="wrap">
-        <h2 id="how-title" className="section-title how__title">From the shop to your door</h2>
-        <ol ref={ref} className={`steps${inView ? ' is-in' : ''}`}>
-          {STEPS.map((s, i) => (
-            <li key={s.title} className="step">
-              <div className="step__media" aria-hidden="true">{s.media}</div>
-              <span className="step__pin" aria-hidden="true">{i + 1}</span>
-              <div>
-                <h3 className="step__title">{s.title}</h3>
-                <p className="step__body">{s.body}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
+        <h2 id="app-title" className="title">One app for the neighbourhood.</h2>
+        <div className="tour__grid">
+          <div className="tour__stage">
+            <Phone screen={active} />
+          </div>
+          <ol ref={listRef} className="tour__steps">
+            {STEPS.map((s, i) => (
+              <li key={s.title} className={`step${i === active ? ' is-active' : ''}`}>
+                <div className="step__copy">
+                  <h3 className="subtitle">{s.title}</h3>
+                  <p className="lead">{s.body}</p>
+                </div>
+                <StepPhone index={i} />
+              </li>
+            ))}
+          </ol>
+        </div>
       </div>
     </section>
   );
@@ -390,77 +294,67 @@ function HowItWorks() {
 /* ---------- Partners ---------- */
 
 const PARTNERS = [
-  {
-    title: 'Restaurants and kitchens',
-    body: 'Put your menu on Fleet24 and handle every order from the partner app.',
-    media: <img src="/images/chef-480.webp" width={480} height={480} alt="A chef cooking at a green counter." loading="lazy" decoding="async" />,
-  },
-  {
-    title: 'Kirana and local shops',
-    body: 'List what is on your shelves, and let customers nearby order from you.',
-    media: (
-      <ShopFront kind="grocery" sign="Kirana">
-        <img src="/images/art/staples.svg" width={96} height={96} alt="A kirana shopfront with a sack of atta." loading="lazy" decoding="async" />
-      </ShopFront>
-    ),
-  },
-  {
-    title: 'Riders',
-    body: 'Deliver around your own area and see your earnings in the rider app.',
-    media: <img src="/images/scooter-480.webp" width={480} height={480} alt="A Fleet24 rider on a green scooter." loading="lazy" decoding="async" />,
-  },
+  { verb: 'Cook', body: 'Put your menu on Fleet24 and handle orders in the partner app.' },
+  { verb: 'Sell', body: 'List what is on your shelves for customers nearby.' },
+  { verb: 'Ride', body: 'Deliver around your own area and see your earnings in the rider app.' },
 ];
 
 function Partners() {
+  const [ref, inView] = useReveal<HTMLUListElement>(0.3);
   const href = SITE.partnerUrl ?? (SITE.supportEmail ? `mailto:${SITE.supportEmail}?subject=Partner%20with%20Fleet24` : null);
   return (
     <section id="partners" className="partners" aria-labelledby="partners-title">
-      <div className="wrap">
-        <div className="section-head section-head--split">
-          <h2 id="partners-title" className="section-title">Do you cook, sell or ride?</h2>
-          <p className="section-sub">Fleet24 is built around the people who already serve your neighbourhood.</p>
+      <div className="wrap partners__grid">
+        <img
+          className="partners__photo"
+          {...img('kitchen', [360, 576])}
+          sizes="(min-width: 960px) 480px, 90vw"
+          width={576}
+          height={720}
+          alt="Paneer curry, dal, rice and naan on a wooden table."
+          loading="lazy"
+          decoding="async"
+        />
+        <div className="partners__copy">
+          <h2 id="partners-title" className="subtitle">Built with the people who already serve you.</h2>
+          <ul ref={ref} className={`verbs${inView ? ' is-in' : ''}`}>
+            {PARTNERS.map((p, i) => (
+              <li key={p.verb}>
+                <h3 className="verb"><span style={{ transitionDelay: `${i * 120}ms` }}>{p.verb}</span></h3>
+                <p>{p.body}</p>
+              </li>
+            ))}
+          </ul>
+          {href && (
+            <a className="btn btn--lime" href={href}>
+              <span>Partner with us</span>
+              <ArrowIcon />
+            </a>
+          )}
         </div>
-        <ul className="partners__grid">
-          {PARTNERS.map((p) => (
-            <li key={p.title} className="partner">
-              <div className="partner__media">{p.media}</div>
-              <h3 className="partner__title">{p.title}</h3>
-              <p className="partner__body">{p.body}</p>
-            </li>
-          ))}
-        </ul>
-        {href && (
-          <a className="btn btn--lime partners__cta" href={href}>
-            <span>Partner with us</span>
-            <ArrowIcon />
-          </a>
-        )}
       </div>
     </section>
   );
 }
 
-/* ---------- Closing launch section ---------- */
+/* ---------- Close ---------- */
 
-function Launch() {
+function Close() {
+  const markRef = useScrub<HTMLSpanElement>(55, 0);
   return (
-    <section className="launch" aria-labelledby="launch-title">
-      <div className="wrap launch__grid">
-        <div className="launch__copy">
-          <h2 id="launch-title" className="launch__title">See you at the doorstep.</h2>
-          <p className="launch__sub">Fleet24 is getting ready to launch.</p>
-          {(hasLaunchUpdates || SITE.supportEmail) && (
-            <div className="launch__actions">
-              {hasLaunchUpdates && <PrimaryCta />}
-              {SITE.supportEmail && (
-                <a className="text-link" href={`mailto:${SITE.supportEmail}`}>
-                  {SITE.supportEmail}
-                </a>
-              )}
-            </div>
-          )}
-        </div>
-        <img className="launch__boy" src="/images/launching-soon-533.webp" width={533} height={800} alt="A smiling young man in a green hoodie, waving and holding a toy rocket." loading="lazy" decoding="async" />
+    <section className="close" aria-labelledby="close-title">
+      <div className="wrap close__copy">
+        <h2 id="close-title" className="display">See you at the doorstep.</h2>
+        <p className="lead">Fleet24 is coming soon.</p>
+        {(hasLaunchUpdates || SITE.supportEmail) && (
+          <div className="close__actions">
+            {hasLaunchUpdates && <PrimaryCta />}
+            {SITE.supportEmail && <a className="text-link" href={`mailto:${SITE.supportEmail}`}>{SITE.supportEmail}</a>}
+          </div>
+        )}
+      </div>
+      <div className="close__mark" aria-hidden="true">
+        <span ref={markRef}>Fleet24</span>
       </div>
     </section>
   );
@@ -479,10 +373,7 @@ function Footer() {
   return (
     <footer className="site-footer">
       <div className="wrap site-footer__inner">
-        <div>
-          <Wordmark onDark />
-          <p className="site-footer__line">Your neighbourhood, at your door. Coming soon.</p>
-        </div>
+        <p className="small">© {new Date().getFullYear()} Fleet24. All rights reserved.</p>
         <nav aria-label="Footer">
           <ul className="site-footer__links">
             {[...SECTIONS, ...links].map((l) => (
@@ -492,7 +383,6 @@ function Footer() {
             ))}
           </ul>
         </nav>
-        <p className="site-footer__copy">© {new Date().getFullYear()} Fleet24. All rights reserved.</p>
       </div>
     </footer>
   );
@@ -506,13 +396,10 @@ export function App() {
       <main id="main">
         <span id="top" />
         <Hero />
-        <Categories />
-        <Food />
-        <Groceries />
-        <Medicine />
-        <HowItWorks />
+        <Worlds />
+        <AppTour />
         <Partners />
-        <Launch />
+        <Close />
       </main>
       <Footer />
     </>
