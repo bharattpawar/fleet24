@@ -40,6 +40,7 @@ jest.mock('../context/CartContext', () => ({ useCart: () => ({ ...mockCart }) })
 
 import { apiRequest } from '../api/client';
 import { PinnedTabs } from '../components/ui/PinnedTabs';
+import { SectionProvider } from '../context/SectionContext';
 import { RestaurantDetailScreen } from './RestaurantDetailScreen';
 
 const request = apiRequest as jest.Mock;
@@ -170,5 +171,68 @@ describe('Restaurant menu', () => {
     const add = renderer.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityLabel === 'Add one more Naan')[0];
     act(() => add.props.onPress({}));
     expect(mockCart.updateQuantity).toHaveBeenCalledWith('c1', 3);
+  });
+});
+
+describe('Grocery shop', () => {
+  const pack = (id: string, categoryName: string, extra = {}) => ({ ...dish(id, categoryName), packSize: '1 kg', ...extra });
+  const SHOP = [pack('Atta', 'Staples'), pack('Milk', 'Dairy'), pack('Rice', 'Staples', { effectiveIsAvailable: false }), pack('Curd', 'Dairy', { basePrice: '120' })];
+  const openShop = async (props = {}) => {
+    request.mockResolvedValue(SHOP);
+    act(() => { renderer = TestRenderer.create(<SectionProvider section="grocery">{element(props)}</SectionProvider>); });
+    await settle();
+  };
+  const names = () => list().props.data.map((item: any) => item.id);
+  const byLabel = (label: string) => renderer.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityLabel === label)[0];
+  const press = (label: string) => act(() => byLabel(label).props.onPress({}));
+
+  it('shows the rail and two columns, and the rail filters', async () => {
+    await openShop();
+    expect(list().props.numColumns).toBe(2);
+    expect(names()).toEqual(['Atta', 'Milk', 'Rice', 'Curd']);
+    press('Dairy');
+    expect(names()).toEqual(['Milk', 'Curd']);
+    expect(byLabel('Dairy').props.accessibilityState.selected).toBe(true);
+    expect(mockList.scrollToOffset).toHaveBeenCalledWith({ offset: 0, animated: false });
+    press('All');
+    expect(names()).toHaveLength(4);
+  });
+
+  it('gives every row the height the list was told', async () => {
+    await openShop();
+    const { length, offset } = list().props.getItemLayout(null, 3);
+    const heights = renderer.root.findAllByType('Row' as any).map(row => Object.assign({}, ...[row.findAllByType('View' as any)[0].props.style].flat()).height);
+    expect(new Set(heights)).toEqual(new Set([length - 8]));
+    expect(offset).toBe(8 + 3 * length);
+  });
+
+  it('search looks through the whole shop, and back returns to the category', async () => {
+    await openShop();
+    press('Dairy');
+    press('Search items in this shop...');
+    search('sta');
+    expect(names()).toEqual(['Atta', 'Rice']);
+    expect(byLabel('Dairy')).toBeUndefined();
+    search('pizza');
+    expect(texts()).toContain('No matching items');
+    press('Close search');
+    expect(names()).toEqual(['Milk', 'Curd']);
+  });
+
+  it('opens an item with its pack size and no veg mark, and adds it', async () => {
+    await openShop({ featuredDishId: 'Curd' });
+    expect(renderer.root.findAllByType('Modal' as any)[0].findAllByType('Text' as any).map(text => flat(text.props.children))).toEqual(expect.arrayContaining(['Curd', '1 kg', '₹120']));
+    expect(texts()).not.toContain('Veg');
+    press('Add Milk to cart');
+    expect(mockCart.addItem).toHaveBeenCalledWith('o1', 'Milk', 1, expect.objectContaining({ packSize: '1 kg' }));
+  });
+
+  it('says what cannot be ordered', async () => {
+    await openShop({ outlet: { ...outlet, isAcceptingOrders: false } });
+    expect(texts()).toContain('Closed right now. You can still browse.');
+    expect(texts()).not.toContain('ADD');
+    act(() => renderer.unmount());
+    await openShop();
+    expect(texts()).toContain('Out of stock');
   });
 });

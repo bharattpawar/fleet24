@@ -17,6 +17,7 @@ import { AddressSelectionModal, Address } from '../components/AddressSelectionMo
 import { Button } from '../components/Button';
 import { ScreenEmptyState } from '../components/ScreenEmptyState';
 import { BANNER_HEIGHT, BannerCarousel, LocationRow, PINNED_HEIGHT, PinnedSearch, PromoTiles, SearchRow, ShortcutRow } from '../components/home/HomeHeader';
+import { CategoryTiles } from '../components/home/CategoryTiles';
 import { HomeSkeleton } from '../components/home/HomeSkeleton';
 import {
   CardFacts, CuisineCircles, CuratedRow, DealRail, OfferRail, RestaurantListItem,
@@ -465,6 +466,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         />
       )}
 
+      {isGrocery && !nothingHere && <CategoryTiles categories={categories} selected={activeCategory} onPress={(id, name) => (id === activeCategory ? clearFilters() : handleCategory(id, name))} />}
+
       {sections.map(renderAdminSection)}
 
       {!isGrocery && isAuthenticated && favourites.length > 0 && (
@@ -475,6 +478,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       )}
       {favoritesError ? <Text style={styles.inlineError}>{favoritesError}</Text> : null}
 
+      {isGrocery && !nothingHere && (
+        <View style={styles.soon}>
+          <Ionicons name="information-circle-outline" size={18} color={home.accent} />
+          <Text style={styles.soonText}>Browse and build your cart. Grocery checkout is coming soon.</Text>
+        </View>
+      )}
       {!nothingHere && <View onLayout={e => { listY.current = e.nativeEvent.layout.y; }}>
         <Text style={styles.listTitle} accessibilityRole="header">{words.listTitle(listOutlets.length, location !== null)}</Text>
       </View>}
@@ -680,6 +689,9 @@ const styles = appStyles({
   vegDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: home.veg },
   vegNoteText: { flex: 1, color: home.ink, fontSize: 13, lineHeight: 18, fontWeight: '600' },
   link: { color: home.accent, fontSize: 13, fontWeight: '800' },
+
+  soon: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: G, marginTop: 20, padding: 12, borderRadius: 14, backgroundColor: home.accentSoft },
+  soonText: { flex: 1, color: home.ink, fontSize: 13, lineHeight: 18, fontWeight: '600' },
 
   listTitle: { color: home.ink, fontSize: 20, lineHeight: 26, fontWeight: '800', letterSpacing: -0.3, marginHorizontal: G, marginTop: 24 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginHorizontal: G, marginTop: 12, marginBottom: 16 },

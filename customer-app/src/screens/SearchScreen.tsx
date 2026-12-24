@@ -1,7 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, FlatList, Keyboard, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Animated, FlatList, Keyboard, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CartSummaryBar } from '../components/CartSummaryBar';
 import { RestaurantListItem, type CardFacts } from '../components/home/HomeSections';
 import { MENU_MAX_WIDTH } from '../components/menu/ShopHeader';
@@ -10,8 +9,7 @@ import { MenuItemCard, type MenuItemData } from '../components/MenuItemCard';
 import type { OutletSummary } from '../components/RestaurantCard';
 import { ScreenEmptyState } from '../components/ScreenEmptyState';
 import { PinnedTabs } from '../components/ui/PinnedTabs';
-import { PressableScale } from '../components/ui/PressableScale';
-import { SearchBar } from '../components/ui/SearchBar';
+import { SearchHeader } from '../components/ui/SearchHeader';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useSection } from '../context/SectionContext';
@@ -19,7 +17,7 @@ import { useFavorites } from '../hooks/useFavorites';
 import { useHomeSearch, type SearchResult } from '../hooks/useHomeSearch';
 import { useMenuCartActions } from '../hooks/useMenuCartActions';
 import { appStyles } from '../theme/appStyles';
-import { motion, useReducedMotion } from '../theme/motion';
+import { motion } from '../theme/motion';
 import { borderRadius, colors, spacing } from '../theme/tokens';
 import { formatEta } from '../utils/deliveryEta';
 import { cuisineLine } from '../utils/homeFeed';
@@ -29,8 +27,6 @@ import { sectionWording } from '../utils/sectionWording';
 const MAX_CATEGORIES = 12;
 /** What the last search found, while the next one is on its way. */
 const OLD_RESULTS = 0.5;
-/** Android ignores a focus asked for before the screen is there. */
-const FOCUS_AFTER = 60;
 
 type Found = SearchResult['dishes'][number];
 type Row = { kind: 'item'; found: Found } | { kind: 'shop'; outlet: OutletSummary };
@@ -49,32 +45,16 @@ interface SearchScreenProps {
 }
 
 export function SearchScreen({ coordinates, hints, categories, vegMode, onToggleVeg, onBack, onSelectOutlet, onViewCart, onRequireAuth }: SearchScreenProps) {
-  const insets = useSafeAreaInsets();
   const section = useSection();
   const words = sectionWording(section);
-  const reduced = useReducedMotion();
   const { isAuthenticated } = useAuth();
   const { favoriteIds, toggleFavorite, favoritesError } = useFavorites();
   const [query, setQuery] = useState('');
   const [chosen, setChosen] = useState<Tab | null>(null);
   const [recent, setRecent] = useState<string[] | null>(null);
-  const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const { search, submitSearch } = useHomeSearch(query, coordinates);
 
   useEffect(() => { void loadRecent(section).then(saved => setRecent(current => current ?? saved)); }, [section]);
-  useEffect(() => {
-    const timer = setTimeout(() => input.current?.focus(), FOCUS_AFTER);
-    return () => clearTimeout(timer);
-  }, []);
-
-  const [arrival] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    if (reduced) { arrival.setValue(1); return; }
-    const animation = Animated.timing(arrival, { toValue: 1, duration: motion.duration.micro, easing: motion.easing.out, useNativeDriver: motion.native });
-    animation.start();
-    return () => animation.stop();
-  }, [arrival, reduced]);
-
   const keep = (next: string[]) => {
     setRecent(next);
     void saveRecent(section, next);
@@ -165,21 +145,7 @@ export function SearchScreen({ coordinates, hints, categories, vegMode, onToggle
 
   return (
     <View style={styles.screen}>
-      <Animated.View style={[styles.bar, { paddingTop: insets.top + spacing.sm, transform: [{ translateY: arrival.interpolate({ inputRange: [0, 1], outputRange: [motion.distance.rise, 0] }) }] }]}>
-        <PressableScale size="small" style={styles.back} onPress={onBack} accessibilityLabel="Close search">
-          <Ionicons name="arrow-back" size={22} color={colors.textPrimary} />
-        </PressableScale>
-        <SearchBar
-          outlined
-          value={query}
-          onChangeText={setQuery}
-          onSubmit={() => { remember(); submitSearch(); }}
-          hints={hints}
-          label={words.search.label}
-          inputRef={input}
-          style={styles.field}
-        />
-      </Animated.View>
+      <SearchHeader value={query} onChangeText={setQuery} onSubmit={() => { remember(); submitSearch(); }} hints={hints} label={words.search.label} onBack={onBack} />
       {vegMode && (
         <View style={styles.veg}>
           <Text style={styles.vegText}>Veg only is on.</Text>
@@ -244,7 +210,7 @@ function FoundItem({ found: { outlet, dish }, onOpen, onAdded }: { found: Found;
         item={item}
         outletId={isFood ? outlet.id : undefined}
         restaurantName={outlet.restaurantName}
-        place={[outlet.restaurantName, formatEta(outlet.deliveryEta)].filter(Boolean).join(' · ')}
+        place={[outlet.restaurantName, outlet.isAcceptingOrders && formatEta(outlet.deliveryEta)].filter(Boolean).join(' · ')}
         isOutletOpen={outlet.isAcceptingOrders}
         quantityInCart={getQuantityForMenu(dish.id)}
         onOpen={() => onOpen(outlet, dish.id)}
@@ -259,9 +225,6 @@ function FoundItem({ found: { outlet, dish }, onOpen, onAdded }: { found: Found;
 const styles = appStyles({
   screen: { flex: 1, backgroundColor: colors.background },
   fill: { flex: 1 },
-  bar: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingLeft: spacing.sm, paddingRight: spacing.lg, paddingBottom: spacing.sm, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.borderLight },
-  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  field: { flex: 1 },
   veg: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, minHeight: 44, paddingHorizontal: spacing.lg, backgroundColor: colors.surfaceGreen },
   vegText: { flex: 1, fontSize: 13, lineHeight: 18, fontWeight: '600', color: colors.textPrimary },
   link: { fontSize: 14, lineHeight: 20, fontWeight: '800', color: colors.primary },
