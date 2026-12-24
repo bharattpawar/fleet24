@@ -202,6 +202,8 @@ const MainNavigator: React.FC = () => {
                   />
                 </View>
                 <Text
+                  maxFontSizeMultiplier={1.3}
+                  numberOfLines={1}
                   style={[
                     styles.navLabel,
                     isActive ? styles.navLabelActive : null,
