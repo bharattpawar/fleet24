@@ -1,11 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Text, TouchableOpacity, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "./AuthContext";
 import { DishSaveTarget, EatListEntry, eatListApi } from "../api/eatList";
 import { EatListEditor } from "../components/eat-list/EatListEditor";
 import { EatListContext as Context, keyOf } from "./EatListState";
-import { appStyles } from "../theme/appStyles";
+import { showToast } from "../components/ui/Toast";
+import { success } from "../utils/haptics";
 
 export function EatListProvider({
   children,
@@ -28,32 +27,35 @@ export function EatListProvider({
     target: DishSaveTarget;
     entry?: EatListEntry;
     owner: string;
+    /** A new one for every opening, so the form always starts fresh. */
+    id: number;
   } | null>(null);
+  /** Closing keeps the editor until its sheet has slid away. */
+  const [editorOpen, setEditorOpen] = useState(false);
+  const openings = useRef(0);
+  const showEditor = useCallback((target: DishSaveTarget, owner: string, entry?: EatListEntry) => {
+    openings.current += 1;
+    setEditor({ target, entry, owner, id: openings.current });
+    setEditorOpen(true);
+  }, []);
   const pending = useRef<DishSaveTarget | null>(null);
   const queue = useRef(new Map<string, DishSaveTarget>());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const generation = useRef(0);
-  const [toast, setToast] = useState(false);
   /* eslint-disable react-hooks/set-state-in-effect -- Auth is an external session; discard cached data and resume a guest save only after authentication. */
   useEffect(() => {
     currentUser.current = userId;
     generation.current++;
     setMembership({ owner: userId, entries: {} });
     setEditor(previous => previous?.owner === userId ? previous : null);
-    setToast(false);
   }, [userId]);
   useEffect(() => {
     if (userId && pending.current) {
-      setEditor({ target: pending.current, owner: userId });
+      showEditor(pending.current, userId);
       pending.current = null;
     } else if (!authVisible && !userId) pending.current = null;
-  }, [userId, authVisible]);
+  }, [userId, authVisible, showEditor]);
   /* eslint-enable react-hooks/set-state-in-effect */
-  useEffect(() => {
-    if (!toast) return;
-    const id = setTimeout(() => setToast(false), 5000);
-    return () => clearTimeout(id);
-  }, [toast]);
   useEffect(
     () => () => {
       if (timer.current) clearTimeout(timer.current);
@@ -114,9 +116,9 @@ export function EatListProvider({
         onRequireAuth();
         return;
       }
-      setEditor({ target, entry, owner: userId });
+      showEditor(target, userId, entry);
     },
-    [userId, onRequireAuth],
+    [userId, onRequireAuth, showEditor],
   );
   return (
     <Context.Provider
@@ -125,67 +127,20 @@ export function EatListProvider({
       {children}
       {editor && editor.owner === userId && (
         <EatListEditor
-          key={`${editor.owner}:${keyOf(editor.target)}`}
+          key={editor.id}
+          visible={editorOpen}
           target={editor.target}
           initialEntry={editor.entry}
-          onClose={() => setEditor(null)}
+          onClose={() => setEditorOpen(false)}
           onSaved={() => {
             if (currentUser.current !== editor.owner) return;
             changed();
-            setEditor(null);
-            setToast(true);
+            setEditorOpen(false);
+            success();
+            showToast({ message: "Saved to Eat List", action: { label: "View", onPress: onOpenList } });
           }}
         />
-      )}
-      {toast && (
-        <View style={s.toast} accessibilityLiveRegion="polite">
-          <View style={{ flex: 1 }}>
-            <Text style={s.toastTitle}>Saved to your Eat List</Text>
-            <Text style={s.toastText}>
-              A little plan for something delicious.
-            </Text>
-          </View>
-          <TouchableOpacity
-            accessibilityRole="button"
-            onPress={() => {
-              setToast(false);
-              onOpenList();
-            }}
-            style={s.toastAction}
-          >
-            <Text style={s.toastLink}>View list</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Dismiss saved message"
-            onPress={() => setToast(false)}
-            style={{ padding: 8 }}
-          >
-            <Ionicons name="close" color="#FFFFFF" size={19} />
-          </TouchableOpacity>
-        </View>
       )}
     </Context.Provider>
   );
 }
-
-const s = appStyles({
-  toast: {
-    position: "absolute",
-    bottom: 84,
-    alignSelf: "center",
-    width: "94%",
-    maxWidth: 520,
-    backgroundColor: "#193B2C",
-    padding: 14,
-    borderRadius: 18,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    boxShadow: "0px 8px 25px rgba(0,0,0,0.18)",
-  },
-  toastTitle: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
-  toastText: { color: "#D8E7DB", fontSize: 11, marginTop: 3 },
-  toastAction: { padding: 9, backgroundColor: "#D9F078", borderRadius: 10 },
-  toastLink: { color: "#193B2C", fontSize: 12, fontWeight: "700" },
-});

@@ -31,6 +31,7 @@ jest.mock("../../api/eatList", () => ({
 jest.mock("../home/HomeImage", () => ({ HomeImage: "HomeImage" }));
 jest.mock("../../api/client", () => ({ API_BASE_URL: "https://test/api/v1" }));
 jest.mock("../../theme/homeArt", () => ({ HOME_ART: {} }));
+jest.mock("../ui/BottomSheet", () => ({ BottomSheet: ({ children, footer }: any) => [children, footer] }));
 jest.mock("../Button", () => ({
   Button: (props: any) => jest.requireActual("react").createElement("Button", props),
 }));

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Modal, PanResponder, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Animated, KeyboardAvoidingView, Modal, PanResponder, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePresence } from '../../hooks/usePresence';
@@ -75,7 +75,7 @@ function SheetContent({ title, onClose, footer, children, progress, reduced, hei
 
   return (
     <Modal transparent visible animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose} onShow={onShow}>
-      <View style={styles.root}>
+      <KeyboardAvoidingView behavior="padding" style={styles.root}>
         {/* The scrim only fades; it never travels with the sheet. */}
         <Animated.View style={[styles.scrim, { opacity: progress }]}>
           <TouchableOpacity style={styles.fill} activeOpacity={1} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
@@ -111,7 +111,7 @@ function SheetContent({ title, onClose, footer, children, progress, reduced, hei
           </ScrollView>
           {footer ? <View style={styles.footer}>{footer}</View> : null}
         </Animated.View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -122,6 +122,8 @@ const styles = appStyles({
   fill: { flex: 1 },
   sheet: {
     width: '100%',
+    // Gives way when the keyboard takes part of the screen.
+    flexShrink: 1,
     maxWidth: 560,
     alignSelf: 'center',
     backgroundColor: colors.surface,

@@ -70,4 +70,5 @@ module.exports = {
   BackHandler: { addEventListener: () => ({ remove: () => {} }), exitApp: () => {} },
   Keyboard: { dismiss: () => {} },
   Modal: 'Modal',
+  KeyboardAvoidingView: 'KeyboardAvoidingView',
 };
