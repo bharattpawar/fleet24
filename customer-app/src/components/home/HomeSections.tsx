@@ -1,13 +1,12 @@
 import { appStyles } from '../../theme/appStyles';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, FlatList, ScrollView, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { Animated, FlatList, ScrollView, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { HomeImage } from './HomeImage';
 import type { OutletSummary } from '../RestaurantCard';
 import { formatEta } from '../../utils/deliveryEta';
 import { fallbackArt } from '../../utils/imageRef';
 import { FeedAction, FeedCard, FeedSection, RailFilter, outletPhoto, railOutlets, restaurantTabs, targetAction } from '../../utils/homeFeed';
-import type { SearchState } from '../../hooks/useHomeSearch';
 import { useSection } from '../../context/SectionContext';
 import { sectionWording } from '../../utils/sectionWording';
 import { home, photoShade } from '../../theme/homeTheme';
@@ -283,68 +282,6 @@ export function CuratedRow({ section, cards, facts, onSelectOutlet }: { section:
   );
 }
 
-/* ------------------------------------------------------------------ search results */
-
-export function SearchResults({ search, vegMode, facts, onSelectOutlet, onRetry }: {
-  search: SearchState;
-  vegMode: boolean;
-  facts: CardFacts;
-  onSelectOutlet: (outlet: OutletSummary, dishId?: string) => void;
-  onRetry: () => void;
-}) {
-  const section = useSection();
-  const words = sectionWording(section);
-  if (search.status === 'idle') return null;
-  if (search.status === 'loading') {
-    return <View style={styles.searchState}><ActivityIndicator color={home.accent} /><Text style={styles.metaText}>Searching for “{search.query}”…</Text></View>;
-  }
-  if (search.status === 'error') {
-    return (
-      <View style={styles.searchState}>
-        <Text style={styles.searchEmptyTitle}>Search isn’t working right now</Text>
-        <TouchableOpacity accessibilityRole="button" onPress={onRetry} style={styles.retry}><Text style={styles.retryText}>Try again</Text></TouchableOpacity>
-      </View>
-    );
-  }
-  const { result } = search;
-  const outlets = vegMode ? result.outlets.filter(o => result.vegByOutlet[o.id]?.hasVeg) : result.outlets;
-  const dishes = vegMode ? result.dishes.filter(d => d.dish.isVeg) : result.dishes;
-  if (!outlets.length && !dishes.length) {
-    return (
-      <View style={styles.searchState}>
-        <Ionicons name="search" size={28} color={home.muted} />
-        <Text style={styles.searchEmptyTitle}>No results for “{result.query}”</Text>
-        <Text style={styles.metaText}>{vegMode ? 'Veg mode is on. Try turning it off, or ' : 'Try '}{words.search.noun}</Text>
-      </View>
-    );
-  }
-  return (
-    <View>
-      {dishes.length > 0 && (
-        <View style={styles.block}>
-          <Text style={styles.blockTitle} accessibilityRole="header">{words.searchItems}</Text>
-          {dishes.slice(0, 12).map(({ outlet, dish }) => (
-            <TouchableOpacity key={outlet.id + dish.id} style={styles.dishRow} accessibilityRole="button" accessibilityLabel={`${dish.name}, ₹${dish.finalPrice ?? dish.effectivePrice}, from ${outlet.restaurantName}`} onPress={() => onSelectOutlet(outlet, dish.id)}>
-              <View style={styles.dishThumb}><HomeImage source={dish.imageUrl} fallback={fallbackArt(dish.name)} alt={dish.name} /></View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={styles.listName} numberOfLines={1}>{dish.name}</Text>
-                <Text style={styles.metaText} numberOfLines={1}>₹{dish.finalPrice ?? dish.effectivePrice} • {outlet.restaurantName}</Text>
-              </View>
-              {section === 'food' && <SaveDishButton compact target={{ outletId: outlet.id, menuItemId: dish.id, name: dish.name, restaurantName: outlet.restaurantName, imageUrl: dish.imageUrl }} />}
-            </TouchableOpacity>
-          ))}
-        </View>
-      )}
-      {outlets.length > 0 && (
-        <View style={styles.block}>
-          <Text style={styles.blockTitle} accessibilityRole="header">{words.searchShops}</Text>
-          {outlets.map(outlet => <RestaurantListItem key={outlet.id} outlet={outlet} facts={facts} onPress={onSelectOutlet} />)}
-        </View>
-      )}
-    </View>
-  );
-}
-
 const styles = appStyles({
   pills: { flexDirection: 'row', gap: 8, paddingHorizontal: G },
   pill: { minHeight: 44, borderRadius: 999, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, borderWidth: 1, borderColor: home.hairline, backgroundColor: home.sheet },
@@ -395,10 +332,4 @@ const styles = appStyles({
   circlePhotoSpacious: { width: 96, height: 96, borderRadius: 48 },
   circleLabel: { color: home.ink, fontSize: 12, fontFamily: 'HomeMedium', fontWeight: '600' },
 
-  searchState: { alignItems: 'center', gap: 8, paddingVertical: 32, paddingHorizontal: G },
-  searchEmptyTitle: { color: home.ink, fontSize: 16, fontFamily: 'HomeBold', fontWeight: '800', textAlign: 'center' },
-  retry: { backgroundColor: home.accent, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10 },
-  retryText: { color: home.onHeader, fontFamily: 'HomeBold', fontWeight: '800' },
-  dishRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: G, paddingVertical: 8 },
-  dishThumb: { width: 56, height: 56, borderRadius: 12, overflow: 'hidden', backgroundColor: home.pill },
 });

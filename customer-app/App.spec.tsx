@@ -37,6 +37,7 @@ jest.mock('./src/components/CartSummaryBar', () => ({ TwoCartsContext: jest.requ
 jest.mock('./src/components/motion/StartupSplash', () => ({ StartupSplash: () => null }));
 jest.mock('./src/components/ui/ConfirmSheet', () => ({ ConfirmSheetHost: () => null }));
 jest.mock('./src/components/ui/Toast', () => ({ ToastHost: () => null, showToast: ({ message }: any) => mockToasts.push(message) }));
+jest.mock('./src/hooks/useFavorites', () => ({ FavoritesProvider: ({ children }: any) => children }));
 jest.mock('./src/hooks/useHomeVertical', () => ({
   useHomeVertical: () => {
     const [vertical, chooseVertical] = jest.requireActual('react').useState('food');
@@ -53,6 +54,7 @@ function mockScreen(name: string) {
   };
 }
 jest.mock('./src/screens/HomeScreen', () => ({ HomeScreen: mockScreen('Home') }));
+jest.mock('./src/screens/SearchScreen', () => ({ SearchScreen: mockScreen('Search') }));
 jest.mock('./src/screens/RestaurantDetailScreen', () => ({ RestaurantDetailScreen: mockScreen('Outlet') }));
 jest.mock('./src/screens/CartScreen', () => ({ CartScreen: mockScreen('Cart') }));
 jest.mock('./src/screens/OrdersScreen', () => ({ OrdersScreen: mockScreen('Orders') }));
@@ -63,7 +65,7 @@ jest.mock('./src/screens/DeliveryTrackingScreen', () => ({ DeliveryTrackingScree
 
 import App from './App';
 
-const SCREENS = ['Home', 'Orders', 'EatList', 'Profile', 'Outlet', 'Cart', 'Tracking'];
+const SCREENS = ['Home', 'Search', 'Orders', 'EatList', 'Profile', 'Outlet', 'Cart', 'Tracking'];
 let renderer: TestRenderer.ReactTestRenderer;
 const screens = () => SCREENS.filter((name) => renderer.root.findAllByType(name as any).length > 0);
 const screen = (name: string) => renderer.root.findByType(name as any).props;
@@ -124,6 +126,20 @@ it('gives each layer the section of what opened it', () => {
   act(() => screen('EatList').onSelectOutlet(food));
   act(() => screen('Outlet').onViewCart());
   expect([screen('Home').section, screen('Outlet').section, screen('Cart').section]).toEqual(['grocery', 'food', 'food']);
+});
+
+it('search stays under what was opened from it, in its own section', () => {
+  tap('Grocery section');
+  act(() => screen('Home').onOpenSearch({ coordinates: '', hints: [], categories: [] }));
+  act(() => screen('Search').onSelectOutlet(shop, 'rice'));
+  expect(screens()).toEqual(['Home', 'Search', 'Outlet']);
+  expect([screen('Search').section, screen('Outlet').featuredDishId]).toEqual(['grocery', 'rice']);
+  back();
+  act(() => screen('Search').onViewCart());
+  expect(screen('Cart').section).toBe('grocery');
+  back();
+  back();
+  expect(screens()).toEqual(['Home']);
 });
 
 it('shows Orders, with nothing over it, when the cart asks for them', () => {

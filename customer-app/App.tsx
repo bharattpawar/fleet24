@@ -48,7 +48,8 @@ import { home } from './src/theme/homeTheme';
 import { OutletSummary } from './src/components/RestaurantCard';
 
 // Screens
-import { HomeScreen } from './src/screens/HomeScreen';
+import { HomeScreen, type SearchEntry } from './src/screens/HomeScreen';
+import { SearchScreen } from './src/screens/SearchScreen';
 import { RestaurantDetailScreen } from './src/screens/RestaurantDetailScreen';
 import { CartScreen } from './src/screens/CartScreen';
 import { OrdersScreen } from './src/screens/OrdersScreen';
@@ -57,6 +58,7 @@ import { AuthModalScreen } from './src/screens/AuthModalScreen';
 import { DeliveryTrackingScreen } from './src/screens/DeliveryTrackingScreen';
 import { SectionProvider } from './src/context/SectionContext';
 import { sectionOf, type Section } from './src/api/section';
+import { FavoritesProvider } from './src/hooks/useFavorites';
 import { useHomeVertical } from './src/hooks/useHomeVertical';
 import { VerticalSwitch } from './src/components/home/VerticalSwitch';
 import { ActiveProvider, LayerStack, coveredProps, type Layer } from './src/navigation/LayerStack';
@@ -75,8 +77,8 @@ const CART_BAR_TEXT = 41;
 type Tab = 'home' | 'eatlist' | 'orders' | 'profile';
 
 /** From bottom to top. */
-const LAYER_ORDER = ['outlet', 'cart', 'tracking'] as const;
-const NO_LAYERS = { outlet: false, cart: false, tracking: false };
+const LAYER_ORDER = ['search', 'outlet', 'cart', 'tracking'] as const;
+const NO_LAYERS = { search: false, outlet: false, cart: false, tracking: false };
 /** A second back press within this time closes the app. */
 const EXIT_WINDOW = 2000;
 
@@ -103,6 +105,7 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
   const [navigationRequest, setNavigationRequest] = useState<{action: 'favourites' | 'food'; sequence: number}>();
   // The layers over the tabs. What a layer shows is kept while it closes; `openLayers` says what is open.
   const [openLayers, setOpenLayers] = useState(NO_LAYERS);
+  const [searchView, setSearchView] = useState<(SearchEntry & { section: Section }) | null>(null);
   const [outletView, setOutletView] = useState<{ outlet: OutletSummary; dishId?: string } | null>(null);
   // Usually the active section's cart; a restaurant opened from Eat List always shows the food cart.
   const [cartVertical, setCartVertical] = useState<Section>('food');
@@ -117,6 +120,10 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
   const openOutlet = (outlet: OutletSummary, dishId?: string) => {
     setOutletView({ outlet, dishId });
     setLayer('outlet', true);
+  };
+  const openSearch = (entry: SearchEntry) => {
+    setSearchView({ ...entry, section: vertical });
+    setLayer('search', true);
   };
   const openCart = (next: Section) => {
     setCartVertical(next);
@@ -151,6 +158,28 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
   }, { shell: true });
 
   const layers: Layer[] = [
+    {
+      id: 'search',
+      open: openLayers.search,
+      from: 'fade',
+      render: () => searchView && (
+        <SectionProvider key={searchView.section} section={searchView.section}>
+          <View style={[styles.body, { paddingBottom: insets.bottom }]}>
+            <SearchScreen
+              coordinates={searchView.coordinates}
+              hints={searchView.hints}
+              categories={searchView.categories}
+              vegMode={vegMode && searchView.section === 'food'}
+              onToggleVeg={() => setVegMode(v => !v)}
+              onBack={() => setLayer('search', false)}
+              onSelectOutlet={openOutlet}
+              onViewCart={() => openCart(searchView.section)}
+              onRequireAuth={requireAuth}
+            />
+          </View>
+        </SectionProvider>
+      ),
+    },
     {
       id: 'outlet',
       open: openLayers.outlet,
@@ -227,6 +256,7 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
                     onRequireAuth={requireAuth}
                     onOpenProfile={() => handleTabChange('profile')}
                     onOpenOrders={() => handleTabChange('orders')}
+                    onOpenSearch={openSearch}
                     vegMode={vegMode && vertical === 'food'}
                     onToggleVeg={() => setVegMode(v => !v)}
                   />
@@ -307,7 +337,9 @@ export default function App() {
         <CartProvider>
           <CartProvider section="grocery">
             <DeliveryLocationProvider>
-              <MainApp fontsReady={fontsLoaded || Boolean(fontError)} />
+              <FavoritesProvider>
+                <MainApp fontsReady={fontsLoaded || Boolean(fontError)} />
+              </FavoritesProvider>
             </DeliveryLocationProvider>
           </CartProvider>
         </CartProvider>

@@ -8,6 +8,8 @@ export interface FeedDish {
   name: string;
   imageUrl: string | null;
   isVeg?: boolean;
+  /** Grocery items only. */
+  packSize?: string | null;
   effectivePrice: string;
   finalPrice?: string;
 }

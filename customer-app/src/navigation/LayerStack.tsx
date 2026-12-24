@@ -27,8 +27,8 @@ export const coveredProps = (covered: boolean) => ({
 export interface Layer {
   id: string;
   open: boolean;
-  /** A deeper screen comes from the right, the cart from the bottom. */
-  from: 'right' | 'bottom';
+  /** A deeper screen comes from the right, the cart from the bottom; search fades in where it stands. */
+  from: 'right' | 'bottom' | 'fade';
   /** Also called while the layer leaves, so keep its data until it is opened again. */
   render: () => React.ReactNode;
 }
@@ -49,8 +49,8 @@ export function LayerStack({ layers, children }: { layers: Layer[]; children: Re
 function LayerView({ layer, active }: { layer: Layer; active: boolean }) {
   const { open, from, render } = layer;
   const { mounted, progress, reduced } = usePresence(open, {
-    enter: motion.duration.push,
-    exit: motion.duration.pop,
+    enter: from === 'fade' ? motion.duration.micro : motion.duration.push,
+    exit: from === 'fade' ? motion.duration.micro : motion.duration.pop,
     enterEasing: motion.easing.emphasized,
   });
 
@@ -65,7 +65,7 @@ function LayerView({ layer, active }: { layer: Layer; active: boolean }) {
       style={[
         styles.layer,
         { opacity: progress },
-        !reduced && { transform: [from === 'right' ? { translateX: travel } : { translateY: travel }] },
+        !reduced && from !== 'fade' && { transform: [from === 'right' ? { translateX: travel } : { translateY: travel }] },
       ]}
     >
       <ActiveProvider active={active}>{render()}</ActiveProvider>

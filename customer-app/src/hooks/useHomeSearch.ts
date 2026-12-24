@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { apiRequest } from '../api/client';
+import { ApiError, apiRequest } from '../api/client';
 import { onlySection, sectionOf, withSection } from '../api/section';
 import { useSection } from '../context/SectionContext';
 import type { OutletSummary } from '../components/RestaurantCard';
@@ -16,9 +16,10 @@ export interface SearchResult {
 
 export type SearchState =
   | { status: 'idle' }
-  | { status: 'loading'; query: string }
+  /** `previous` is what the last search found, to keep on screen meanwhile. */
+  | { status: 'loading'; query: string; previous?: SearchResult }
   | { status: 'done'; result: SearchResult }
-  | { status: 'error'; query: string };
+  | { status: 'error'; query: string; offline: boolean };
 
 /**
  * Backend search (restaurants, cuisines, categories, dishes) with a short debounce.
@@ -38,11 +39,11 @@ export function useHomeSearch(query: string, coordinates: string, delayMs = 350)
       return;
     }
     const run = () => {
-      setState({ status: 'loading', query: term });
+      setState(current => ({ status: 'loading', query: term, previous: current.status === 'done' ? current.result : current.status === 'loading' ? current.previous : undefined }));
       const params = `q=${encodeURIComponent(term)}${coordinates ? '&' + coordinates.replace(/^\?/, '') : ''}`;
       apiRequest<SearchResult>(withSection(`/public/search?${params}`, section))
         .then(result => { if (id === latest.current) setState({ status: 'done', result: section === 'food' ? result : { ...result, outlets: onlySection(result.outlets, section), dishes: result.dishes.filter(({ outlet }) => sectionOf(outlet) === section) } }); })
-        .catch(() => { if (id === latest.current) setState({ status: 'error', query: term }); });
+        .catch(error => { if (id === latest.current) setState({ status: 'error', query: term, offline: error instanceof ApiError && error.statusCode === 0 }); });
     };
     const timer = setTimeout(run, nonce ? 0 : delayMs);
     return () => clearTimeout(timer);

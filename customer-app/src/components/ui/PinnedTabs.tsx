@@ -13,8 +13,14 @@ export interface PinnedTabsHandle {
   setActive: (index: number) => void;
 }
 
-/** Underlined tabs. They keep their own selection, so following a scroll does not redraw the screen. */
-export function PinnedTabs({ labels, onPress, ref }: { labels: string[]; onPress: (index: number) => void; ref?: React.Ref<PinnedTabsHandle> }) {
+/** Underlined tabs. Without `selected` they keep their own selection, so following a scroll does not redraw the screen. */
+export function PinnedTabs({ labels, selected: chosen, onPress, ref }: {
+  labels: string[];
+  /** Given when the screen decides which tab is on. */
+  selected?: number;
+  onPress: (index: number) => void;
+  ref?: React.Ref<PinnedTabsHandle>;
+}) {
   const reduced = useReducedMotion();
   const [active, setActive] = useState(0);
   const [boxes, setBoxes] = useState<Record<number, { x: number; width: number }>>({});
@@ -24,7 +30,7 @@ export function PinnedTabs({ labels, onPress, ref }: { labels: string[]; onPress
   const strip = useRef<React.ComponentRef<typeof ScrollView>>(null);
   useImperativeHandle(ref, () => ({ setActive }), []);
 
-  const selected = Math.min(active, labels.length - 1);
+  const selected = Math.min(chosen ?? active, labels.length - 1);
   const box = boxes[selected];
   useEffect(() => {
     if (!box) return;

@@ -42,7 +42,6 @@ jest.mock('../context/DeliveryLocationContext', () => ({
   useServiceAreas: () => 'Greater Noida',
 }));
 jest.mock('../hooks/useFavorites', () => ({ useFavorites: () => ({ favoriteIds: mockFavourites, loadedIds: mockFavourites, toggleFavorite: jest.fn(), favoritesError: null }) }));
-jest.mock('../hooks/useHomeSearch', () => ({ useHomeSearch: () => ({ search: { status: 'idle' }, submitSearch: jest.fn() }) }));
 jest.mock('../components/CartSummaryBar', () => ({ CartSummaryBar: () => null }));
 jest.mock('../components/AddressSelectionModal', () => ({ AddressSelectionModal: () => null }));
 
@@ -61,7 +60,7 @@ const texts = () => renderer.root.findAllByType('Text' as any).map(text => [].co
 const loadingShown = () => renderer.root.findAllByProps({ accessibilityLabel: 'Loading' }).length > 0;
 const settle = () => act(async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); });
 const open = async () => {
-  act(() => { renderer = TestRenderer.create(<HomeScreen onSelectOutlet={jest.fn()} />); });
+  act(() => { renderer = TestRenderer.create(<HomeScreen onSelectOutlet={jest.fn()} onOpenSearch={jest.fn()} />); });
   await settle();
 };
 const press = async (label: string) => {
