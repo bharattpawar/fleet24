@@ -58,6 +58,12 @@ class RiderNotificationService {
           enableVibrate: true,
           sound: 'default',
         });
+        await Notifications.setNotificationChannelAsync('fleet24-news', {
+          name: 'Fleet24 News',
+          description: 'Messages from the Fleet24 team.',
+          importance: Notifications.AndroidImportance.HIGH,
+          sound: 'default',
+        });
       }
 
       this.notificationListener = Notifications.addNotificationReceivedListener((notification) => {

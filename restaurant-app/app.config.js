@@ -1,3 +1,13 @@
+const fs = require('node:fs');
+const path = require('node:path');
+
+// Push notifications need the Firebase file. It stays out of git: on this computer it lies next to
+// this file, and EAS builds get it from the GOOGLE_SERVICES_JSON file variable.
+function googleServices() {
+  const file = process.env.GOOGLE_SERVICES_JSON || path.join(__dirname, 'google-services.json');
+  return fs.existsSync(file) ? { googleServicesFile: file } : {};
+}
+
 // Production builds must call the real backend. Without EXPO_PUBLIC_API_URL the app falls back to
 // http://localhost:4000, which does not exist on a customer's phone, so fail the build instead.
 function assertProductionApiUrl() {
@@ -20,5 +30,5 @@ function assertProductionApiUrl() {
 
 module.exports = ({ config }) => {
   assertProductionApiUrl();
-  return config;
+  return { ...config, android: { ...config.android, ...googleServices() } };
 };

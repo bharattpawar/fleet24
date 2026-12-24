@@ -1,3 +1,13 @@
+const fs = require('node:fs');
+const path = require('node:path');
+
+// Push notifications need the Firebase file. It stays out of git: on this computer it lies next to
+// this file, and EAS builds get it from the GOOGLE_SERVICES_JSON file variable.
+function googleServices() {
+  const file = process.env.GOOGLE_SERVICES_JSON || path.join(__dirname, 'google-services.json');
+  return fs.existsSync(file) ? { googleServicesFile: file } : {};
+}
+
 // Extends app.json with values that must come from the environment at build time.
 // Android Google Maps (react-native-maps) needs an Android-restricted Maps SDK key baked into
 // the native binary (GOOGLE_MAPS_ANDROID_API_KEY), kept strictly separate from the web browser
@@ -84,6 +94,7 @@ module.exports = ({ config }) => {
     },
     android: {
       ...config.android,
+      ...googleServices(),
       config: {
         ...(config.android && config.android.config),
         ...(androidMapsKey ? { googleMaps: { apiKey: androidMapsKey } } : {}),

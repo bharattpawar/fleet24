@@ -333,9 +333,18 @@ export class NotificationService {
       priority: 'high';
       channelId: string;
       data: Record<string, any>;
+      ttl?: number;
     }>,
     contextLabel: string,
   ): Promise<boolean> {
+    return (await this.deliverExpoPushMessages(messages, contextLabel)).ok;
+  }
+
+  /** Sends in groups of 100 and counts what Expo accepted. `ok` is false when a whole group could not be handed over. */
+  private async deliverExpoPushMessages(
+    messages: Parameters<NotificationService['sendExpoPushMessages']>[0],
+    contextLabel: string,
+  ): Promise<{ ok: boolean; sent: number }> {
     const validMessages = messages.filter((msg) => {
       if (!isExpoPushToken(msg.to)) {
         this.logger.warn(
@@ -346,9 +355,10 @@ export class NotificationService {
       return true;
     });
 
-    if (validMessages.length === 0) return true;
+    if (validMessages.length === 0) return { ok: true, sent: 0 };
 
     let allSucceeded = true;
+    let sent = 0;
 
     for (let i = 0; i < validMessages.length; i += EXPO_CHUNK_SIZE) {
       const chunk = validMessages.slice(i, i + EXPO_CHUNK_SIZE);
@@ -381,6 +391,7 @@ export class NotificationService {
 
         for (let idx = 0; idx < tickets.length; idx++) {
           const ticket = tickets[idx];
+          if (ticket?.status === 'ok') sent++;
           if (ticket?.status === 'error') {
             const errorCode = ticket?.details?.error || 'UnknownError';
             const targetToken = chunk[idx]?.to;
@@ -400,7 +411,29 @@ export class NotificationService {
       }
     }
 
-    return allSucceeded;
+    return { ok: allSucceeded, sent };
+  }
+
+  /**
+   * Sends one admin message to many phones of the same app. Phones that are off for a day miss it.
+   * `onProgress` runs after every group, so a long send can be followed.
+   */
+  async broadcast(
+    tokens: string[],
+    message: { title: string; body: string; data: Record<string, string> },
+    onProgress: (sent: number, failed: number) => Promise<void>,
+  ): Promise<void> {
+    const unique = [...new Set(tokens)];
+    let sent = 0;
+    for (let i = 0; i < unique.length; i += EXPO_CHUNK_SIZE) {
+      const group = unique.slice(i, i + EXPO_CHUNK_SIZE);
+      const result = await this.deliverExpoPushMessages(
+        group.map((to) => ({ to, ...message, sound: 'default', priority: 'high', channelId: 'fleet24-news', ttl: 86400 })),
+        'admin message',
+      );
+      sent += result.sent;
+      await onProgress(sent, i + group.length - sent);
+    }
   }
 
   /**

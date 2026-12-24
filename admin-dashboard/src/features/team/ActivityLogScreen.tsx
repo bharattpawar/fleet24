@@ -38,7 +38,7 @@ export function ActivityLogScreen() {
         <label className="grid gap-1 text-xs font-semibold">About
           <select className="admin-control" value={entityType} onChange={(e) => { setEntityType(e.target.value); setPage(1); }}>
             <option value="">Everything</option>
-            {['order', 'refund', 'payment', 'rider', 'restaurant', 'outlet', 'customer', 'user', 'financial_settings'].map((t) => <option key={t} value={t}>{label(t)}</option>)}
+            {['order', 'refund', 'payment', 'rider', 'restaurant', 'outlet', 'customer', 'user', 'notification', 'financial_settings'].map((t) => <option key={t} value={t}>{label(t)}</option>)}
           </select>
         </label>
       </div>

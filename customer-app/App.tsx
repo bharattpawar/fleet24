@@ -45,7 +45,7 @@ import { ScreenEmptyState } from './src/components/ScreenEmptyState';
 import { select } from './src/utils/haptics';
 import { holdNativeSplash } from './src/utils/nativeSplash';
 import { CartProvider, useCart } from './src/context/CartContext';
-import { DeliveryLocationProvider } from './src/context/DeliveryLocationContext';
+import { DeliveryLocationProvider, useDeliveryLocation } from './src/context/DeliveryLocationContext';
 import { colors } from './src/theme/tokens';
 import { home } from './src/theme/homeTheme';
 import { OutletSummary } from './src/components/RestaurantCard';
@@ -60,7 +60,10 @@ import { ProfileScreen } from './src/screens/ProfileScreen';
 import { AuthModalScreen } from './src/screens/AuthModalScreen';
 import { DeliveryTrackingScreen } from './src/screens/DeliveryTrackingScreen';
 import { SectionProvider } from './src/context/SectionContext';
-import { sectionOf, type Section } from './src/api/section';
+import { sectionOf, withSection, type Section } from './src/api/section';
+import { apiRequest } from './src/api/client';
+import type { NotificationTarget } from './src/services/notificationLink';
+import { useNotificationTap } from './src/hooks/useNotificationTap';
 import { FavoritesProvider } from './src/hooks/useFavorites';
 import { useHomeVertical } from './src/hooks/useHomeVertical';
 import { VerticalSwitch } from './src/components/home/VerticalSwitch';
@@ -150,6 +153,29 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
     chooseVertical('food');
     handleTabChange('home');
   };
+
+  const { location } = useDeliveryLocation();
+  /** Looks for the shop near the delivery address first, which also gives its distance and time. */
+  const openOutletById = async (outletId: string) => {
+    const near = location?.latitude && location.longitude
+      ? `?latitude=${encodeURIComponent(location.latitude)}&longitude=${encodeURIComponent(location.longitude)}` : '';
+    try {
+      for (const query of near ? [near, ''] : ['']) {
+        const lists = await Promise.all((['food', 'grocery'] as const).map((section) => apiRequest<OutletSummary[]>(withSection(`/public/outlets${query}`, section))));
+        const outlet = lists.flat().find(({ id }) => id === outletId);
+        if (outlet) { openOutlet(outlet); return; }
+      }
+      showToast({ message: 'This place is not on Fleet24 right now.' });
+    } catch {
+      showToast({ message: 'The page did not open. Check your internet and try again.' });
+    }
+  };
+  useNotificationTap(!isAuthLoading && isVerticalReady, (target: NotificationTarget) => {
+    if (target.page === 'orders') { handleTabChange('orders'); return; }
+    if (target.page === 'home' || target.page === 'grocery') chooseVertical(target.page === 'grocery' ? 'grocery' : 'food');
+    handleTabChange('home');
+    if (target.page === 'outlet') void openOutletById(target.outletId);
+  });
 
   const exitPressedAt = useRef(0);
   useAndroidBack(() => {

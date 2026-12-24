@@ -18,6 +18,7 @@ import { LiveDispatchScreen } from '@/features/dispatch/LiveDispatchScreen';
 import { ServiceZonesScreen } from '@/features/service-zones/ServiceZonesScreen';
 import { PromotionsScreen } from '@/features/promotions/PromotionsScreen';
 import { FeedbackScreen } from '@/features/feedback/FeedbackScreen';
+import { NotificationsScreen } from '@/features/notifications/NotificationsScreen';
 import { TeamScreen } from '@/features/team/TeamScreen';
 import { ActivityLogScreen } from '@/features/team/ActivityLogScreen';
 
@@ -61,6 +62,10 @@ export const router = createBrowserRouter([
       {
         path: 'coupons',
         element: <PromotionsScreen />,
+      },
+      {
+        path: 'notifications',
+        element: <NotificationsScreen />,
       },
       {
         path: 'customer-home',

@@ -31,12 +31,25 @@ describe('Profile privacy controls', () => {
   beforeEach(() => { jest.clearAllMocks(); mockAuthenticated = true; });
   afterEach(() => { if (renderer) act(() => renderer.unmount()); });
 
+  it('switches offers off, and back when saving fails', async () => {
+    (apiRequest as jest.Mock).mockResolvedValue({ offers: true });
+    await act(async () => { renderer = TestRenderer.create(<ProfileScreen onRequireAuth={jest.fn()} onOpenOrders={jest.fn()} onOpenEatList={jest.fn()} onOpenFavourites={jest.fn()} />); });
+    const offers = () => renderer.root.findAll((node) => node.props.accessibilityLabel === 'Offers and news' && !!node.props.onValueChange)[0];
+    expect(offers().props.value).toBe(true);
+    await act(async () => { offers().props.onValueChange(false); });
+    expect(apiRequest).toHaveBeenLastCalledWith('/users/me/notification-settings', { method: 'PATCH', body: '{"offers":false}' });
+    expect(offers().props.value).toBe(false);
+    (apiRequest as jest.Mock).mockRejectedValue(new Error('offline'));
+    await act(async () => { offers().props.onValueChange(true); });
+    expect(offers().props.value).toBe(false);
+  });
+
   it('requires confirmation before deleting and signs out after the server accepts the request', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(jest.fn());
     (apiRequest as jest.Mock).mockResolvedValue({ status: 'completed', message: 'Account deleted.' });
     await act(async () => { renderer = TestRenderer.create(<ProfileScreen onRequireAuth={jest.fn()} onOpenOrders={jest.fn()} onOpenEatList={jest.fn()} onOpenFavourites={jest.fn()} />); });
     act(() => text('Delete account').parent!.props.onPress());
-    expect(apiRequest).not.toHaveBeenCalled();
+    expect(apiRequest).not.toHaveBeenCalledWith('/users/me', { method: 'DELETE' });
     const buttons = alert.mock.calls[0][2]!;
     await act(async () => { await buttons.find((button) => button.style === 'destructive')!.onPress!(); });
     expect(apiRequest).toHaveBeenCalledWith('/users/me', { method: 'DELETE' });

@@ -31,7 +31,15 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 jest.mock('./src/context/AuthContext', () => ({ AuthProvider: ({ children }: any) => children, useAuth: () => ({ isLoading: false, user: null }) }));
 jest.mock('./src/context/EatListContext', () => ({ EatListProvider: ({ children }: any) => children }));
-jest.mock('./src/context/DeliveryLocationContext', () => ({ DeliveryLocationProvider: ({ children }: any) => children }));
+jest.mock('./src/context/DeliveryLocationContext', () => ({ DeliveryLocationProvider: ({ children }: any) => children, useDeliveryLocation: () => ({ location: { latitude: '12.9', longitude: '77.6' } }) }));
+const mockApi = jest.fn();
+jest.mock('./src/api/client', () => ({ apiRequest: (path: string) => mockApi(path) }));
+const mockTap: { last: any; listener: any } = { last: null, listener: null };
+jest.mock('expo-notifications', () => ({
+  addNotificationResponseReceivedListener: (listener: any) => { mockTap.listener = listener; return { remove: jest.fn() }; },
+  getLastNotificationResponse: () => mockTap.last,
+  clearLastNotificationResponse: () => { mockTap.last = null; },
+}));
 jest.mock('./src/context/CartContext', () => ({ CartProvider: ({ children }: any) => children, useCart: (section: string) => ({ cart: mockCarts[section] }) }));
 jest.mock('./src/components/CartSummaryBar', () => ({ TwoCartsContext: jest.requireActual('react').createContext(false) }));
 jest.mock('./src/components/motion/StartupSplash', () => ({ StartupSplash: () => null }));
@@ -155,4 +163,40 @@ it('only the Food tab pressed on Home resets Home', () => {
   expect(screen('Home').navigationRequest).toBeUndefined();
   tap('Food');
   expect(screen('Home').navigationRequest.action).toBe('food');
+});
+
+describe('a tapped notification', () => {
+  const response = (identifier: string, data: object) => ({ notification: { request: { identifier, content: { data } } } });
+  const open = (data: object, id = 'n1') => act(async () => { mockTap.listener(response(id, data)); });
+
+  it('opens Orders for an order, over whatever was open', async () => {
+    act(() => screen('Home').onSelectOutlet(food));
+    await open({ type: 'order_accepted', orderId: 'order-1' });
+    expect(screens()).toEqual(['Home', 'Orders']);
+  });
+
+  it('opens Grocery', async () => {
+    await open({ type: 'announcement', link: 'grocery' });
+    expect(screen('Home').section).toBe('grocery');
+  });
+
+  it('opens a shop that is outside the delivery area, and says when it is gone', async () => {
+    mockApi.mockImplementation(async (path: string) => (path === '/public/outlets?vertical=grocery' ? [shop] : []));
+    await open({ type: 'announcement', link: 'outlet', outletId: 'shop-1' });
+    expect(screen('Outlet').outlet).toBe(shop);
+    await open({ type: 'announcement', link: 'outlet', outletId: 'gone' }, 'n2');
+    expect(screens()).toEqual(['Home']);
+    expect(mockToasts).toEqual(['This place is not on Fleet24 right now.']);
+  });
+
+  it('opens the page once when the tap started the app', async () => {
+    act(() => renderer.unmount());
+    const first = response('n1', { type: 'order_accepted', orderId: 'order-1' });
+    mockTap.last = first;
+    await act(async () => { renderer = TestRenderer.create(<App />); });
+    expect(screens()).toEqual(['Home', 'Orders']);
+    back();
+    await act(async () => { mockTap.listener(first); });
+    expect(screens()).toEqual(['Home']);
+  });
 });

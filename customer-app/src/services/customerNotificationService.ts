@@ -30,7 +30,6 @@ class CustomerNotificationService {
   private isConfigured = false;
   private registeredUserId: string | null = null;
   private notificationListener: { remove: () => void } | null = null;
-  private responseListener: { remove: () => void } | null = null;
 
   public async initialize(): Promise<void> {
     if (this.isConfigured || Platform.OS === 'web') return;
@@ -55,14 +54,16 @@ class CustomerNotificationService {
           sound: 'default',
           enableVibrate: true,
         });
+        await Notifications.setNotificationChannelAsync('fleet24-news', {
+          name: 'Offers and News',
+          description: 'Offers and news from Fleet24.',
+          importance: Notifications.AndroidImportance.HIGH,
+          sound: 'default',
+        });
       }
 
       this.notificationListener = Notifications.addNotificationReceivedListener(() => {
         // Keep foreground presentation clean; real-time screen refreshes via WebSocket/API.
-      });
-
-      this.responseListener = Notifications.addNotificationResponseReceivedListener(() => {
-        // Notification tap handler hook for future deep-linking.
       });
 
       this.isConfigured = true;
@@ -144,10 +145,6 @@ class CustomerNotificationService {
     if (this.notificationListener) {
       this.notificationListener.remove();
       this.notificationListener = null;
-    }
-    if (this.responseListener) {
-      this.responseListener.remove();
-      this.responseListener = null;
     }
     this.isConfigured = false;
   }

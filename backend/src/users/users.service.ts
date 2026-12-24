@@ -25,6 +25,17 @@ export class UsersService {
     return { ...withStatus, isServiceable: !enforced || zone !== null, serviceZoneName: zone?.name ?? null };
   }
 
+  async getNotificationSettings(userId: string) {
+    const [row] = await this.db.select().from(schema.notificationOptOuts).where(eq(schema.notificationOptOuts.userId, userId));
+    return { offers: !row };
+  }
+
+  async updateNotificationSettings(userId: string, offers: boolean) {
+    if (offers) await this.db.delete(schema.notificationOptOuts).where(eq(schema.notificationOptOuts.userId, userId));
+    else await this.db.insert(schema.notificationOptOuts).values({ userId }).onConflictDoNothing();
+    return { offers };
+  }
+
   async getAddresses(userId: string) {
     const rows = await this.db.query.customerAddresses.findMany({
       where: eq(schema.customerAddresses.userId, userId),

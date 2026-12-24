@@ -95,3 +95,8 @@ Thumbs.db
 # Build outputs
 dist/
 build/
+
+# Firebase (this repository is public: keep the project file and every key out)
+google-services.json
+*service-account*.json
+*firebase-adminsdk*.json

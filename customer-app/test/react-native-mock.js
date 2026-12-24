@@ -16,6 +16,7 @@ module.exports = {
   View: 'View',
   Text: 'Text',
   TouchableOpacity: 'TouchableOpacity',
+  Switch: 'Switch',
   ScrollView: 'ScrollView',
   ActivityIndicator: 'ActivityIndicator',
   Alert: {

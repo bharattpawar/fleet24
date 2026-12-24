@@ -1,3 +1,13 @@
+const fs = require('node:fs');
+const path = require('node:path');
+
+// Push notifications need the Firebase file. It stays out of git: on this computer it lies next to
+// this file, and EAS builds get it from the GOOGLE_SERVICES_JSON file variable.
+function googleServices() {
+  const file = process.env.GOOGLE_SERVICES_JSON || path.join(__dirname, 'google-services.json');
+  return fs.existsSync(file) ? { googleServicesFile: file } : {};
+}
+
 // A production binary must never point at a laptop or emulator backend.
 module.exports = ({ config }) => {
   if (process.env.EAS_BUILD_PROFILE === 'production') {
@@ -14,7 +24,7 @@ module.exports = ({ config }) => {
     }
   }
   const extra = { ...config.extra, hasAndroidMapsKey: Boolean(process.env.GOOGLE_MAPS_ANDROID_API_KEY?.trim()) };
-  return { ...config, extra, plugins: [
+  return { ...config, android: { ...config.android, ...googleServices() }, extra, plugins: [
     ...(config.plugins || []),
     ['react-native-maps', { androidGoogleMapsApiKey: process.env.GOOGLE_MAPS_ANDROID_API_KEY }],
     // R8 otherwise strips the Room database that WorkManager (used by background tasks) creates by
