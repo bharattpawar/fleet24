@@ -1,5 +1,5 @@
 import {
-  Settings, Users, CreditCard, RotateCcw, Bike, ClipboardList, LayoutDashboard, MapPin, Radio, Store, AlertTriangle,
+  Bell, Settings, Users, CreditCard, RotateCcw, Bike, ClipboardList, LayoutDashboard, MapPin, Radio, Store, AlertTriangle,
   Map as MapIcon, TicketPercent, ReceiptText, BookOpen, Smartphone, Wallet,
   MessageSquareWarning,
   ShieldCheck,
@@ -14,6 +14,7 @@ export const navGroups = [
     { path: '/dispatch', label: 'Dispatch Center', icon: Radio, description: 'Assign riders and watch deliveries move' },
     { path: '/service-areas', label: 'Service Areas', icon: MapIcon, description: 'Where Fleet24 delivers' },
     { path: '/feedback', label: 'Ratings & Complaints', icon: MessageSquareWarning, description: 'Customer ratings, complaints and the lowest-rated kitchens and riders' },
+    { path: '/notifications', label: 'Notifications', icon: Bell, description: 'Messages to customers, riders and restaurants' },
   ] },
   { label: 'Directory', items: [
     { path: '/restaurants', label: 'Restaurants', icon: Store, description: 'Brands, applications, menus and approvals' },
