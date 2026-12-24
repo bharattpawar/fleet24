@@ -7,11 +7,15 @@
  */
 export const SITE = {
   name: 'Fleet24',
-  siteUrl: 'https://fleet24.in',
+  siteUrl: 'https://fleet24-landing.pages.dev',
 
   /** A real signup page (Google Form, Typeform, WhatsApp channel...). When set, the main
    *  button becomes "Get launch updates" and opens it. When null, it scrolls the page. */
   launchUpdatesUrl: null as string | null,
+
+  /** A real sign-up page for restaurants, shops and riders. When set, the partner section
+   *  shows a "Partner with us" button. */
+  partnerUrl: null as string | null,
 
   /** Shown in the closing section and footer when set, e.g. 'hello@fleet24.in'. */
   supportEmail: null as string | null,

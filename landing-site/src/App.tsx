@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { SITE, hasLaunchUpdates } from './config';
-import { ArrowIcon, DoorIcon, HeartIcon, KitchenIcon, RiderIcon } from './icons';
-import { prefersReducedMotion, useDepth, useReveal, useScrollFrame } from './motion';
+import { ArrowIcon, DoorIcon } from './icons';
+import { useDepth, useReveal, useScrollFrame } from './motion';
 
 const img = (name: string, widths: number[]) => ({
   src: `/images/${name}-${widths[0]}.webp`,
@@ -18,19 +18,27 @@ function Wordmark({ onDark = false }: { onDark?: boolean }) {
   );
 }
 
-/** The one primary action. A real signup link when configured, otherwise a scroll to the story. */
-function PrimaryCta({ compact = false }: { compact?: boolean }) {
+/** The one primary action. A real signup link when configured, otherwise a scroll to the categories. */
+function PrimaryCta({ className = '', iconSize = 18 }: { className?: string; iconSize?: number }) {
   const label = hasLaunchUpdates ? 'Get launch updates' : 'See what’s coming';
   const props = hasLaunchUpdates
     ? { href: SITE.launchUpdatesUrl!, target: '_blank', rel: 'noopener noreferrer' }
-    : { href: '#story' };
+    : { href: '#categories' };
   return (
-    <a className={`btn${compact ? ' btn--compact' : ''}${hasLaunchUpdates ? '' : ' btn--down'}`} {...props}>
+    <a className={`btn ${className}${hasLaunchUpdates ? '' : ' btn--down'}`} {...props}>
       <span>{label}</span>
-      <ArrowIcon size={compact ? 16 : 18} down={!hasLaunchUpdates} />
+      <ArrowIcon size={iconSize} down={!hasLaunchUpdates} />
     </a>
   );
 }
+
+const SECTIONS = [
+  { label: 'Food', href: '#food' },
+  { label: 'Groceries', href: '#groceries' },
+  { label: 'Medicine', href: '#medicine' },
+  { label: 'How it works', href: '#how' },
+  { label: 'Partners', href: '#partners' },
+];
 
 /* ---------- Header ---------- */
 
@@ -43,226 +51,194 @@ function Header() {
         <a href="#top" className="site-header__brand" aria-label="Fleet24, back to top">
           <Wordmark />
         </a>
-        <div className="site-header__actions">
-          <span className="soon-label">
-            <span className="soon-label__dot" aria-hidden="true" />
-            Coming soon
-          </span>
-          <PrimaryCta compact />
-        </div>
+        <nav className="site-header__nav" aria-label="Sections">
+          <ul>
+            {SECTIONS.map((s) => (
+              <li key={s.href}>
+                <a href={s.href}>{s.label}</a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        {hasLaunchUpdates ? (
+          <PrimaryCta className="btn--compact" iconSize={16} />
+        ) : (
+          <span className="soon-label">Coming soon</span>
+        )}
       </div>
     </header>
   );
 }
 
-/* ---------- Hero ---------- */
+/* ---------- Hero: a street of shops, one per thing we deliver ---------- */
 
-// Route geometry lives in a 560 x 600 box; the art container keeps that ratio.
-const ART_W = 560;
-const ART_H = 600;
-const ROUTE_D = 'M60 96 C 0 250, 0 430, 120 522 C 220 598, 430 600, 522 452';
-const RIDER_STOP = 0.64;
+type ShopKind = 'food' | 'grocery' | 'medicine';
 
-function HeroArt() {
-  const pathRef = useRef<SVGPathElement>(null);
-  const riderRef = useRef<HTMLDivElement>(null);
-  const [stage, setStage] = useState<'idle' | 'kitchen' | 'arrived'>('idle');
-  const dishRef = useDepth<HTMLDivElement>(0.05);
-
-  useEffect(() => {
-    const path = pathRef.current;
-    const rider = riderRef.current;
-    if (!path || !rider) return;
-    const len = path.getTotalLength();
-    const place = (p: number) => {
-      const pt = path.getPointAtLength(len * p);
-      rider.style.left = `${(pt.x / ART_W) * 100}%`;
-      rider.style.top = `${(pt.y / ART_H) * 100}%`;
-    };
-
-    if (prefersReducedMotion()) {
-      path.style.strokeDashoffset = '0';
-      place(RIDER_STOP);
-      setStage('arrived');
-      return;
-    }
-
-    // Signature sequence: kitchen lights up, route draws, rider follows it, door pulses once.
-    const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-    const DELAY = 450;
-    const DURATION = 1900;
-    path.style.strokeDashoffset = '1';
-    place(0);
-    let raf = 0;
-    let start = 0;
-    const kitchenTimer = window.setTimeout(() => setStage('kitchen'), 200);
-    const frame = (now: number) => {
-      if (!start) start = now;
-      const t = Math.min(1, Math.max(0, (now - start - DELAY) / DURATION));
-      const e = ease(t);
-      path.style.strokeDashoffset = String(1 - e);
-      place(RIDER_STOP * e);
-      if (t < 1) raf = requestAnimationFrame(frame);
-      else setStage('arrived');
-    };
-    raf = requestAnimationFrame(frame);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.clearTimeout(kitchenTimer);
-    };
-  }, []);
-
-  const hero = img('hero-biryani', [560, 820]);
+/** Scalloped awning: ten stripes in the shop's two colours. */
+function Awning() {
   return (
-    <div
-      className={`hero-art${stage !== 'idle' ? ' is-kitchen' : ''}${stage === 'arrived' ? ' is-arrived' : ''}`}
-      role="img"
-      aria-label="A bowl of chicken biryani, with a delivery route running from a kitchen, past a rider, to your door."
-    >
-      <div className="hero-art__arch" aria-hidden="true" />
-      <div className="hero-art__dish" ref={dishRef} aria-hidden="true">
-        <img
-          src={hero.src}
-          srcSet={hero.srcSet}
-          sizes="(min-width: 960px) 40vw, 80vw"
-          width={820}
-          height={820}
-          alt=""
-          fetchPriority="high"
-          decoding="async"
-        />
-      </div>
-      <svg className="hero-art__route" viewBox={`0 0 ${ART_W} ${ART_H}`} aria-hidden="true" focusable="false">
-        <path className="route-halo" d={ROUTE_D} />
-        <path className="route-track" d={ROUTE_D} />
-        <path className="route-line" d={ROUTE_D} ref={pathRef} pathLength={1} />
-      </svg>
-      <div className="marker marker--kitchen" style={{ left: `${(60 / ART_W) * 100}%`, top: `${(96 / ART_H) * 100}%` }} aria-hidden="true">
-        <span className="marker__pin"><KitchenIcon size={16} /></span>
-        <span className="marker__label">Kitchen</span>
-      </div>
-      <div className="marker marker--rider" ref={riderRef} aria-hidden="true">
-        <span className="marker__pin"><RiderIcon size={16} /></span>
-        <span className="marker__label">Rider</span>
-      </div>
-      <div className="marker marker--door" style={{ left: `${(522 / ART_W) * 100}%`, top: `${(452 / ART_H) * 100}%` }} aria-hidden="true">
-        <span className="marker__pin"><DoorIcon size={16} /></span>
-        <span className="marker__label">Your door</span>
-      </div>
-    </div>
+    <svg className="shop__awning" viewBox="0 0 300 66" aria-hidden="true" focusable="false">
+      {Array.from({ length: 10 }, (_, i) => (
+        <path key={i} className={i % 2 ? 'stripe stripe--b' : 'stripe stripe--a'} d={`M${i * 30} 0h30v51a15 15 0 0 1-30 0Z`} />
+      ))}
+      <path d="M0 0h300v9H0Z" fill="#17211b" opacity="0.14" />
+    </svg>
+  );
+}
+
+function ShopFront({ kind, sign, children }: { kind: ShopKind; sign: string; children: ReactNode }) {
+  return (
+    <span className={`shop shop--${kind}`}>
+      <span className="shop__sign">{sign}</span>
+      <Awning />
+      <span className="shop__window">{children}</span>
+      <span className="shop__step" />
+    </span>
+  );
+}
+
+const SHOPS: { kind: ShopKind; sign: string; href: string; image: ReactNode }[] = [
+  {
+    kind: 'food',
+    sign: 'Food',
+    href: '#food',
+    image: (
+      <img {...img('biryani', [320, 560])} sizes="(min-width: 760px) 240px, 28vw" width={560} height={560} alt="A copper bowl of chicken biryani" fetchPriority="high" decoding="async" />
+    ),
+  },
+  {
+    kind: 'grocery',
+    sign: 'Groceries',
+    href: '#groceries',
+    image: <img src="/images/grocery-bag-384.webp" width={384} height={384} alt="A paper bag of oranges, milk and bread" decoding="async" />,
+  },
+  {
+    kind: 'medicine',
+    sign: 'Medicine',
+    href: '#medicine',
+    image: <img src="/images/medicine.svg" width={480} height={450} alt="Medicine bottles, a strip of tablets and capsules" decoding="async" />,
+  },
+];
+
+/** Tower blocks behind the shops. */
+function Skyline() {
+  const towers = [
+    [0, 150, 70], [84, 96, 54], [150, 178, 82], [300, 120, 60], [372, 206, 66], [452, 140, 90],
+    [610, 188, 58], [680, 110, 84], [800, 214, 72], [886, 150, 60], [1010, 184, 88], [1110, 124, 90],
+  ];
+  return (
+    <svg className="hero__skyline" viewBox="0 0 1200 230" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
+      {towers.map(([x, h, w]) => (
+        <g key={x}>
+          <rect className="tower" x={x} y={230 - h} width={w} height={h} rx={4} />
+          <path className="tower-lights" d={`M${x + w * 0.3} ${246 - h}V230M${x + w * 0.7} ${246 - h}V230`} />
+        </g>
+      ))}
+    </svg>
   );
 }
 
 function Hero() {
   return (
     <section className="hero" aria-labelledby="hero-title">
-      <div className="wrap hero__grid">
-        <div className="hero__copy">
-          <p className="eyebrow">Fleet24 <span aria-hidden="true">•</span> Coming soon</p>
+      <div className="hero__scene">
+        <div className="wrap hero__copy">
           <h1 id="hero-title" className="hero__title">
-            <span className="line"><span>Good food.</span></span>
-            <span className="line"><span>Closer than ever.</span></span>
+            <span className="line"><span>Your neighbourhood,</span></span>
+            <span className="line"><span>at your door.</span></span>
           </h1>
-          <p className="hero__lede">Your neighbourhood favourites, delivered to your door. Fleet24 is coming soon.</p>
-          <div className="hero__actions">
-            <PrimaryCta />
+          <div className="hero__side">
+            <p className="hero__lede">
+              Food, groceries and medicine from the kitchens and shops around you, in one app. Fleet24 is coming soon.
+            </p>
+            <PrimaryCta className="btn--lime" />
           </div>
         </div>
-        <HeroArt />
-      </div>
-    </section>
-  );
-}
-
-/* ---------- Story: from the kitchen to your door ---------- */
-
-const MOMENTS = [
-  {
-    title: 'Discover nearby kitchens',
-    body: 'See the kitchens around you, all in one place.',
-    icon: KitchenIcon,
-    media: { ...img('story-kitchen', [480, 720]), w: 720, h: 540, alt: 'A spread of paneer curry, naan, dal and rice on a wooden table.', kind: 'photo' },
-  },
-  {
-    title: 'Find your favourite',
-    body: 'Pick the dish you were already craving and add it in a few taps.',
-    icon: HeartIcon,
-    media: { ...img('story-paneer', [400, 640]), w: 640, h: 640, alt: 'A bowl of paneer butter masala.', kind: 'cutout' },
-  },
-  {
-    title: 'Follow your delivery',
-    body: 'Watch your order travel from the kitchen to your door.',
-    icon: RiderIcon,
-    media: { src: '/images/story-rider-480.webp', srcSet: undefined, w: 480, h: 480, alt: 'A Fleet24 rider in a green helmet on a bicycle with a delivery bag.', kind: 'rider' },
-  },
-] as const;
-
-function Story() {
-  const listRef = useRef<HTMLDivElement>(null);
-  const fillRef = useRef<HTMLSpanElement>(null);
-  const [reduced] = useState(prefersReducedMotion);
-  const [active, setActive] = useState(reduced ? MOMENTS.length : 0);
-
-  useScrollFrame(() => {
-    const list = listRef.current;
-    const fill = fillRef.current;
-    if (!list || !fill) return;
-    const line = window.innerHeight * 0.62; // the route "arrives" at this height of the viewport
-    const rect = list.getBoundingClientRect();
-    const drawn = Math.min(rect.height, Math.max(0, line - rect.top));
-    fill.style.transform = `scaleY(${(drawn / rect.height).toFixed(4)})`;
-    let count = 0;
-    list.querySelectorAll<HTMLElement>('.moment__pin').forEach((pin) => {
-      const r = pin.getBoundingClientRect();
-      if (r.top + r.height / 2 < line + 40) count += 1; // lights just before the moment is centred
-    });
-    setActive(count);
-  }, !reduced);
-
-  return (
-    <section id="story" className="story" aria-labelledby="story-title">
-      <div className="wrap">
-        <div className="section-head">
-          <p className="eyebrow eyebrow--muted">How it works</p>
-          <h2 id="story-title" className="section-title">From the kitchen to your door</h2>
-        </div>
-        <div className="story__track" ref={listRef}>
-          <span className="story__rail" aria-hidden="true">
-            <span className="story__rail-fill" ref={fillRef} />
-          </span>
-          <ol className="story__list">
-            {MOMENTS.map((m, i) => (
-              <Moment key={m.title} moment={m} index={i} active={i < active} />
+        <div className="hero__street">
+          <Skyline />
+          <ul className="wrap street">
+            {SHOPS.map((s) => (
+              <li key={s.kind}>
+                <a href={s.href} className="street__shop">
+                  <ShopFront kind={s.kind} sign={s.sign}>{s.image}</ShopFront>
+                </a>
+              </li>
             ))}
-          </ol>
+            <li className="home" aria-hidden="true">
+              <span className="home__roof" />
+              <span className="home__wall">
+                <span className="home__window" />
+                <span className="home__door" />
+              </span>
+            </li>
+          </ul>
+        </div>
+      </div>
+      <div className="road" role="img" aria-label="A Fleet24 rider on a bicycle, on the way to your door.">
+        <div className="wrap road__lane">
+          <span className="road__line" />
+          <div className="road__ride">
+            <img src="/images/rider-480.webp" width={480} height={480} alt="" decoding="async" />
+          </div>
+          <span className="road__door">
+            <span className="road__pin"><DoorIcon size={20} /></span>
+            <span>Your door</span>
+          </span>
         </div>
       </div>
     </section>
   );
 }
 
-function Moment({ moment, index, active }: { moment: (typeof MOMENTS)[number]; index: number; active: boolean }) {
-  const [ref, inView] = useReveal<HTMLLIElement>(0.25);
-  const Icon = moment.icon;
-  const m = moment.media;
+/* ---------- Category grid ---------- */
+
+type Category = { art: string; label: string; kind: ShopKind };
+const HREF: Record<ShopKind, string> = { food: '#food', grocery: '#groceries', medicine: '#medicine' };
+
+const CATEGORIES: Category[] = [
+  { art: 'restaurants', label: 'Restaurants', kind: 'food' },
+  { art: 'fruits', label: 'Fruits & vegetables', kind: 'grocery' },
+  { art: 'dairy', label: 'Dairy & bread', kind: 'grocery' },
+  { art: 'staples', label: 'Atta, rice & dal', kind: 'grocery' },
+  { art: 'masala', label: 'Masala & oil', kind: 'grocery' },
+  { art: 'snacks', label: 'Snacks & namkeen', kind: 'grocery' },
+  { art: 'bakery', label: 'Biscuits & bakery', kind: 'grocery' },
+  { art: 'drinks', label: 'Cold drinks & juice', kind: 'grocery' },
+  { art: 'tea', label: 'Tea & coffee', kind: 'grocery' },
+  { art: 'cleaning', label: 'Household & cleaning', kind: 'grocery' },
+  { art: 'personal', label: 'Personal care', kind: 'grocery' },
+  { art: 'baby', label: 'Baby care', kind: 'grocery' },
+  { art: 'pooja', label: 'Pooja needs', kind: 'grocery' },
+  { art: 'medicine', label: 'Medicine', kind: 'medicine' },
+  { art: 'firstaid', label: 'First aid', kind: 'medicine' },
+];
+
+function Categories() {
   return (
-    <li ref={ref} className={`moment moment--${m.kind}${active ? ' is-active' : ''}${inView ? ' is-in' : ''}`}>
-      <span className="moment__pin" aria-hidden="true">
-        <Icon size={18} />
-      </span>
-      <div className="moment__media">
-        <img src={m.src} srcSet={m.srcSet} sizes="(min-width: 960px) 34vw, 82vw" width={m.w} height={m.h} alt={m.alt} loading="lazy" decoding="async" />
+    <section id="categories" className="categories" aria-labelledby="categories-title">
+      <div className="wrap">
+        <div className="section-head section-head--split">
+          <h2 id="categories-title" className="section-title">One app for the whole list</h2>
+          <p className="section-sub">This is the range we are planning. What you see at launch will depend on the shops near you.</p>
+        </div>
+        <ul className="tiles">
+          {CATEGORIES.map((c) => (
+            <li key={c.art}>
+              <a className={`tile tile--${c.kind}`} href={HREF[c.kind]}>
+                <span className="tile__art">
+                  <img src={`/images/art/${c.art}.svg`} width={96} height={96} alt="" loading="lazy" decoding="async" />
+                </span>
+                <span className="tile__label">{c.label}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
       </div>
-      <div className="moment__copy">
-        <p className="moment__step">Step {index + 1}</p>
-        <h3 className="moment__title">{moment.title}</h3>
-        <p className="moment__body">{moment.body}</p>
-      </div>
-    </li>
+    </section>
   );
 }
 
-/* ---------- Featured food ---------- */
+/* ---------- Food ---------- */
 
 const DISHES = [
   { key: 'biryani', label: 'Biryani', alt: 'Chicken biryani in a brass pot with raita and kebabs.' },
@@ -273,45 +249,193 @@ const DISHES = [
 ];
 
 function Food() {
-  const [headRef, headIn] = useReveal<HTMLDivElement>();
   const leadRef = useDepth<HTMLDivElement>(0.04);
   return (
-    <section className="food" aria-labelledby="food-title">
+    <section id="food" className="food" aria-labelledby="food-title">
       <div className="wrap">
-        <div ref={headRef} className={`section-head section-head--split reveal${headIn ? ' is-in' : ''}`}>
-          <h2 id="food-title" className="section-title">The food you already love.</h2>
-          <p className="section-sub">From a Sunday biryani to an evening chai, the everyday favourites of your neighbourhood.</p>
+        <div className="section-head section-head--split">
+          <h2 id="food-title" className="section-title">The food you already love</h2>
+          <p className="section-sub">From a Sunday biryani to an evening chai, cooked by the restaurants and small kitchens of your area.</p>
         </div>
       </div>
       <div className="food__scroller" tabIndex={0} role="region" aria-label="Dishes, scroll sideways to see more">
         <ul className="food__grid wrap">
-          {DISHES.map((d, i) => {
-            const src = img(`food-${d.key}`, [480, 800]);
-            return (
-              <li key={d.key} className={`dish${i === 0 ? ' dish--lead' : ''}`}>
-                <figure>
-                  <div className="dish__frame">
-                    <div className="dish__depth" ref={i === 0 ? leadRef : undefined}>
-                      <img
-                        src={src.src}
-                        srcSet={src.srcSet}
-                        sizes={i === 0 ? '(min-width: 960px) 48vw, 78vw' : '(min-width: 960px) 24vw, 78vw'}
-                        width={800}
-                        height={600}
-                        alt={d.alt}
-                        loading="lazy"
-                        decoding="async"
-                      />
-                    </div>
+          {DISHES.map((d, i) => (
+            <li key={d.key} className={`dish${i === 0 ? ' dish--lead' : ''}`}>
+              <figure>
+                <div className="dish__frame">
+                  <div className="dish__depth" ref={i === 0 ? leadRef : undefined}>
+                    <img
+                      {...img(`food-${d.key}`, [480, 800])}
+                      sizes={i === 0 ? '(min-width: 960px) 48vw, 78vw' : '(min-width: 960px) 24vw, 78vw'}
+                      width={800}
+                      height={600}
+                      alt={d.alt}
+                      loading="lazy"
+                      decoding="async"
+                    />
                   </div>
-                  <figcaption>{d.label}</figcaption>
-                </figure>
-              </li>
-            );
-          })}
+                </div>
+                <figcaption>{d.label}</figcaption>
+              </figure>
+            </li>
+          ))}
         </ul>
       </div>
-      <p className="wrap food__hint" aria-hidden="true">Swipe for more</p>
+    </section>
+  );
+}
+
+/* ---------- Groceries ---------- */
+
+const SHELVES = [
+  ['staples', 'masala', 'tea', 'bakery'],
+  ['dairy', 'fruits', 'drinks', 'snacks'],
+  ['cleaning', 'personal', 'baby', 'pooja'],
+];
+
+function Groceries() {
+  return (
+    <section id="groceries" className="groceries" aria-labelledby="groceries-title">
+      <div className="wrap groceries__grid">
+        <div className="groceries__copy">
+          <h2 id="groceries-title" className="section-title">The kirana run, without the run</h2>
+          <p className="section-sub">
+            Atta and dal, milk and bread, soap and snacks. The things you pick up every week, from the kirana and grocery stores near your home.
+          </p>
+          <p className="section-sub">Search for an item or walk through the shop shelf by shelf, then add it to your basket.</p>
+        </div>
+        <div className="shelves" role="img" aria-label="Kirana shop shelves with atta, oil, tea, biscuits, milk, vegetables, cold drinks, snacks, cleaning supplies and baby care.">
+          {SHELVES.map((row) => (
+            <div className="shelf" key={row[0]}>
+              {row.map((art) => (
+                <img key={art} src={`/images/art/${art}.svg`} width={96} height={96} alt="" loading="lazy" decoding="async" />
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ---------- Medicine: planned, not built. Keep the wording honest. ---------- */
+
+function Medicine() {
+  return (
+    <section id="medicine" className="medicine" aria-labelledby="medicine-title">
+      <div className="wrap medicine__grid">
+        <div className="medicine__art">
+          <img src="/images/medicine.svg" width={480} height={450} alt="Medicine bottles, a strip of tablets and capsules." loading="lazy" decoding="async" />
+        </div>
+        <div className="medicine__copy">
+          <h2 id="medicine-title" className="section-title">Medicine is on our list too</h2>
+          <p className="section-sub">
+            We plan to add everyday health essentials from chemists in your neighbourhood. This part is still being planned, so it will come after food and groceries.
+          </p>
+          <p className="section-sub">We will share what is available, and how it works, once it is ready.</p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ---------- How it works ---------- */
+
+const STEPS = [
+  {
+    title: 'Pick a kitchen or shop',
+    body: 'See what is around you, all in one place.',
+    media: (
+      <ShopFront kind="grocery" sign="Open">
+        <img src="/images/art/fruits.svg" width={96} height={96} alt="" loading="lazy" decoding="async" />
+      </ShopFront>
+    ),
+  },
+  {
+    title: 'Add what you need',
+    body: 'Tonight’s dinner or the week’s ration, in a few taps.',
+    media: <img src="/images/grocery-bag-384.webp" width={384} height={384} alt="" loading="lazy" decoding="async" />,
+  },
+  {
+    title: 'Follow it to your door',
+    body: 'Watch your order travel from the shop to you.',
+    media: <img src="/images/rider-480.webp" width={480} height={480} alt="" loading="lazy" decoding="async" />,
+  },
+];
+
+function HowItWorks() {
+  const [ref, inView] = useReveal<HTMLOListElement>(0.35);
+  return (
+    <section id="how" className="how" aria-labelledby="how-title">
+      <div className="wrap">
+        <h2 id="how-title" className="section-title how__title">From the shop to your door</h2>
+        <ol ref={ref} className={`steps${inView ? ' is-in' : ''}`}>
+          {STEPS.map((s, i) => (
+            <li key={s.title} className="step">
+              <div className="step__media" aria-hidden="true">{s.media}</div>
+              <span className="step__pin" aria-hidden="true">{i + 1}</span>
+              <div>
+                <h3 className="step__title">{s.title}</h3>
+                <p className="step__body">{s.body}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
+/* ---------- Partners ---------- */
+
+const PARTNERS = [
+  {
+    title: 'Restaurants and kitchens',
+    body: 'Put your menu on Fleet24 and handle every order from the partner app.',
+    media: <img src="/images/chef-480.webp" width={480} height={480} alt="A chef cooking at a green counter." loading="lazy" decoding="async" />,
+  },
+  {
+    title: 'Kirana and local shops',
+    body: 'List what is on your shelves, and let customers nearby order from you.',
+    media: (
+      <ShopFront kind="grocery" sign="Kirana">
+        <img src="/images/art/staples.svg" width={96} height={96} alt="A kirana shopfront with a sack of atta." loading="lazy" decoding="async" />
+      </ShopFront>
+    ),
+  },
+  {
+    title: 'Riders',
+    body: 'Deliver around your own area and see your earnings in the rider app.',
+    media: <img src="/images/scooter-480.webp" width={480} height={480} alt="A Fleet24 rider on a green scooter." loading="lazy" decoding="async" />,
+  },
+];
+
+function Partners() {
+  const href = SITE.partnerUrl ?? (SITE.supportEmail ? `mailto:${SITE.supportEmail}?subject=Partner%20with%20Fleet24` : null);
+  return (
+    <section id="partners" className="partners" aria-labelledby="partners-title">
+      <div className="wrap">
+        <div className="section-head section-head--split">
+          <h2 id="partners-title" className="section-title">Do you cook, sell or ride?</h2>
+          <p className="section-sub">Fleet24 is built around the people who already serve your neighbourhood.</p>
+        </div>
+        <ul className="partners__grid">
+          {PARTNERS.map((p) => (
+            <li key={p.title} className="partner">
+              <div className="partner__media">{p.media}</div>
+              <h3 className="partner__title">{p.title}</h3>
+              <p className="partner__body">{p.body}</p>
+            </li>
+          ))}
+        </ul>
+        {href && (
+          <a className="btn btn--lime partners__cta" href={href}>
+            <span>Partner with us</span>
+            <ArrowIcon />
+          </a>
+        )}
+      </div>
     </section>
   );
 }
@@ -319,36 +443,24 @@ function Food() {
 /* ---------- Closing launch section ---------- */
 
 function Launch() {
-  const [ref, inView] = useReveal<HTMLDivElement>(0.45);
   return (
     <section className="launch" aria-labelledby="launch-title">
-      <div className="wrap">
-        <div ref={ref} className={`launch__panel${inView ? ' is-in' : ''}`}>
-          <svg className="launch__route" viewBox="0 0 600 200" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-            <path d="M-10 170 C 160 170, 220 40, 380 70 S 540 120, 600 100" />
-          </svg>
-          <div className="launch__marker" aria-hidden="true">
-            <span className="launch__glow" />
-            <span className="launch__pin"><DoorIcon size={26} /></span>
-          </div>
+      <div className="wrap launch__grid">
+        <div className="launch__copy">
           <h2 id="launch-title" className="launch__title">See you at the doorstep.</h2>
           <p className="launch__sub">Fleet24 is getting ready to launch.</p>
           {(hasLaunchUpdates || SITE.supportEmail) && (
             <div className="launch__actions">
-              {hasLaunchUpdates && (
-                <a className="btn btn--light" href={SITE.launchUpdatesUrl!} target="_blank" rel="noopener noreferrer">
-                  <span>Get launch updates</span>
-                  <ArrowIcon />
-                </a>
-              )}
+              {hasLaunchUpdates && <PrimaryCta />}
               {SITE.supportEmail && (
-                <a className="text-link text-link--light" href={`mailto:${SITE.supportEmail}`}>
+                <a className="text-link" href={`mailto:${SITE.supportEmail}`}>
                   {SITE.supportEmail}
                 </a>
               )}
             </div>
           )}
         </div>
+        <img className="launch__boy" src="/images/launching-soon-533.webp" width={533} height={800} alt="A smiling young man in a green hoodie, waving and holding a toy rocket." loading="lazy" decoding="async" />
       </div>
     </section>
   );
@@ -367,18 +479,19 @@ function Footer() {
   return (
     <footer className="site-footer">
       <div className="wrap site-footer__inner">
-        <Wordmark />
-        {links.length > 0 && (
-          <nav aria-label="Footer">
-            <ul className="site-footer__links">
-              {links.map((l) => (
-                <li key={l.label}>
-                  <a className="text-link" href={l.href}>{l.label}</a>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        )}
+        <div>
+          <Wordmark onDark />
+          <p className="site-footer__line">Your neighbourhood, at your door. Coming soon.</p>
+        </div>
+        <nav aria-label="Footer">
+          <ul className="site-footer__links">
+            {[...SECTIONS, ...links].map((l) => (
+              <li key={l.label}>
+                <a href={l.href}>{l.label}</a>
+              </li>
+            ))}
+          </ul>
+        </nav>
         <p className="site-footer__copy">© {new Date().getFullYear()} Fleet24. All rights reserved.</p>
       </div>
     </footer>
@@ -393,8 +506,12 @@ export function App() {
       <main id="main">
         <span id="top" />
         <Hero />
-        <Story />
+        <Categories />
         <Food />
+        <Groceries />
+        <Medicine />
+        <HowItWorks />
+        <Partners />
         <Launch />
       </main>
       <Footer />
