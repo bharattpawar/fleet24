@@ -115,7 +115,7 @@ const styles = appStyles({
   field: { flex: 1, minWidth: 0, height: '100%', justifyContent: 'center', paddingRight: 10 },
   text: { color: colors.textPrimary, fontSize: 16, fontWeight: '400' },
   // The box itself shows focus, so the browser's own outline is not needed.
-  input: { flex: 1, minWidth: 0, color: colors.textPrimary, fontSize: 16, fontWeight: '400', paddingVertical: 0, outlineStyle: 'none' } as object,
+  input: { flex: 1, minWidth: 0, color: colors.textPrimary, fontSize: 16, fontWeight: '400', padding: 0, outlineStyle: 'none' } as object,
   clear: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   hint: { flexDirection: 'row', alignItems: 'center', overflow: 'hidden' },
   hintText: { color: colors.textSecondary },

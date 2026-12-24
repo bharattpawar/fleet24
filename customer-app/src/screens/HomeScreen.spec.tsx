@@ -35,12 +35,13 @@ jest.mock('../api/client', () => ({
     constructor(message: string, code: number) { super(message); this.statusCode = code; }
   },
 }));
+jest.mock('../api/storage', () => ({ preferenceStorage: { get: async () => null, set: async () => {} } }));
 jest.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: null, isAuthenticated: false }) }));
 jest.mock('../context/DeliveryLocationContext', () => ({
   useDeliveryLocation: () => ({ addresses: [], location: mockLocation, selectedAddress: null, isLoading: false }),
   useServiceAreas: () => 'Greater Noida',
 }));
-jest.mock('../hooks/useFavorites', () => ({ useFavorites: () => ({ favoriteIds: mockFavourites, toggleFavorite: jest.fn(), favoritesError: null }) }));
+jest.mock('../hooks/useFavorites', () => ({ useFavorites: () => ({ favoriteIds: mockFavourites, loadedIds: mockFavourites, toggleFavorite: jest.fn(), favoritesError: null }) }));
 jest.mock('../hooks/useHomeSearch', () => ({ useHomeSearch: () => ({ search: { status: 'idle' }, submitSearch: jest.fn() }) }));
 jest.mock('../components/CartSummaryBar', () => ({ CartSummaryBar: () => null }));
 jest.mock('../components/AddressSelectionModal', () => ({ AddressSelectionModal: () => null }));

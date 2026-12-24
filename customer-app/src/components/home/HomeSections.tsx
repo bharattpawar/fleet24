@@ -202,7 +202,7 @@ export const RestaurantListItem = React.memo(function RestaurantListItem({ outle
             </View>
           ) : null}
           {cuisine ? <Text style={styles.listDetail} numberOfLines={1}>{cuisine}</Text> : null}
-          <Text style={styles.listDetail} numberOfLines={1}>{outlet.outletName}</Text>
+          {outlet.outletName !== outlet.restaurantName && <Text style={styles.listDetail} numberOfLines={1}>{outlet.outletName}</Text>}
           {offer ? (
             <View style={styles.offerStrip}>
               <Ionicons name="pricetag" size={12} color={home.accent} />

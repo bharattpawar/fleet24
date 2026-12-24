@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { cuisineCategories, normalizeCategory } from '../utils/homeCategories';
 import { useDeliveryLocation, useServiceAreas } from '../context/DeliveryLocationContext';
 import { ApiError, apiRequest } from '../api/client';
+import { preferenceStorage } from '../api/storage';
 import { onlySection, withSection } from '../api/section';
 import { useSection } from '../context/SectionContext';
 import { sectionWording } from '../utils/sectionWording';
@@ -61,6 +62,8 @@ const TOP = 24;
 /** Content that replaces a skeleton or another filter's rows. */
 const CONTENT_FADE = 150;
 const NO_OUTLETS: OutletSummary[] = [];
+/** Whether Home last had a banner, so that its place is held while loading. */
+const BANNER_KEY = 'fleet24_home_banner';
 const outletKey = (outlet: OutletSummary) => outlet.id;
 
 /** The first rows rise into place once per app start. */
@@ -85,7 +88,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const serviceAreas = useServiceAreas();
   const { user, isAuthenticated } = useAuth();
   const { addresses, location, selectedAddress, isLoading: isLocationLoading, selectAddress, addAddress, updateAddress } = useDeliveryLocation();
-  const { favoriteIds, toggleFavorite, favoritesError } = useFavorites(isAuthenticated);
+  const { favoriteIds, loadedIds, toggleFavorite, favoritesError } = useFavorites(isAuthenticated);
 
   const [feed, setFeed] = useState<HomeFeed>({ outlets: [], sections: [] });
   /** Why the last load failed. What was on screen stays there. */
@@ -102,6 +105,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [railTabs, setRailTabs] = useState<Record<number, number>>({});
   const [selectedShortcut, setSelectedShortcut] = useState(0);
   const [isAddressModalVisible, setIsAddressModalVisible] = useState(false);
+
+  // A heart tapped in the list must not push the list down, so the favourites row follows on the next load or visit.
+  const [rowFavourites, setRowFavourites] = useState(loadedIds);
+  const latestFavourites = useRef(favoriteIds);
+  useEffect(() => { latestFavourites.current = favoriteIds; }, [favoriteIds]);
+  useEffect(() => { void Promise.resolve().then(() => setRowFavourites(loadedIds)); }, [loadedIds]);
+
+  const [expectBanner, setExpectBanner] = useState(false);
+  useEffect(() => { void preferenceStorage.get(BANNER_KEY).then(saved => setExpectBanner(saved === '1')); }, []);
 
   const list = useRef<FlatList<OutletSummary>>(null);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -136,6 +148,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       if (version !== requestVersion.current) return;
       // Banners, rails and cuisines are published for food; Grocery is the plain list of shops.
       setFeed(isGrocery ? { ...next, outlets: onlySection(next.outlets, section), sections: [] } : next);
+      setRowFavourites(latestFavourites.current);
+      if (!isGrocery) {
+        const hasBanner = next.sections.some(s => s.kind === 'banner');
+        setExpectBanner(hasBanner);
+        void preferenceStorage.set(BANNER_KEY, hasBanner ? '1' : '0');
+      }
       setFailure(null);
       loadedAt.current = Date.now();
     } catch (error) {
@@ -166,6 +184,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const isActive = useIsActive();
   useEffect(() => {
     if (!isActive) return;
+    void Promise.resolve().then(() => setRowFavourites(latestFavourites.current));
     const refreshIfOld = () => {
       if (loadedAt.current && Date.now() - loadedAt.current > STALE_MS) void fetchFeed(true);
     };
@@ -197,7 +216,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   if (favouritesOnly) listOutlets = listOutlets.filter(o => favoriteIds.has(o.id));
   if (openOnly) listOutlets = listOutlets.filter(o => o.isAcceptingOrders);
   listOutlets = [...listOutlets].sort((a, b) => Number(b.isAcceptingOrders) - Number(a.isAcceptingOrders));
-  const favourites = baseOutlets.filter(o => favoriteIds.has(o.id));
+  const favourites = baseOutlets.filter(o => rowFavourites.has(o.id));
 
   // Rows are memoised, so what they are given must not change on every render.
   const handlers = useRef({ onSelectOutlet, onRequireAuth });
@@ -489,7 +508,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           />
         </View>
         {/* Keeps the place of the banner, so the page does not jump when it arrives. */}
-        {!searching && loading && !isGrocery && (
+        {!searching && loading && !isGrocery && expectBanner && (
           <View style={[styles.bannerGap, styles.bannerWait]}><View style={styles.bannerWaitTitle} /><View style={styles.bannerWaitText} /></View>
         )}
         {!searching && !loading && (
