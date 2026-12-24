@@ -1,41 +1,33 @@
-import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, Platform, StyleProp, ViewStyle } from 'react-native';
-import { useReducedMotion } from '../../theme/motion';
+import React, { useLayoutEffect, useRef, useState } from 'react';
+import { Animated, Easing, StyleProp, ViewStyle } from 'react-native';
+import { motion, useReducedMotion } from '../../theme/motion';
 
 interface Props {
-  /** Changes whenever the visible screen changes; the new screen eases in. */
+  /** Changes whenever the visible tab or section changes; the new one fades in. */
   screenKey: string;
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
 }
 
-/** Soft fade and 10px rise on screen or tab change (220 ms); skipped under reduced motion. */
+/** Fade between tabs, with no travel. Screens that open over a tab move in LayerStack instead. */
 export function ScreenTransition({ screenKey, children, style }: Props) {
   const reduced = useReducedMotion();
-  const progress = useRef(new Animated.Value(1)).current;
-  const first = useRef(true);
+  const [progress] = useState(() => new Animated.Value(1));
+  const shownKey = useRef(screenKey);
 
-  useEffect(() => {
-    if (first.current) { first.current = false; return; }
-    if (reduced) { progress.setValue(1); return; }
+  // Before paint, or the new tab would flash at full strength first.
+  useLayoutEffect(() => {
+    if (shownKey.current === screenKey) return;
+    shownKey.current = screenKey;
     progress.setValue(0);
-    Animated.timing(progress, {
+    const fade = Animated.timing(progress, {
       toValue: 1,
-      duration: 220,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: Platform.OS !== 'web',
-    }).start();
+      duration: reduced ? 100 : motion.duration.tab,
+      easing: Easing.linear,
+      useNativeDriver: motion.native,
+    });
+    fade.start();
   }, [screenKey, reduced, progress]);
 
-  return (
-    <Animated.View
-      style={[
-        { flex: 1 },
-        style,
-        { opacity: progress, transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] },
-      ]}
-    >
-      {children}
-    </Animated.View>
-  );
+  return <Animated.View style={[{ flex: 1 }, style, { opacity: progress }]}>{children}</Animated.View>;
 }

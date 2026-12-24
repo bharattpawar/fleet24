@@ -56,7 +56,7 @@ jest.mock('../../api/geo', () => ({
   isServiceable: jest.fn().mockResolvedValue(true),
 }));
 
-import { LocationPicker } from './LocationPicker';
+import { LocationPicker, type LocationPickerHandle } from './LocationPicker';
 import * as geo from '../../api/geo';
 
 const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
@@ -137,5 +137,26 @@ describe('LocationPicker', () => {
     });
     expect(renderer.root.findAllByType('MapPinView' as any)).toHaveLength(0);
     expect(textOf(renderer.root)).toContain('Use my current location');
+  });
+
+  it('steps back details → map → search → closed when Android asks', async () => {
+    const onCancel = jest.fn();
+    const picker = React.createRef<LocationPickerHandle>();
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<LocationPicker ref={picker} onCancel={onCancel} onSubmit={jest.fn()} />);
+    });
+    await pressByLabel(renderer.root, 'Use my current location');
+    await flush();
+    await pressByLabel(renderer.root, 'Confirm location');
+    expect(textOf(renderer.root)).toContain('Save address');
+
+    act(() => picker.current!.back());
+    expect(renderer.root.findAllByType('MapPinView' as any)).toHaveLength(1);
+    act(() => picker.current!.back());
+    expect(textOf(renderer.root)).toContain('Use my current location');
+    expect(onCancel).not.toHaveBeenCalled();
+    act(() => picker.current!.back());
+    expect(onCancel).toHaveBeenCalledTimes(1);
   });
 });

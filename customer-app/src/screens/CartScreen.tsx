@@ -29,6 +29,8 @@ import { Button } from '../components/Button';
 import { QuantityStepper } from '../components/QuantityStepper';
 import { apiRequest } from '../api/client';
 import { USE_MOCK_DATA, MOCK_ADDRESSES, MOCK_ORDERS } from '../api/mockData';
+import { useAndroidBack } from '../hooks/useAndroidBack';
+import { useIsActive } from '../navigation/LayerStack';
 import { Address, AddressSelectionModal } from '../components/AddressSelectionModal';
 import { useDeliveryLocation } from '../context/DeliveryLocationContext';
 import { DeliveryEta, formatEta } from '../utils/deliveryEta';
@@ -72,6 +74,11 @@ export const CartScreen: React.FC<CartScreenProps> = ({
   const words = sectionWording(section);
   // Grocery orders cannot be placed yet, so its checkout only explains that.
   const [isComingSoonOpen, setIsComingSoonOpen] = useState(false);
+  useAndroidBack(() => {
+    if (!isComingSoonOpen) return false;
+    setIsComingSoonOpen(false);
+    return true;
+  });
   const serviceAreas = useServiceAreas();
   const insets = useSafeAreaInsets();
   const { cart, updateQuantity, removeItem, clearCart, fetchCart, applyPromo, removePromo, isSyncing, flushCart, addItem, hasUnresolvedAdds, retryConfirmation } = useCart();
@@ -118,7 +125,10 @@ export const CartScreen: React.FC<CartScreenProps> = ({
     }
   };
 
+  const isActive = useIsActive();
   useEffect(() => {
+    // Tracking opens over the cart: look again when the customer comes back.
+    if (!isActive) return;
     void Promise.resolve().then(() => checkActiveOrder());
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
@@ -128,7 +138,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
     return () => {
       subscription.remove();
     };
-  }, [isAuthenticated, section]);
+  }, [isAuthenticated, isActive, section]);
 
   // Delivery time from the cart's outlet to the selected address (prep + pickup + road travel).
   const cartOutletId = cart?.outletId;
@@ -532,7 +542,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
   return (
     <View style={styles.container}>
       {/* Top Bar */}
-      <View style={[styles.pageHeader, { paddingTop: Math.max(insets.top, 14) }]}>
+      <View style={[styles.pageHeader, { paddingTop: insets.top + spacing.sm }]}>
         <ScreenHeader title={`${words.cartTitle} (${cart.itemCount})`} subtitle={words.cartHeader} onBack={onBack} action={<TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear cart" onPress={clearCart} style={styles.clearBtn}><Text style={styles.clearHeaderText}>Clear</Text></TouchableOpacity>} />
       </View>
 

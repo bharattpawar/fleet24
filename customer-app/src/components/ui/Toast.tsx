@@ -13,6 +13,8 @@ export interface ToastOptions {
   title?: string;
   message: string;
   action?: { label: string; onPress: () => void };
+  /** Milliseconds on screen, when the usual time is wrong. */
+  stay?: number;
 }
 
 let present: ((toast: ToastOptions) => void) | null = null;
@@ -57,9 +59,9 @@ function ToastMessage({ toast, bottom }: { toast: ToastOptions; bottom: number }
   });
 
   useEffect(() => {
-    const timer = setTimeout(() => setVisible(false), toast.action ? STAY_WITH_ACTION : STAY);
+    const timer = setTimeout(() => setVisible(false), toast.stay ?? (toast.action ? STAY_WITH_ACTION : STAY));
     return () => clearTimeout(timer);
-  }, [toast.action]);
+  }, [toast.action, toast.stay]);
 
   const pan = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dx) > 8 || gesture.dy > 8,

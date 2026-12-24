@@ -1,5 +1,5 @@
 import { appStyles } from '../../theme/appStyles';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -44,6 +44,12 @@ export interface LocationPickerProps {
   title?: string;
   onCancel: () => void;
   onSubmit: (address: PickedAddress) => Promise<void>;
+  ref?: React.Ref<LocationPickerHandle>;
+}
+
+export interface LocationPickerHandle {
+  /** One step back, like the button at the top; closes from the first step. */
+  back: () => void;
 }
 
 type Step = 'search' | 'map' | 'details';
@@ -59,7 +65,7 @@ function useReduceMotion() {
   return reduce;
 }
 
-export function LocationPicker({ initial, title, onCancel, onSubmit }: LocationPickerProps) {
+export function LocationPicker({ initial, title, onCancel, onSubmit, ref }: LocationPickerProps) {
   const reduceMotion = useReduceMotion();
   const sessionToken = useMemo(() => newPlacesSessionToken(), []);
   const hasUsableInitial =
@@ -247,6 +253,7 @@ export function LocationPicker({ initial, title, onCancel, onSubmit }: LocationP
   const headerTitle =
     title || (step === 'details' ? 'Add address details' : step === 'map' ? 'Confirm delivery location' : 'Set delivery location');
   const back = () => (step === 'details' ? setStep('map') : step === 'map' ? setStep('search') : onCancel());
+  useImperativeHandle(ref, () => ({ back }));
 
   return (
     <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>

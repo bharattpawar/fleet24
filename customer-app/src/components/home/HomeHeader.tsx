@@ -19,6 +19,7 @@ import { HomeImage } from './HomeImage';
 import { FeedAction, FeedSection, FeedShortcut, targetAction } from '../../utils/homeFeed';
 import { fallbackArt } from '../../utils/imageRef';
 import { home } from '../../theme/homeTheme';
+import { useIsActive } from '../../navigation/LayerStack';
 import { useSection } from '../../context/SectionContext';
 import { sectionWording } from '../../utils/sectionWording';
 
@@ -89,10 +90,11 @@ export function ShortcutRow({ shortcuts, selected, onPress }: { shortcuts: FeedS
 /* ------------------------------------------------------------------ search + veg */
 
 function RotatingHint({ hints }: { hints: string[] }) {
+  const active = useIsActive();
   const [index, setIndex] = useState(0);
   const [slide] = useState(() => new Animated.Value(0));
   useEffect(() => {
-    if (hints.length < 2) return;
+    if (hints.length < 2 || !active) return;
     const timer = setInterval(() => {
       Animated.timing(slide, { toValue: -1, duration: 200, useNativeDriver: false }).start(() => {
         setIndex(i => (i + 1) % hints.length);
@@ -101,7 +103,7 @@ function RotatingHint({ hints }: { hints: string[] }) {
       });
     }, 2600);
     return () => clearInterval(timer);
-  }, [hints.length, slide]);
+  }, [active, hints.length, slide]);
   return (
     <View style={styles.hintRow} pointerEvents="none">
       <Text style={styles.hintText}>Search for </Text>
@@ -199,9 +201,10 @@ export function BannerCarousel({ banners, onAction }: { banners: FeedSection[]; 
   const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [page, setPage] = useState(0);
   const touching = useRef(false);
+  const active = useIsActive();
 
   useEffect(() => {
-    if (banners.length < 2) return;
+    if (banners.length < 2 || !active) return;
     const timer = setInterval(() => {
       if (touching.current) return;
       setPage(current => {
@@ -211,7 +214,7 @@ export function BannerCarousel({ banners, onAction }: { banners: FeedSection[]; 
       });
     }, 5000);
     return () => clearInterval(timer);
-  }, [banners.length, slideWidth]);
+  }, [active, banners.length, slideWidth]);
 
   if (!banners.length) return null;
   const onScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
