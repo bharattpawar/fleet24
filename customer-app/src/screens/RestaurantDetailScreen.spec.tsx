@@ -62,7 +62,7 @@ const activeTab = () => tabs().findIndex(tab => tab.props.accessibilityState.sel
 const search = (text: string) => act(() => renderer.root.findByType('TextInput' as any).props.onChangeText(text));
 const view = (...keys: string[]) => act(() => list().props.onViewableItemsChanged({ viewableItems: list().props.data.filter((entry: any) => keys.includes(entry.key)).map((item: any) => ({ item })) }));
 
-beforeEach(() => { jest.useFakeTimers(); mockCart.cart = null; request.mockResolvedValue(MENU); });
+beforeEach(() => { jest.useFakeTimers(); globalThis.requestAnimationFrame = callback => setTimeout(callback, 16) as unknown as number; mockCart.cart = null; request.mockResolvedValue(MENU); });
 afterEach(() => {
   act(() => renderer.unmount());
   jest.useRealTimers();
@@ -89,20 +89,34 @@ describe('Restaurant menu', () => {
     expect(list().props.data[target.index]).toMatchObject({ kind: 'section', title: 'Drinks' });
     view('Naan', 'section:Starters');
     expect(activeTab()).toBe(2);
-    act(() => { jest.advanceTimersByTime(1000); });
+    act(() => { jest.advanceTimersByTime(3000); });
     view('Chicken Tikka', 'Paneer Tikka');
     expect(activeTab()).toBe(1);
     view('Paneer Tikka', 'Lassi');
     expect(activeTab()).toBe(2);
   });
 
-  it('goes near a row that is not drawn yet and tries again', async () => {
+  it('goes near a row that is not drawn yet, and lands on it once it is', async () => {
+    await open();
+    let drawn = false;
+    mockList.scrollToIndex.mockImplementation(({ index }) => { if (!drawn) list().props.onScrollToIndexFailed({ index, averageItemLength: 100 }); });
+    act(() => tabs()[2].props.onPress());
+    expect(mockList.scrollToOffset).toHaveBeenCalledWith(expect.objectContaining({ offset: 600 }));
+    drawn = true;
+    act(() => { jest.advanceTimersByTime(1000); });
+    expect(mockList.scrollToIndex).toHaveBeenLastCalledWith(expect.objectContaining({ index: 6, animated: false, viewOffset: 48 }));
+    const landed = mockList.scrollToIndex.mock.calls.length;
+    act(() => { jest.advanceTimersByTime(3000); });
+    expect(mockList.scrollToIndex).toHaveBeenCalledTimes(landed);
+    mockList.scrollToIndex.mockReset();
+  });
+
+  it('leaves the list alone once the customer scrolls', async () => {
     await open();
     act(() => tabs()[2].props.onPress());
-    act(() => list().props.onScrollToIndexFailed({ index: 6, averageItemLength: 100 }));
-    expect(mockList.scrollToOffset).toHaveBeenCalledWith(expect.objectContaining({ offset: 600 }));
-    act(() => { jest.advanceTimersByTime(100); });
-    expect(mockList.scrollToIndex).toHaveBeenLastCalledWith(expect.objectContaining({ index: 6, animated: false, viewOffset: 48 }));
+    act(() => list().props.onScrollBeginDrag());
+    act(() => { jest.advanceTimersByTime(3000); });
+    expect(mockList.scrollToIndex).toHaveBeenCalledTimes(1);
   });
 
   it('search looks through every category and puts the tabs away', async () => {

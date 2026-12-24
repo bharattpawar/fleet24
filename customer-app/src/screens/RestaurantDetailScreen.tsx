@@ -1,5 +1,5 @@
 import { appStyles } from '../theme/appStyles';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Animated, FlatList, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiRequest } from '../api/client';
@@ -50,7 +50,7 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
   const section = useSection();
   const isGrocery = section === 'grocery';
   const words = sectionWording(section);
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const cartState = useCart();
   const { cart, guestSync, unconfirmedAdds } = cartState;
   const [items, setItems] = useState<MenuItemData[]>([]);
@@ -62,6 +62,9 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
   const menu = useRef<MenuListHandle>(null);
   const grid = useRef<FlatList<MenuItemData>>(null);
   const searchInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  /** Where the search row starts in the list. */
+  const [searchAt, setSearchAt] = useState(0);
+  const [typing, setTyping] = useState(false);
   const [scrollY] = useState(() => new Animated.Value(0));
   const [onScroll] = useState(() => Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: motion.native }));
 
@@ -114,8 +117,8 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
   const header = (
     <>
       <ShopHeader outlet={outlet} scrollY={scrollY} />
-      <View style={styles.searchRow}>
-        <SearchBar outlined value={query} onChangeText={setQuery} hints={hints} label={words.menuSearch} inputRef={searchInput} style={styles.search} />
+      <View style={styles.searchRow} onLayout={event => setSearchAt(Math.floor(event.nativeEvent.layout.y))}>
+        <SearchBar onFocusChange={setTyping} outlined value={query} onChangeText={setQuery} hints={hints} label={words.menuSearch} inputRef={searchInput} style={styles.search} />
         {!isGrocery && onToggleVegOnly && <VegSwitch outlined on={vegOnly} onToggle={onToggleVegOnly} />}
       </View>
     </>
@@ -130,11 +133,22 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
     return <ScreenEmptyState compact icon={words.emptyIcon} title={isGrocery ? 'No items yet' : 'No dishes yet'} subtitle={`This ${words.shop} hasn’t added anything yet.`} />;
   };
 
+  // The search row goes to the top, so that the keyboard does not cover what is found.
+  const showSearch = () => {
+    menu.current?.scrollTo(searchAt);
+    grid.current?.scrollToOffset({ offset: searchAt, animated: true });
+  };
+  const onSearchOpen = useEffectEvent(showSearch);
+  useEffect(() => {
+    if (!typing) return;
+    const frame = requestAnimationFrame(() => onSearchOpen());
+    return () => cancelAnimationFrame(frame);
+  }, [typing]);
   const focusSearch = () => {
-    menu.current?.scrollToTop();
-    grid.current?.scrollToOffset({ offset: 0, animated: true });
+    showSearch();
     searchInput.current?.focus();
   };
+  const minHeight = typing || term ? height + searchAt : undefined;
 
   const renderGrid = () => {
     const listWidth = Math.min(width, MENU_MAX_WIDTH) - spacing.lg * 2;
@@ -155,7 +169,7 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
         scrollEventThrottle={16}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        contentContainerStyle={styles.gridContent}
+        contentContainerStyle={[styles.gridContent, { minHeight }]}
         ListHeaderComponent={
           <>
             {header}
@@ -229,6 +243,7 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
             overCartBar={Boolean(cart?.items.length || guestSync.unresolved.length || unconfirmedAdds.length)}
             header={header}
             empty={isLoading ? <MenuSkeleton /> : emptyState()}
+            minHeight={minHeight}
             onScroll={onScroll}
           />
         )}

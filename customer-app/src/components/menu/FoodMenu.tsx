@@ -11,11 +11,33 @@ import { MenuIndex } from './MenuIndex';
 import { MENU_MAX_WIDTH } from './ShopHeader';
 
 const VIEWABILITY = { itemVisiblePercentThreshold: 60 };
-/** The tabs do not follow the list for this long after a jump starts. */
+/** The tabs do not follow the list for this long after a jump's last step. */
 const JUMP_SETTLES = 700;
 /** Rows that are not drawn yet have no known place, so a jump to one goes near it and tries again. */
-const JUMP_TRIES = 5;
+const JUMP_TRIES = 12;
 const RETRY_AFTER = 60;
+/** Landing on the same place this often means that the rows above it have stopped changing. */
+const LANDINGS = 3;
+/** An animated scroll is over by then. */
+const SCROLL_TAKES = 450;
+
+interface Place {
+  viewOffset?: number;
+  viewPosition?: number;
+}
+
+interface Jump {
+  /** -1 when there is none, or the customer has taken over. */
+  index: number;
+  place: Place;
+  /** Until then the tabs do not follow the list. */
+  until: number;
+  tries: number;
+  landed: number;
+  /** The row was not drawn yet. */
+  missed: boolean;
+  timer?: ReturnType<typeof setTimeout>;
+}
 
 export interface DishActions {
   add: (item: MenuItemData) => void;
@@ -24,7 +46,7 @@ export interface DishActions {
 }
 
 export interface MenuListHandle {
-  scrollToTop: () => void;
+  scrollTo: (offset: number) => void;
 }
 
 interface FoodMenuProps {
@@ -43,17 +65,19 @@ interface FoodMenuProps {
   overCartBar: boolean;
   header: React.ReactElement;
   empty: React.ReactElement;
+  /** Leaves room to scroll this far however few dishes are found. */
+  minHeight?: number;
   onScroll: ReturnType<typeof Animated.event>;
 }
 
 /** A restaurant's menu: every category in one list, with tabs that jump between them. */
-export function FoodMenu({ ref, outletId, restaurantName, isOpen, sections, withIndex, featuredDishId, getQuantity, actions, overCartBar, header, empty, onScroll }: FoodMenuProps) {
+export function FoodMenu({ ref, outletId, restaurantName, isOpen, sections, withIndex, featuredDishId, getQuantity, actions, overCartBar, header, empty, minHeight, onScroll }: FoodMenuProps) {
   const reduced = useReducedMotion();
   const list = useRef<FlatList<MenuEntry>>(null);
   const tabs = useRef<PinnedTabsHandle>(null);
   const headerHeight = useRef(0);
   const lastKey = useRef<string | undefined>(undefined);
-  const jump = useRef({ until: 0, tries: 0, place: {} as { viewOffset?: number; viewPosition?: number } });
+  const jump = useRef<Jump>({ index: -1, place: {}, until: 0, tries: 0, landed: 0, missed: false });
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const [dish, setDish] = useState<MenuItemData | null>(null);
   const [dishOpen, setDishOpen] = useState(false);
@@ -66,21 +90,40 @@ export function FoodMenu({ ref, outletId, restaurantName, isOpen, sections, with
   useEffect(() => { lastKey.current = entries[entries.length - 1]?.key; }, [entries]);
   useEffect(() => {
     const pending = timers.current;
-    return () => pending.forEach(clearTimeout);
+    return () => {
+      pending.forEach(clearTimeout);
+      clearTimeout(jump.current.timer);
+    };
   }, []);
-  useImperativeHandle(ref, () => ({ scrollToTop: () => list.current?.scrollToOffset({ offset: 0, animated: !reduced }) }), [reduced]);
+  useImperativeHandle(ref, () => ({ scrollTo: offset => { jump.current.index = -1; list.current?.scrollToOffset({ offset, animated: !reduced }); } }), [reduced]);
 
-  const jumpTo = useCallback((index: number, animated: boolean, place: { viewOffset?: number; viewPosition?: number }) => {
-    jump.current = { until: Date.now() + JUMP_SETTLES, tries: 0, place };
-    list.current?.scrollToIndex({ index, animated, ...place });
+  /** Puts the row in its place without moving visibly; again if it was not drawn, or if rows above it have since been. */
+  const land = useCallback((firstAfter: number) => {
+    const step = (after: number) => {
+      clearTimeout(jump.current.timer);
+      jump.current.timer = setTimeout(() => requestAnimationFrame(() => {
+        const { index, place, tries } = jump.current;
+        if (index < 0 || tries >= JUMP_TRIES) return;
+        jump.current.tries += 1;
+        jump.current.missed = false;
+        jump.current.until = Date.now() + JUMP_SETTLES;
+        list.current?.scrollToIndex({ index, animated: false, ...place });
+        jump.current.landed = jump.current.missed ? 0 : jump.current.landed + 1;
+        if (jump.current.landed < LANDINGS) step(RETRY_AFTER);
+      }), after);
+    };
+    step(firstAfter);
   }, []);
+
+  const jumpTo = useCallback((index: number, animated: boolean, place: Place) => {
+    jump.current = { ...jump.current, index, place, until: Date.now() + JUMP_SETTLES, tries: 0, landed: 0, missed: false };
+    list.current?.scrollToIndex({ index, animated, ...place });
+    land(animated && !jump.current.missed ? SCROLL_TAKES : RETRY_AFTER);
+  }, [land]);
 
   const onScrollToIndexFailed = useCallback(({ index, averageItemLength }: { index: number; averageItemLength: number }) => {
-    if (jump.current.tries >= JUMP_TRIES) return;
-    jump.current.tries += 1;
-    jump.current.until = Date.now() + JUMP_SETTLES;
+    jump.current.missed = true;
     list.current?.scrollToOffset({ offset: headerHeight.current + averageItemLength * index, animated: false });
-    timers.current.push(setTimeout(() => list.current?.scrollToIndex({ index, animated: false, ...jump.current.place }), RETRY_AFTER));
   }, []);
 
   const showSection = useCallback((section: number) => {
@@ -145,10 +188,10 @@ export function FoodMenu({ ref, outletId, restaurantName, isOpen, sections, with
         ListHeaderComponent={<View onLayout={event => { headerHeight.current = event.nativeEvent.layout.height; }}>{header}</View>}
         ListHeaderComponentStyle={styles.column}
         ListEmptyComponent={empty}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { minHeight }]}
         onScroll={onScroll}
         scrollEventThrottle={16}
-        onScrollBeginDrag={() => { jump.current.until = 0; }}
+        onScrollBeginDrag={() => { jump.current.index = -1; jump.current.until = 0; }}
         onScrollToIndexFailed={onScrollToIndexFailed}
         onViewableItemsChanged={onViewableItemsChanged}
         viewabilityConfig={VIEWABILITY}
