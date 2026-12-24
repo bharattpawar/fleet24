@@ -272,7 +272,17 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
               <View style={styles.tabScreen}>
                 {activeTab === 'eatlist' && <EatListScreen key={user?.id || 'guest'} onRequireAuth={requireAuth} onExploreFood={exploreFood} onSelectOutlet={openOutlet} />}
                 {activeTab === 'orders' && <OrdersScreen onRequireAuth={requireAuth} onExploreFood={exploreFood} onTrackOrder={openTracking} />}
-                {activeTab === 'profile' && <ProfileScreen onRequireAuth={requireAuth} />}
+                {activeTab === 'profile' && (
+                  <ProfileScreen
+                    onRequireAuth={requireAuth}
+                    onOpenOrders={() => handleTabChange('orders')}
+                    onOpenEatList={() => handleTabChange('eatlist')}
+                    onOpenFavourites={() => {
+                      exploreFood();
+                      setNavigationRequest({ action: 'favourites', sequence: Date.now() });
+                    }}
+                  />
+                )}
               </View>
             )}
           </ScreenTransition>
