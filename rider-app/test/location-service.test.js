@@ -113,3 +113,13 @@ test('a background tick sends the newest fix, and a hung upload does not block l
   assert.equal(sent.length, 2);
   assert.equal(sent[1].latitude, 28.49);
 });
+
+test('the phone is asked for location only when the permission is missing', async () => {
+  let asked = 0;
+  const requestForegroundPermissionsAsync = async () => { asked += 1; return { status: 'granted', canAskAgain: true }; };
+  await loadService({ location: { requestForegroundPermissionsAsync } }).service.requestForegroundPermission();
+  assert.equal(asked, 0);
+  const missing = loadService({ location: { requestForegroundPermissionsAsync, getForegroundPermissionsAsync: async () => ({ status: 'undetermined' }) } });
+  assert.equal((await missing.service.requestForegroundPermission()).status, 'granted');
+  assert.equal(asked, 1);
+});

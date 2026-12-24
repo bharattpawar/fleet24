@@ -131,7 +131,9 @@ class RiderLocationService {
 
     // Native Mobile (Expo Location)
     try {
-      const response = await Location.requestForegroundPermissionsAsync();
+      // Asking again opens an empty system page, which pulls the rider back out of another app.
+      const existing = await Location.getForegroundPermissionsAsync();
+      const response = existing.status === 'granted' ? existing : await Location.requestForegroundPermissionsAsync();
       const status: LocationPermissionStatus = response.status === 'granted' ? 'granted' : 'denied';
       if (status === 'granted') {
         const servicesEnabled = await Location.hasServicesEnabledAsync();
