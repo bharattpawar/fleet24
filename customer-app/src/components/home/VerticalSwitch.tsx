@@ -43,7 +43,7 @@ export function VerticalSwitch({ value, onChange }: { value: Vertical; onChange:
             { transform: [{ translateX: position.interpolate({ inputRange: [0, 1], outputRange: [0, optionWidth] }) }] },
           ]}
         />
-        {OPTIONS.map(({ id, label, icon }) => {
+        {OPTIONS.map(({ id, label, icon }, optionIndex) => {
           const selected = id === value;
           return (
             <TouchableOpacity
@@ -57,8 +57,20 @@ export function VerticalSwitch({ value, onChange }: { value: Vertical; onChange:
               aria-selected={selected}
               activeOpacity={0.8}
             >
-              <Ionicons name={icon} size={17} color={selected ? home.accent : home.onHeader} />
-              <Text style={[styles.label, selected && styles.labelOn]}>{label}</Text>
+              <View style={styles.face}>
+                <Ionicons name={icon} size={17} color={home.onHeader} />
+                <Text style={styles.label}>{label}</Text>
+              </View>
+              {/* The green copy fades in as the pill arrives under it. */}
+              <Animated.View
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                aria-hidden
+                style={[styles.face, styles.faceOn, { opacity: position.interpolate({ inputRange: [0, 1], outputRange: optionIndex === 0 ? [1, 0] : [0, 1] }) }]}
+              >
+                <Ionicons name={icon} size={17} color={home.accent} />
+                <Text style={[styles.label, styles.labelOn]}>{label}</Text>
+              </Animated.View>
             </TouchableOpacity>
           );
         })}
@@ -71,7 +83,9 @@ const styles = appStyles({
   bar: { backgroundColor: home.headerTop, paddingHorizontal: home.gutter, paddingTop: 6, paddingBottom: 8 },
   track: { flexDirection: 'row', padding: INSET, borderRadius: home.radius, backgroundColor: home.card, borderWidth: 1, borderColor: home.cardBorder },
   pill: { position: 'absolute', left: INSET, top: INSET, bottom: INSET, borderRadius: 12, backgroundColor: home.sheet },
-  option: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 12 },
+  option: { flex: 1, minHeight: 44, justifyContent: 'center', borderRadius: 12 },
+  face: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
+  faceOn: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: 12, backgroundColor: home.sheet },
   optionOn: { backgroundColor: home.sheet },
   label: { color: home.onHeader, fontSize: 14, fontWeight: '800' },
   labelOn: { color: home.accent },

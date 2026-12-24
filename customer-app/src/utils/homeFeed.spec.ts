@@ -1,4 +1,4 @@
-import { railOutlets, restaurantTabs, searchHints, targetAction, outletPhoto, DEFAULT_SEARCH_HINT, FeedSection, vegOutlets, cuisineLine, comingSoonFeature, FeedShortcut } from './homeFeed';
+import { railOutlets, restaurantTabs, searchHints, targetAction, outletPhoto, DEFAULT_SEARCH_HINT, FeedSection, vegOutlets, cuisineLine, comingSoonFeature, liveShortcuts, FeedShortcut } from './homeFeed';
 import type { OutletSummary } from '../components/RestaurantCard';
 
 const outlet = (id: string, extra: Partial<OutletSummary> = {}): OutletSummary => ({
@@ -26,6 +26,13 @@ describe('home feed helpers', () => {
   it('keeps Food and the Eat List navigation available', () => {
     expect(comingSoonFeature({ title: 'Food', action: 'food' })).toBeNull();
     expect(comingSoonFeature({ title: '', action: 'favourites' })).toBeNull();
+  });
+
+  it('shows only shortcuts that lead somewhere, and no row for a single one', () => {
+    const row = (...actions: FeedShortcut['action'][]): FeedSection[] => [{ kind: 'shortcuts', title: '', targets: [], cards: [], shortcuts: actions.map(action => ({ title: action, image: '', action })) }];
+    expect(liveShortcuts(row('food', 'instant', 'offers', 'scenes')).map(item => item.action)).toEqual(['food', 'offers']);
+    expect(liveShortcuts(row('food', 'instant', 'dineout', 'scenes'))).toEqual([]);
+    expect(liveShortcuts([])).toEqual([]);
   });
 
   it('uses admin search hints, else a neutral default', () => {

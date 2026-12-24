@@ -2,11 +2,10 @@ import type { Section } from '../api/section';
 
 /** Words that differ between browsing restaurants and browsing grocery shops. */
 interface Wording {
-  search: { label: string; voice: string; noun: string };
+  search: { label: string; noun: string };
   searchItems: string;
   searchShops: string;
-  loading: string;
-  listTitle: string;
+  listTitle: (count: number, near: boolean) => string;
   shop: string;
   shops: string;
   favouritesHint: string;
@@ -31,14 +30,20 @@ interface Wording {
   notesHint: string;
 }
 
+/** "3 restaurants near you"; without a location nothing is known to be near. */
+const countedTitle = (noun: string) => (count: number, near: boolean) => {
+  const plural = count === 1 ? noun : `${noun}s`;
+  const text = count ? `${count} ${plural}` : plural[0].toUpperCase() + plural.slice(1);
+  return near ? `${text} near you` : text;
+};
+
 const food: Wording = {
-  search: { label: 'Search restaurants, dishes and cuisines', voice: 'Use the microphone on your keyboard to dictate a dish or restaurant.', noun: 'a restaurant, dish or cuisine name.' },
+  search: { label: 'Search restaurants, dishes and cuisines', noun: 'a restaurant, dish or cuisine name.' },
   searchItems: 'Dishes',
   searchShops: 'Restaurants',
-  loading: 'Finding kitchens near you…',
-  listTitle: 'All restaurants',
+  listTitle: countedTitle('restaurant'),
   shop: 'kitchen',
-  shops: 'kitchens',
+  shops: 'restaurants',
   favouritesHint: 'Tap the heart on a restaurant to save it.',
   photo: 'food',
   back: 'Back to restaurants',
@@ -62,11 +67,10 @@ const food: Wording = {
 };
 
 const grocery: Wording = {
-  search: { label: 'Search grocery shops and items', voice: 'Use the microphone on your keyboard to dictate an item or shop.', noun: 'an item or shop name.' },
+  search: { label: 'Search grocery shops and items', noun: 'an item or shop name.' },
   searchItems: 'Items',
   searchShops: 'Grocery shops',
-  loading: 'Finding grocery shops near you…',
-  listTitle: 'Grocery shops near you',
+  listTitle: countedTitle('grocery shop'),
   shop: 'shop',
   shops: 'shops',
   favouritesHint: 'Tap the heart on a shop to save it.',
