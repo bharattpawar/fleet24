@@ -1,25 +1,33 @@
 import { appStyles } from '../theme/appStyles';
-import React from 'react';
-import {
-  TouchableOpacity,
-  Text,
-  ActivityIndicator,
-  ViewStyle,
-  TextStyle,
-} from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, Animated, Text, TextStyle, ViewStyle } from 'react-native';
 import { colors, borderRadius, spacing } from '../theme/tokens';
+import { motion } from '../theme/motion';
+import { PressableScale } from './ui/PressableScale';
+
+type Variant = 'primary' | 'onDark' | 'secondary' | 'quiet' | 'destructive';
 
 interface ButtonProps {
   title: string;
   onPress: () => void;
-  variant?: 'primary' | 'secondary' | 'outline' | 'danger';
+  /** `outline` is the older name of `secondary`. */
+  variant?: Variant | 'outline';
   size?: 'sm' | 'md' | 'lg';
   loading?: boolean;
   disabled?: boolean;
+  /** Position and size of the button, such as margins, width or flex. */
   style?: ViewStyle;
   textStyle?: TextStyle;
   icon?: React.ReactNode;
 }
+
+const LOOKS: Record<Variant, { minHeight: number; background: string; border?: string; text: string }> = {
+  primary: { minHeight: 52, background: colors.primary, text: colors.surface },
+  onDark: { minHeight: 48, background: colors.citrusLime, text: colors.primaryDark },
+  secondary: { minHeight: 48, background: colors.surface, border: colors.controlBorder, text: colors.primary },
+  quiet: { minHeight: 44, background: 'transparent', text: colors.primary },
+  destructive: { minHeight: 48, background: colors.surface, border: colors.error, text: colors.error },
+};
 
 export const Button: React.FC<ButtonProps> = ({
   title,
@@ -32,95 +40,48 @@ export const Button: React.FC<ButtonProps> = ({
   textStyle,
   icon,
 }) => {
-  const getBackgroundColor = () => {
-    if (disabled) return colors.border;
-    switch (variant) {
-      case 'primary':
-        return colors.primary;
-      case 'secondary':
-        return colors.accent;
-      case 'outline':
-        return 'transparent';
-      case 'danger':
-        return colors.error;
-      default:
-        return colors.primary;
-    }
-  };
+  const look = LOOKS[variant === 'outline' ? 'secondary' : variant];
+  const [busy] = useState(() => new Animated.Value(loading ? 1 : 0));
 
-  const getTextColor = () => {
-    if (disabled) return colors.textMuted;
-    switch (variant) {
-      case 'primary':
-        return '#FFFFFF';
-      case 'secondary':
-        return colors.textPrimary;
-      case 'outline':
-        return colors.primary;
-      case 'danger':
-        return '#FFFFFF';
-      default:
-        return '#FFFFFF';
-    }
-  };
-
-  const getPadding = () => {
-    switch (size) {
-      case 'sm':
-        return { paddingVertical: spacing.xs + 2, paddingHorizontal: spacing.md };
-      case 'lg':
-        return { paddingVertical: spacing.lg, paddingHorizontal: spacing.xl };
-      case 'md':
-      default:
-        return { paddingVertical: spacing.md, paddingHorizontal: spacing.lg };
-    }
-  };
+  useEffect(() => {
+    const fade = Animated.timing(busy, { toValue: loading ? 1 : 0, duration: motion.duration.micro, useNativeDriver: motion.native });
+    fade.start();
+    return () => fade.stop();
+  }, [busy, loading]);
 
   return (
-    <TouchableOpacity
-      accessibilityRole="button"
+    <PressableScale
       accessibilityLabel={title}
-      accessibilityState={{ disabled: disabled || loading }}
-      activeOpacity={0.8}
+      accessibilityState={{ disabled: disabled || loading, busy: loading }}
       onPress={onPress}
       disabled={disabled || loading}
+      containerStyle={[styles.target, style]}
       style={[
         styles.button,
-        { backgroundColor: getBackgroundColor() },
-        variant === 'outline' && { borderWidth: 1.5, borderColor: colors.primary },
-        getPadding(),
-        style,
+        { minHeight: size === 'sm' ? 44 : look.minHeight, backgroundColor: look.background },
+        look.border !== undefined && { borderWidth: 1, borderColor: look.border },
+        // Busy is not the same as unavailable: keep the full colour.
+        loading && !disabled && { opacity: 1 },
       ]}
     >
-      {loading ? (
-        <ActivityIndicator color={getTextColor()} size="small" />
-      ) : (
-        <>
-          {icon}
-          <Text style={[styles.text, { color: getTextColor() }, textStyle]}>{title}</Text>
-        </>
+      {/* The label keeps its place while the spinner covers it, so the width never changes. */}
+      <Animated.View style={[styles.label, { opacity: busy.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]}>
+        {icon}
+        <Text style={[styles.text, { color: look.text }, textStyle]}>{title}</Text>
+      </Animated.View>
+      {loading && (
+        <Animated.View style={[styles.spinner, { opacity: busy }]}>
+          <ActivityIndicator color={look.text} size="small" />
+        </Animated.View>
       )}
-    </TouchableOpacity>
+    </PressableScale>
   );
 };
 
 const styles = appStyles({
-  button: {
-    borderRadius: borderRadius.md,
-    minHeight: 46,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    shadowColor: colors.primaryDark,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  text: {
-    fontSize: 14.5,
-    fontWeight: '700',
-    letterSpacing: 0.2,
-  },
+  target: { borderRadius: borderRadius.md },
+  button: { borderRadius: borderRadius.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, justifyContent: 'center' },
+  label: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
+  spinner: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' },
+  text: { fontSize: 16, lineHeight: 22, fontWeight: '600', textAlign: 'center' },
 });

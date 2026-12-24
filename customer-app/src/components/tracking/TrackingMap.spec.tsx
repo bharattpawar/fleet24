@@ -3,6 +3,7 @@ import React from 'react';
 import TestRenderer, { act } from 'react-test-renderer';
 
 jest.mock('react-native', () => ({
+  ...jest.requireActual('../../../test/animated-mock.js'),
   View: 'View',
   Text: 'Text',
   TouchableOpacity: 'TouchableOpacity',

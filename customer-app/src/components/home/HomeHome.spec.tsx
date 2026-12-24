@@ -3,14 +3,16 @@ import React from 'react';
 import TestRenderer, { act } from 'react-test-renderer';
 
 jest.mock('react-native', () => {
+  const shared = jest.requireActual('../../../test/animated-mock.js');
   function value(this: any) { this.interpolate = () => 0; this.setValue = jest.fn(); }
   return {
+    ...shared,
     View: 'View', Text: 'Text', TextInput: 'TextInput', TouchableOpacity: 'TouchableOpacity', ScrollView: 'ScrollView',
     Image: 'Image', ActivityIndicator: 'ActivityIndicator',
     FlatList: ({ data, renderItem }: any) => data.map((item: any, index: number) => renderItem({ item, index })),
     StyleSheet: { create: (s: any) => s, absoluteFill: {}, hairlineWidth: 1 },
     useWindowDimensions: () => ({ width: 382, height: 883 }),
-    Animated: { Value: value, Text: 'AnimatedText', timing: () => ({ start: jest.fn() }) },
+    Animated: { ...shared.Animated, Value: value, Text: 'AnimatedText', timing: () => ({ start: jest.fn() }) },
   };
 });
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));

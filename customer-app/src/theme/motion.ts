@@ -13,13 +13,43 @@ export const motion = {
     sheetIn: 260,
     sheetOut: 200,
     bar: 220,
+    barOut: 150,
+    /** Icon or label crossfade. */
+    micro: 120,
+    /** Open a restaurant, the cart or tracking. */
+    push: 260,
+    /** Go back. */
+    pop: 200,
+    toastIn: 200,
+    toastOut: 150,
+    /** Expressive moments only: first add, coupon, order placed, delivered. */
+    success: 420,
+    /** Half of one skeleton pulse. */
+    skeleton: 700,
   },
   easing: {
     out: Easing.out(Easing.cubic),
     in: Easing.in(Easing.cubic),
     standard: Easing.inOut(Easing.quad),
+    /** Moving between places. */
+    emphasized: Easing.bezier(0.2, 0, 0, 1),
   },
+  /** For Animated.spring. */
+  spring: {
+    /** Tab pill, switch thumb. */
+    snappy: { stiffness: 420, damping: 32, mass: 1 },
+    /** A sheet settling after a drag. */
+    gentle: { stiffness: 260, damping: 30, mass: 1 },
+    /** Tick, saved heart, first add. */
+    bouncy: { stiffness: 380, damping: 20, mass: 1 },
+  },
+  /** Rows entering together; from the seventh on they appear at once. */
+  stagger: { step: 40, max: 6 },
+  distance: { rise: 12, push: 48, digit: 14 },
+  /** Cards and wide buttons. */
   pressScale: 0.98,
+  /** Icon buttons and ADD. */
+  pressScaleSmall: 0.94,
   /** The web renderer has no native animation driver. */
   native: Platform.OS !== 'web',
 } as const;

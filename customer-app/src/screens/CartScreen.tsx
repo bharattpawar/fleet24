@@ -664,7 +664,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
               ]}
             >
               <View style={styles.itemInfo}>
-                <Text style={styles.itemName} numberOfLines={1}>
+                <Text style={styles.itemName} numberOfLines={2}>
                   {item.name}
                 </Text>
                 {item.packSize ? <Text style={styles.itemPackSize}>{item.packSize}</Text> : null}
