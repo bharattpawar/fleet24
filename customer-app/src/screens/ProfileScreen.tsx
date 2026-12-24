@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, ScrollView, Text, TextInput, View } from 'react-native';
 import Constants from 'expo-constants';
 import { appStyles } from '../theme/appStyles';
@@ -12,7 +12,7 @@ import { openPublicPage } from '../utils/publicPages';
 import { warn } from '../utils/haptics';
 import { AddressSelectionModal } from '../components/AddressSelectionModal';
 import { Button } from '../components/Button';
-import { ListRow, RowGroup } from '../components/ListRow';
+import { ListRow, RowGroup, SwitchRow } from '../components/ListRow';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { confirm } from '../components/ui/ConfirmSheet';
 import { showToast } from '../components/ui/Toast';
@@ -39,6 +39,26 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onRequireAuth, onO
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [addressesOpen, setAddressesOpen] = useState(false);
+
+  // Null until the server says; the row is not shown before that.
+  const [offers, setOffers] = useState<boolean | null>(null);
+  const userId = activeUser?.id;
+  useEffect(() => {
+    if (!userId || USE_MOCK_DATA) return;
+    let current = true;
+    apiRequest<{ offers: boolean }>('/users/me/notification-settings').then((settings) => { if (current) setOffers(settings.offers); }).catch(() => {});
+    return () => { current = false; };
+  }, [userId]);
+
+  const changeOffers = async (next: boolean) => {
+    setOffers(next);
+    try {
+      await apiRequest('/users/me/notification-settings', { method: 'PATCH', body: JSON.stringify({ offers: next }) });
+    } catch {
+      setOffers(!next);
+      showToast({ message: 'Not saved. Check your internet and try again.' });
+    }
+  };
 
   const deleteAccount = () => {
     confirm({
@@ -175,6 +195,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onRequireAuth, onO
           <ListRow icon="heart-outline" label="Favourites" onPress={onOpenFavourites} />
           <ListRow icon="location-outline" label="Saved addresses" detail={savedAddresses.length ? String(savedAddresses.length) : undefined} onPress={() => setAddressesOpen(true)} />
         </RowGroup>
+        {offers !== null && (
+          <RowGroup>
+            <SwitchRow icon="notifications-outline" label="Offers and news" detail="Order updates always come" value={offers} onChange={(next) => void changeOffers(next)} />
+          </RowGroup>
+        )}
         {help}
         <RowGroup>
           {legal}
