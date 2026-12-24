@@ -145,7 +145,7 @@ export function PinnedSearch({ scrollY, pinAt, query, hints, onPress, vegMode, o
   );
 }
 
-function VegSwitch({ on, onToggle, compact }: { on: boolean; onToggle: () => void; compact?: boolean }) {
+export function VegSwitch({ on, onToggle, compact, outlined }: { on: boolean; onToggle: () => void; compact?: boolean; outlined?: boolean }) {
   const reduced = useReducedMotion();
   const [position] = useState(() => new Animated.Value(on ? 1 : 0));
   useEffect(() => {
@@ -158,7 +158,7 @@ function VegSwitch({ on, onToggle, compact }: { on: boolean; onToggle: () => voi
   }, [on, position, reduced]);
   return (
     <TouchableOpacity
-      style={[styles.vegCard, compact && styles.pinnedBox]}
+      style={[styles.vegCard, compact && styles.pinnedBox, outlined && styles.vegOutlined]}
       onPress={onToggle}
       accessibilityRole="switch"
       accessibilityState={{ checked: on }}
@@ -331,6 +331,7 @@ const styles = appStyles({
   searchBox: { flex: 1, minWidth: 0 },
   pinned: { position: 'absolute', top: 0, left: 0, right: 0, height: PINNED_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: G, backgroundColor: home.sheet, borderBottomWidth: 1, borderBottomColor: home.hairline },
   pinnedBox: { height: 46, borderRadius: 14 },
+  vegOutlined: { borderWidth: 1, borderColor: colors.controlBorder },
   vegCard: { width: 54, height: 52, borderRadius: 16, backgroundColor: home.sheet, alignItems: 'center', justifyContent: 'center', gap: 4 },
   vegLabel: { color: home.ink, fontSize: 11, fontFamily: 'HomeBold', fontWeight: '900', letterSpacing: 0.4 },
   vegTrack: { width: 32, height: 16, borderRadius: 8, backgroundColor: colors.controlBorder, justifyContent: 'center', paddingHorizontal: 1, overflow: 'hidden' },

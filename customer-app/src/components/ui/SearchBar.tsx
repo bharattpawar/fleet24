@@ -20,6 +20,8 @@ interface SearchBarProps {
   onPress?: () => void;
   onChangeText?: (text: string) => void;
   onSubmit?: () => void;
+  /** Hears when the field gets and loses the cursor. */
+  onFocusChange?: (focused: boolean) => void;
   inputRef?: React.Ref<React.ComponentRef<typeof TextInput>>;
   /** An outline, for a bar on a white surface. */
   outlined?: boolean;
@@ -27,7 +29,7 @@ interface SearchBarProps {
 }
 
 /** The search box: a real field, or with `onPress` a button that looks like one. */
-export function SearchBar({ value, label, hints, onPress, onChangeText, onSubmit, inputRef, outlined, style }: SearchBarProps) {
+export function SearchBar({ value, label, hints, onPress, onChangeText, onSubmit, onFocusChange, inputRef, outlined, style }: SearchBarProps) {
   const [focused, setFocused] = useState(false);
   const box = [styles.box, outlined && styles.outlined, focused && styles.focused, style];
   const icon = <Ionicons name="search" size={20} color={colors.textSecondary} />;
@@ -53,8 +55,8 @@ export function SearchBar({ value, label, hints, onPress, onChangeText, onSubmit
           onSubmitEditing={onSubmit}
           returnKeyType="search"
           autoCorrect={false}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
+          onFocus={() => { setFocused(true); onFocusChange?.(true); }}
+          onBlur={() => { setFocused(false); onFocusChange?.(false); }}
           style={[styles.input, !value && StyleSheet.absoluteFill]}
         />
       </View>

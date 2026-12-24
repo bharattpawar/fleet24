@@ -3,10 +3,8 @@ import { Text, View } from 'react-native';
 import { appStyles } from '../theme/appStyles';
 import { colors } from '../theme/tokens';
 import { HomeImage } from './home/HomeImage';
-import { menuItemPrices, type MenuItemCardProps } from './MenuItemCard';
+import { menuItemPrices, rupees, type MenuItemCardProps } from './MenuItemCard';
 import { QuantityStepper } from './QuantityStepper';
-
-const rupees = (amount: number) => `₹${amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
 /** A grocery shop's item: the same data and actions as MenuItemCard, in a card that fits a grid. */
 export function ItemGridCard({ item, quantityInCart, onAdd, onIncrement, onDecrement, isOutletOpen, width }: MenuItemCardProps & { width: number }) {

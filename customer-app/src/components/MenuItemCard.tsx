@@ -1,11 +1,11 @@
 import { appStyles } from '../theme/appStyles';
-import React from 'react';
-import { View, Text } from 'react-native';
-import { colors } from '../theme/tokens';
+import React, { useEffect, useState } from 'react';
+import { Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { motion } from '../theme/motion';
+import { borderRadius, colors, spacing } from '../theme/tokens';
 import { ExplorePhoto } from './ExplorePhoto';
 import { VegBadge } from './VegBadge';
 import { QuantityStepper } from './QuantityStepper';
-import { Ionicons } from '@expo/vector-icons';
 import { SaveDishButton } from './eat-list/SaveDishButton';
 
 export interface MenuItemData {
@@ -33,6 +33,16 @@ export function menuItemPrices(item: Pick<MenuItemData, 'basePrice' | 'effective
   return { price, strikePrice: before > price ? before : null };
 }
 
+export const rupees = (amount: number) => `₹${amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+
+export const DISH_PHOTO = { width: 120, height: 112 };
+/** The stepper covers this much of the photo and hangs below it with the rest. */
+const STEPPER_HEIGHT = 44;
+const STEPPER_OVERLAP = 18;
+const GLOW = 900;
+/** Web only: the keyboard skips it. */
+const NOT_A_STOP = { tabIndex: -1 } as object;
+
 export interface MenuItemCardProps {
   outletId?: string;
   restaurantName?: string;
@@ -41,7 +51,11 @@ export interface MenuItemCardProps {
   onAdd: () => void;
   onIncrement: () => void;
   onDecrement: () => void;
+  /** Opens the dish's details. Left out, the words and the photo are not buttons. */
+  onOpen?: () => void;
   isOutletOpen: boolean;
+  /** Lights the card up once, to show which dish the customer came for. */
+  highlight?: boolean;
 }
 
 export const MenuItemCard: React.FC<MenuItemCardProps> = ({
@@ -52,65 +66,51 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
   onAdd,
   onIncrement,
   onDecrement,
+  onOpen,
   isOutletOpen,
+  highlight = false,
 }) => {
   const isAvailable = item.effectiveIsAvailable && isOutletOpen;
   const { price, strikePrice } = menuItemPrices(item);
-  const hasDiscount = strikePrice != null;
+
+  const words = (
+    <>
+      <View style={styles.badgeRow}>
+        <VegBadge isVeg={item.isVeg} size={15} />
+        {strikePrice != null && <Text style={styles.discountTag}>{item.discountLabel || 'OFFER'}</Text>}
+      </View>
+      <Text style={styles.name}>{item.name}</Text>
+      <View style={styles.priceRow}>
+        <Text style={styles.effectivePrice}>{rupees(price)}</Text>
+        {strikePrice != null && <Text style={styles.basePrice}>{rupees(strikePrice)}</Text>}
+      </View>
+      {item.description ? <Text style={styles.description} numberOfLines={2}>{item.description}</Text> : null}
+    </>
+  );
+  const photo = (
+    <View style={[styles.photo, !isAvailable && styles.unavailablePhoto]}>
+      <ExplorePhoto key={item.imageUrl} uri={item.imageUrl} />
+    </View>
+  );
 
   return (
     <View style={styles.card}>
-      {/* Left Info Column */}
-      <View style={styles.infoCol}>
-        <View style={styles.badgeRow}>
-          <VegBadge isVeg={item.isVeg} size={15} />
-          {hasDiscount && (
-            <View style={styles.discountTag}>
-              <Text style={styles.discountTagText}>{item.discountLabel || 'OFFER'}</Text>
-            </View>
-          )}
-        </View>
+      {highlight && <Glow />}
+      {onOpen ? (
+        <TouchableOpacity style={styles.infoCol} onPress={onOpen} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={`${item.name}, ${item.isVeg ? 'veg' : 'non-veg'}, ${rupees(price)}`} accessibilityHint="Opens details">
+          {words}
+        </TouchableOpacity>
+      ) : <View style={styles.infoCol}>{words}</View>}
 
-        <Text style={styles.name} numberOfLines={2}>
-          {item.name}
-        </Text>
-
-        <View style={styles.priceRow}>
-          <Text style={styles.effectivePrice}>
-            ₹{price.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-          </Text>
-          {strikePrice != null && (
-            <Text style={styles.basePrice}>
-              ₹{strikePrice.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-            </Text>
-          )}
-        </View>
-
-        {item.description ? (
-          <Text style={styles.description} numberOfLines={2}>
-            {item.description}
-          </Text>
-        ) : null}
-
-        {!isAvailable && (
-          <View style={styles.unavailableRow}>
-            <Ionicons name="alert-circle-outline" size={13} color={colors.error} />
-            <Text style={styles.unavailableText}>
-              {!isOutletOpen ? 'Outlet is currently closed' : 'Sold out for today'}
-            </Text>
-          </View>
-        )}
-        {outletId && <View style={{ alignSelf: 'flex-start', marginTop: 12 }}><SaveDishButton target={{ outletId, menuItemId: item.id, name: item.name, restaurantName: restaurantName || '', imageUrl: item.imageUrl }} /></View>}
-      </View>
-
-      {/* Right Photo & Action Column */}
       <View style={styles.actionCol}>
-        <View style={[styles.imageContainer, !isAvailable && styles.unavailablePhoto]}>
-          <ExplorePhoto key={item.imageUrl} uri={item.imageUrl} />
-        </View>
-
-        {/* Floating Add Button / Stepper */}
-        <View style={styles.buttonWrapper}>
+        {/* The words beside it already are this button for a screen reader. */}
+        {onOpen ? <TouchableOpacity onPress={onOpen} activeOpacity={0.85} accessible={false} importantForAccessibility="no" {...NOT_A_STOP}>{photo}</TouchableOpacity> : photo}
+        {outletId ? (
+          <View style={styles.save}>
+            <SaveDishButton compact target={{ outletId, menuItemId: item.id, name: item.name, restaurantName: restaurantName || '', imageUrl: item.imageUrl }} />
+          </View>
+        ) : null}
+        <View style={styles.stepper}>
           <QuantityStepper
             itemName={item.name}
             quantity={quantityInCart}
@@ -125,22 +125,33 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({
   );
 };
 
+/** Behind the words, so that they stay readable. */
+function Glow() {
+  const [light] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    const half = (toValue: number) => Animated.timing(light, { toValue, duration: GLOW / 2, easing: motion.easing.standard, useNativeDriver: motion.native });
+    const animation = Animated.sequence([half(1), half(0)]);
+    animation.start();
+    return () => animation.stop();
+  }, [light]);
+  return <Animated.View pointerEvents="none" style={[styles.glow, { opacity: light }]} />;
+}
+
 const styles = appStyles({
-  card: { flexDirection: 'row', backgroundColor: colors.surface, padding: 16, marginBottom: 12, borderRadius: 20, borderWidth: 1, borderColor: colors.border, alignItems: 'flex-start', boxShadow: '0px 4px 16px rgba(25,59,44,0.04)' },
+  card: { flexDirection: 'row', gap: spacing.md, padding: spacing.md, borderRadius: borderRadius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  glow: { ...StyleSheet.absoluteFill, borderRadius: borderRadius.lg, backgroundColor: colors.surfaceGreen },
   // Only the photo fades: the words must stay readable.
   unavailablePhoto: { opacity: 0.45 },
-  infoCol: { flex: 1, minWidth: 0, paddingRight: 18 },
-  badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
-  discountTag: { backgroundColor: '#EAF5ED', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-  discountTagText: { color: colors.primary, fontSize: 11, fontWeight: '700' },
-  name: { fontSize: 17, lineHeight: 23, fontWeight: '700', letterSpacing: -0.3, color: '#202326' },
-  priceRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 7, marginTop: 7 },
-  effectivePrice: { fontSize: 15, lineHeight: 21, fontWeight: '700', color: '#202326' },
-  basePrice: { fontSize: 12, color: '#85898D', textDecorationLine: 'line-through' },
-  description: { fontSize: 13, lineHeight: 19, color: '#777B80', marginTop: 8 },
-  unavailableRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 8 },
-  unavailableText: { flex: 1, fontSize: 11, color: '#8B5149' },
-  actionCol: { width: 116, alignItems: 'center', paddingBottom: 2 },
-  imageContainer: { width: 116, height: 116, borderRadius: 18, overflow: 'hidden', backgroundColor: '#F3F4F1' },
-  buttonWrapper: { marginTop: -18, zIndex: 5 },
+  infoCol: { flex: 1, minWidth: 0, paddingVertical: spacing.xs },
+  badgeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: 6 },
+  discountTag: { overflow: 'hidden', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: colors.surfaceGreen, color: colors.primary, fontSize: 11, lineHeight: 15, fontWeight: '700' },
+  name: { fontSize: 16, lineHeight: 21, fontWeight: '800', letterSpacing: -0.2, color: colors.textPrimary },
+  priceRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 7, marginTop: 4 },
+  effectivePrice: { fontSize: 16, lineHeight: 21, fontWeight: '700', color: colors.textPrimary },
+  basePrice: { fontSize: 13, lineHeight: 18, color: colors.textSecondary, textDecorationLine: 'line-through' },
+  description: { fontSize: 13, lineHeight: 18, color: colors.textSecondary, marginTop: 6 },
+  actionCol: { width: DISH_PHOTO.width, alignItems: 'center', paddingBottom: STEPPER_HEIGHT - STEPPER_OVERLAP },
+  photo: { ...DISH_PHOTO, borderRadius: borderRadius.md, overflow: 'hidden', backgroundColor: colors.surfaceMuted },
+  save: { position: 'absolute', top: 4, right: 4 },
+  stepper: { position: 'absolute', top: DISH_PHOTO.height - STEPPER_OVERLAP },
 });
