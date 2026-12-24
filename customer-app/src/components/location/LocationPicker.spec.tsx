@@ -28,8 +28,8 @@ jest.mock('react-native', () => {
         return anim();
       },
       View: 'Animated.View',
-      timing: () => ({ start: (cb?: () => void) => cb && cb() }),
-      spring: () => ({ start: (cb?: () => void) => cb && cb() }),
+      timing: () => ({ start: (cb?: () => void) => cb && cb(), stop: () => undefined }),
+      spring: () => ({ start: (cb?: () => void) => cb && cb(), stop: () => undefined }),
     },
   };
 });

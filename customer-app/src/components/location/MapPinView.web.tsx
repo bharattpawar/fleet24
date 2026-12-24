@@ -1,7 +1,7 @@
 import { appStyles } from '../../theme/appStyles';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, StyleSheet, Text, View } from 'react-native';
-import { MovingPin } from './MovingPin';
+import { MovingPin, movePin } from './MovingPin';
 import type { MapPinViewProps } from './MapPinView';
 import { colors } from '../../theme/tokens';
 import { GOOGLE_MAPS_BROWSER_KEY as BROWSER_KEY, loadGoogleMaps } from '../../utils/googleMapsWeb';
@@ -16,9 +16,6 @@ export function MapPinView({ latitude, longitude, recenterKey, onMoveStart, onMo
   useEffect(() => {
     callbacks.current = { onMoveStart, onMoveEnd };
   }, [onMoveStart, onMoveEnd]);
-
-  const setLifted = (up: boolean) =>
-    Animated.spring(lift, { toValue: up ? 1 : 0, useNativeDriver: false, damping: 14, stiffness: 220 }).start();
 
   useEffect(() => {
     if (!BROWSER_KEY) return;
@@ -35,11 +32,11 @@ export function MapPinView({ latitude, longitude, recenterKey, onMoveStart, onMo
           clickableIcons: false,
         });
         map.addListener('dragstart', () => {
-          setLifted(true);
+          movePin(lift, true);
           callbacks.current.onMoveStart();
         });
         map.addListener('idle', () => {
-          setLifted(false);
+          movePin(lift, false);
           const c = map.getCenter();
           if (c) callbacks.current.onMoveEnd(c.lat(), c.lng());
         });
@@ -77,7 +74,7 @@ export function MapPinView({ latitude, longitude, recenterKey, onMoveStart, onMo
 }
 
 const styles = appStyles({
-  wrap: { overflow: 'hidden', backgroundColor: '#E3EADF' },
+  wrap: { overflow: 'hidden', backgroundColor: colors.skeleton },
   fallback: { alignItems: 'center', justifyContent: 'center', padding: 20, gap: 6 },
   fallbackTitle: { fontSize: 15, fontWeight: '800', color: colors.textPrimary },
   fallbackText: { fontSize: 13, color: colors.textSecondary, textAlign: 'center' },

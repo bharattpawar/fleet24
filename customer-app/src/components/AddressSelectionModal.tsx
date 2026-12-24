@@ -11,6 +11,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, spacing, borderRadius } from '../theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
+import { Button } from './Button';
+import { ListRow, RowGroup } from './ListRow';
 import { LocationPicker, LocationPickerHandle, PickedAddress } from './location/LocationPicker';
 
 export interface Address {
@@ -56,7 +58,7 @@ export const AddressSelectionModal: React.FC<AddressSelectionModalProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const pickerRef = useRef<LocationPickerHandle>(null);
-  const [picker, setPicker] = useState<null | { mode: 'create' } | { mode: 'repin'; address: Address }>(null);
+  const [picker, setPicker] = useState<null | { mode: 'create'; locate?: boolean } | { mode: 'repin'; address: Address }>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -104,6 +106,7 @@ export const AddressSelectionModal: React.FC<AddressSelectionModalProps> = ({
           ref={pickerRef}
           initial={picker.mode === 'repin' ? picker.address : undefined}
           title={picker.mode === 'repin' ? 'Confirm delivery location' : undefined}
+          locateFirst={picker.mode === 'create' && picker.locate}
           onCancel={() => setPicker(null)}
           onSubmit={handlePicked}
         />
@@ -117,66 +120,47 @@ export const AddressSelectionModal: React.FC<AddressSelectionModalProps> = ({
               accessibilityLabel="Close"
               style={styles.closeBtn}
             >
-              <Ionicons name="close" size={22} color={colors.textPrimary} />
+              <Ionicons name="close" size={24} color={colors.textPrimary} />
             </TouchableOpacity>
           </View>
 
           <ScrollView contentContainerStyle={styles.content}>
-            <TouchableOpacity
-              style={styles.addNewBtn}
-              activeOpacity={0.7}
-              accessibilityRole="button"
-              onPress={() => setPicker({ mode: 'create' })}
-            >
-              <Ionicons name="add-circle" size={20} color={colors.primary} />
-              <Text style={styles.addNewText}>Add new address</Text>
-            </TouchableOpacity>
+            <RowGroup>
+              <ListRow icon="locate" label="Use current location" onPress={() => setPicker({ mode: 'create', locate: true })} />
+            </RowGroup>
 
-            {addresses.map((item) => {
-              const isSelected = item.id === selectedAddressId;
-              const needsPin = !!item.needsLocationConfirmation;
-              return (
-                <TouchableOpacity
-                  key={item.id}
-                  style={[styles.addressCard, isSelected && styles.addressCardSelected]}
-                  activeOpacity={0.8}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: isSelected }}
-                  accessibilityHint={needsPin ? 'Opens the map to confirm this address location' : undefined}
-                  onPress={() => handleTapAddress(item)}
-                >
-                  <View style={styles.addressLeft}>
-                    <View style={[styles.radioCircle, isSelected && styles.radioCircleActive]}>
-                      {isSelected && <View style={styles.radioDot} />}
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <View style={styles.labelRow}>
-                        <Text style={styles.cardLabel}>{item.label || 'Saved address'}</Text>
-                        {item.isDefault && (
-                          <View style={styles.defaultPill}>
-                            <Text style={styles.defaultPillText}>Default</Text>
-                          </View>
-                        )}
-                        {needsPin && (
-                          <View style={styles.confirmPill}>
-                            <Ionicons name="location" size={12} color="#8C3A1C" />
-                            <Text style={styles.confirmPillText}>Confirm location</Text>
-                          </View>
-                        )}
+            {addresses.length > 0 && (
+              <View style={styles.saved} accessibilityRole="radiogroup">
+                <Text style={styles.heading} accessibilityRole="header">Saved addresses</Text>
+                {addresses.map((item) => {
+                  const isSelected = item.id === selectedAddressId;
+                  const needsPin = !!item.needsLocationConfirmation;
+                  return (
+                    <TouchableOpacity
+                      key={item.id}
+                      style={[styles.address, isSelected && styles.addressSelected]}
+                      activeOpacity={0.7}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: isSelected }}
+                      accessibilityHint={needsPin ? 'Opens the map to confirm this address location' : undefined}
+                      onPress={() => handleTapAddress(item)}
+                    >
+                      <Ionicons name={iconFor(item.label)} size={22} color={colors.primary} />
+                      <View style={styles.grow}>
+                        <Text style={styles.label}>{item.label || 'Saved address'}{item.isDefault ? <Text style={styles.line}> · Default</Text> : null}</Text>
+                        <Text style={styles.line} numberOfLines={2}>
+                          {[item.addressLine1, item.addressLine2, item.landmark && `Near ${item.landmark}`, [item.city, item.postalCode].filter(Boolean).join(' ')].filter(Boolean).join(', ')}
+                        </Text>
+                        {needsPin && <Text style={styles.confirm}>Confirm location</Text>}
                       </View>
-                      <Text style={styles.cardAddress1} numberOfLines={1}>
-                        {item.addressLine1}
-                      </Text>
-                      <Text style={styles.cardAddress2} numberOfLines={2}>
-                        {item.addressLine2 ? `${item.addressLine2}, ` : ''}
-                        {item.landmark ? `Near ${item.landmark}, ` : ''}
-                        {[item.city, item.postalCode].filter(Boolean).join(' ')}
-                      </Text>
-                    </View>
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
+                      {isSelected && <Ionicons name="checkmark-circle" size={24} color={colors.primary} />}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+
+            <Button title="Add new address" variant="secondary" icon={<Ionicons name="add" size={20} color={colors.primary} />} onPress={() => setPicker({ mode: 'create' })} />
           </ScrollView>
         </View>
       )}
@@ -185,200 +169,26 @@ export const AddressSelectionModal: React.FC<AddressSelectionModalProps> = ({
   );
 };
 
-const styles = appStyles({
-  closeBtn: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  confirmPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: '#FDF3EC',
-    borderRadius: 8,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-  },
-  confirmPillText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#8C3A1C',
-  },
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  sheet: { flex: 1, backgroundColor: '#FFFFFF' },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderLight,
-    backgroundColor: '#FFFFFF',
-  },
-  headerTitle: {
-    fontSize: 16.5,
-    fontWeight: '800',
-    color: colors.textPrimary,
-  },
-  content: {
-    padding: spacing.lg,
-  },
-  addressCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: borderRadius.lg,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    padding: spacing.md,
-    marginBottom: spacing.sm,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 3,
-    elevation: 1,
-  },
-  addressCardSelected: {
-    borderColor: colors.primary,
-    backgroundColor: colors.surfaceGreen,
-  },
-  addressLeft: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm,
-  },
-  radioCircle: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 2,
-  },
-  radioCircleActive: {
-    borderColor: colors.primary,
-  },
-  radioDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: colors.primary,
-  },
-  labelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    marginBottom: 4,
-  },
-  cardLabel: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  defaultPill: {
-    backgroundColor: '#EAF3EE',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: borderRadius.sm,
-  },
-  defaultPillText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.primary,
-  },
-  cardAddress1: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.textPrimary,
-    marginBottom: 2,
-  },
-  cardAddress2: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    lineHeight: 16,
-  },
-  addNewBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: colors.surface,
-    borderWidth: 1.5,
-    borderColor: colors.primary,
-    borderStyle: 'dashed',
-    borderRadius: borderRadius.md,
-    paddingVertical: spacing.md,
-    marginTop: spacing.sm,
-  },
-  addNewText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.primary,
-  },
-  form: {
-    backgroundColor: colors.surface,
-    padding: spacing.md,
-    borderRadius: borderRadius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  inputLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.textSecondary,
-    letterSpacing: 0.5,
-    marginBottom: 6,
-    marginTop: spacing.sm,
-  },
-  labelChips: {
-    flexDirection: 'row',
-    gap: spacing.xs,
-    marginBottom: spacing.xs,
-  },
-  tagChip: {
-    paddingVertical: 5,
-    paddingHorizontal: 12,
-    borderRadius: borderRadius.full,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.background,
-  },
-  tagChipActive: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primary,
-  },
-  tagText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.textSecondary,
-  },
-  tagTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-  },
-  input: {
-    backgroundColor: colors.background,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: borderRadius.sm,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 8,
-    fontSize: 13,
-    color: colors.textPrimary,
-  },
-  disabledInput: {
-    backgroundColor: colors.borderLight,
-    color: colors.textSecondary,
-  },
-  row: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-});
+function iconFor(label = ''): keyof typeof Ionicons.glyphMap {
+  const name = label.toLowerCase();
+  if (name.includes('hostel') || name.includes('campus')) return 'school-outline';
+  if (name.includes('office') || name.includes('work')) return 'briefcase-outline';
+  return name.includes('home') ? 'home-outline' : 'location-outline';
+}
 
+const styles = appStyles({
+  sheet: { flex: 1, backgroundColor: colors.background },
+  container: { flex: 1 },
+  header: { flexDirection: 'row', alignItems: 'center', paddingLeft: spacing.lg, paddingRight: spacing.sm, paddingVertical: spacing.sm },
+  headerTitle: { flex: 1, fontSize: 20, lineHeight: 26, fontWeight: '800', color: colors.textPrimary },
+  closeBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  content: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xxl, gap: spacing.xl },
+  saved: { gap: spacing.sm },
+  heading: { fontSize: 16, lineHeight: 21, fontWeight: '700', color: colors.textPrimary },
+  address: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg, backgroundColor: colors.surface, borderRadius: borderRadius.lg, borderWidth: 1, borderColor: colors.border },
+  addressSelected: { borderColor: colors.primary, backgroundColor: colors.surfaceGreen },
+  grow: { flex: 1, minWidth: 0 },
+  label: { fontSize: 16, lineHeight: 22, fontWeight: '700', color: colors.textPrimary },
+  line: { fontSize: 14, lineHeight: 20, fontWeight: '400', color: colors.textSecondary },
+  confirm: { marginTop: spacing.xs, fontSize: 12, lineHeight: 17, fontWeight: '700', color: colors.warningText },
+});
