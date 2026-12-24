@@ -68,5 +68,6 @@ module.exports = {
   },
   PanResponder: { create: (handlers) => ({ panHandlers: handlers }) },
   BackHandler: { addEventListener: () => ({ remove: () => {} }), exitApp: () => {} },
+  Keyboard: { dismiss: () => {} },
   Modal: 'Modal',
 };
