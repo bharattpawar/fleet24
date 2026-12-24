@@ -58,7 +58,7 @@ export function OrderDetailsSheet({ order, visible, onClose }: { order: OrderIte
           </View>
           {address?.addressLine1 ? (
             <View style={styles.block}>
-              <Text style={styles.strong}>Delivered to {address.label || 'your address'}</Text>
+              <Text style={styles.strong}>{`Delivery address${address.label ? ` · ${address.label}` : ''}`}</Text>
               <Text style={styles.small}>{[address.addressLine1, address.addressLine2, address.city].filter(Boolean).join(', ')}</Text>
             </View>
           ) : null}
