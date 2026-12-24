@@ -1,5 +1,5 @@
 import { appStyles } from '../theme/appStyles';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -11,7 +11,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, spacing, borderRadius } from '../theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
-import { LocationPicker, PickedAddress } from './location/LocationPicker';
+import { LocationPicker, LocationPickerHandle, PickedAddress } from './location/LocationPicker';
 
 export interface Address {
   id: string;
@@ -55,6 +55,7 @@ export const AddressSelectionModal: React.FC<AddressSelectionModalProps> = ({
   onClose,
 }) => {
   const insets = useSafeAreaInsets();
+  const pickerRef = useRef<LocationPickerHandle>(null);
   const [picker, setPicker] = useState<null | { mode: 'create' } | { mode: 'repin'; address: Address }>(null);
 
   useEffect(() => {
@@ -94,12 +95,13 @@ export const AddressSelectionModal: React.FC<AddressSelectionModalProps> = ({
       visible={visible}
       animationType="slide"
       presentationStyle="pageSheet"
-      onRequestClose={() => (picker ? setPicker(null) : onClose())}
+      onRequestClose={() => (pickerRef.current ? pickerRef.current.back() : onClose())}
     >
       {/* Android draws this sheet full screen, under the status bar and camera. */}
       <View style={[styles.sheet, Platform.OS === 'android' && { paddingTop: insets.top }]}>
       {picker ? (
         <LocationPicker
+          ref={pickerRef}
           initial={picker.mode === 'repin' ? picker.address : undefined}
           title={picker.mode === 'repin' ? 'Confirm delivery location' : undefined}
           onCancel={() => setPicker(null)}
