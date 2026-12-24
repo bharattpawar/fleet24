@@ -41,6 +41,7 @@ import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { EatListProvider } from './src/context/EatListContext';
 import { EatListScreen } from './src/screens/EatListScreen';
 import { StartupSplash } from './src/components/motion/StartupSplash';
+import { ScreenEmptyState } from './src/components/ScreenEmptyState';
 import { select } from './src/utils/haptics';
 import { holdNativeSplash } from './src/utils/nativeSplash';
 import { CartProvider, useCart } from './src/context/CartContext';
@@ -102,7 +103,7 @@ const tabs: {
 const groceryTab: (typeof tabs)[number] = { id: 'home', label: 'Grocery', icon: 'basket-outline', activeIcon: 'basket' };
 
 function MainApp({ fontsReady }: { fontsReady: boolean }) {
-  const { isLoading: isAuthLoading, user } = useAuth();
+  const { isLoading: isAuthLoading, isReconnecting, reconnect, user } = useAuth();
   const carts = { food: useCart('food').cart, grocery: useCart('grocery').cart };
   const { vertical, chooseVertical, isReady: isVerticalReady } = useHomeVertical();
   const [activeTab, setActiveTab] = useState<Tab>('home');
@@ -312,7 +313,7 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
                     <Ionicons name={selected ? activeIcon : icon} size={23} color={selected ? home.accent : colors.textSecondary} />
                     {id === 'cart' && cartCount > 0 && <View style={styles.cartCount}><Text style={styles.cartCountText}>{Math.min(cartCount, 99)}</Text></View>}
                   </View>
-                  <Text style={[styles.navLabel, selected && styles.navLabelActive]}>{label}</Text>
+                  <Text style={[styles.navLabel, selected && styles.navLabelActive]} maxFontSizeMultiplier={1.5} numberOfLines={1}>{label}</Text>
                 </TouchableOpacity>
               );
             })}
@@ -338,6 +339,12 @@ function MainApp({ fontsReady }: { fontsReady: boolean }) {
       </Modal>
       <ToastHost bottom={insets.bottom + CART_BAR_SPACE + Math.max(0, fontScale - 1) * CART_BAR_TEXT + (isLayerOpen ? 0 : TAB_BAR_HEIGHT)} />
       <ConfirmSheetHost />
+      {isReconnecting && (
+        <View style={styles.reconnecting}>
+          <StatusBar style="dark" />
+          <ScreenEmptyState icon="cloud-offline-outline" title="Can’t connect" subtitle="Check your internet. You are still signed in, and Fleet24 opens as soon as you are back online." action="Try again" onPress={() => void reconnect()} />
+        </View>
+      )}
       <StartupSplash ready={fontsReady && !isAuthLoading && isVerticalReady} />
     </View>
     </EatListProvider>
@@ -379,6 +386,7 @@ const styles = StyleSheet.create({
   },
   hiddenHome: { opacity: 0 },
   tabScreen: { ...StyleSheet.absoluteFill, backgroundColor: colors.background },
+  reconnecting: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, zIndex: 50, elevation: 50, backgroundColor: colors.background },
   authSheet: { flex: 1, backgroundColor: colors.background },
   homeTop: { backgroundColor: home.headerTop, paddingTop: Platform.OS === 'web' ? 8 : 0 },
   bottomNavBar: {

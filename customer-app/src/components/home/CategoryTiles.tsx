@@ -17,9 +17,9 @@ export function CategoryTiles({ categories, selected, onPress }: {
   selected: string;
   onPress: (id: string, name: string) => void;
 }) {
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   if (!categories.length) return null;
-  const perRow = width >= 600 ? MAX_TILES : PER_ROW;
+  const perRow = width >= 600 ? MAX_TILES : fontScale > 1.15 ? PER_ROW - 1 : PER_ROW; // Larger text needs wider tiles.
   const tileWidth = Math.floor((width - home.gutter * 2 - GAP * (perRow - 1)) / perRow);
   return (
     <View style={styles.block}>

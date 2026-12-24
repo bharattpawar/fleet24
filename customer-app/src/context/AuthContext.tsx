@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useCallback, useContext, useRef, useState, useEffect } from 'react';
+import { AppState } from 'react-native';
 import { authStorage } from '../api/storage';
 import { ApiError, apiRequest, onSessionExpired } from '../api/client';
 import { USE_MOCK_DATA, MOCK_USER_PROFILE } from '../api/mockData';
@@ -25,6 +26,10 @@ export interface GoogleAuthResponse {
 interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
+  /** A login is saved, but the server could not be reached yet to confirm it. */
+  isReconnecting: boolean;
+  /** Tries the saved login again now. */
+  reconnect: () => Promise<void>;
   user: UserProfile | null;
   requestOtp: (phone: string) => Promise<{ cooldownSeconds: number; expiresInSeconds: number }>;
   verifyOtp: (phone: string, otp: string) => Promise<void>;
@@ -35,37 +40,71 @@ interface AuthContextType {
   refreshProfile: () => Promise<void>;
 }
 
+const RECONNECT_INTERVAL_MS = 5000;
+
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isReconnecting, setIsReconnecting] = useState(false);
+  const isTryingRef = useRef(false);
 
-  const refreshProfile = async () => {
+  /** False when the server could not be reached, so nothing is known about the saved login. */
+  const loadProfile = useCallback(async (attempts: number): Promise<boolean> => {
     if (USE_MOCK_DATA) {
       setUser(MOCK_USER_PROFILE);
-      return;
+      return true;
     }
     // apiRequest refreshes an expired access token by itself. Only a real auth rejection signs
     // the user out; a network or server error must keep the saved session.
-    for (let attempt = 0; attempt < 3; attempt += 1) {
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
       try {
         const profile = await apiRequest<UserProfile>('/auth/me');
         setUser(profile);
-        return;
+        return true;
       } catch (err) {
         const status = err instanceof ApiError ? err.statusCode : 0;
         if (status === 401 || status === 403) {
           setUser(null);
           await authStorage.clearTokens();
-          return;
+          return true;
         }
-        if (attempt < 2) {
+        if (attempt < attempts - 1) {
           await new Promise((resolve) => setTimeout(resolve, 2000 * (attempt + 1)));
         }
       }
     }
+    return false;
+  }, []);
+
+  const refreshProfile = async () => {
+    await loadProfile(3);
   };
+
+  const reconnect = useCallback(async () => {
+    if (isTryingRef.current) return;
+    isTryingRef.current = true;
+    try {
+      if (await loadProfile(1)) setIsReconnecting(false);
+    } finally {
+      isTryingRef.current = false;
+    }
+  }, [loadProfile]);
+
+  // A saved login whose server cannot be reached is kept: try again every few seconds, and at once
+  // when the app comes back to the front.
+  useEffect(() => {
+    if (!isReconnecting) return;
+    const timer = setInterval(() => void reconnect(), RECONNECT_INTERVAL_MS);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void reconnect();
+    });
+    return () => {
+      clearInterval(timer);
+      subscription.remove();
+    };
+  }, [isReconnecting, reconnect]);
 
   useEffect(() => {
     const init = async () => {
@@ -75,15 +114,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
       const token = await authStorage.getAccessToken();
-      if (token) {
-        await refreshProfile();
-      }
+      if (token && !(await loadProfile(2))) setIsReconnecting(true);
       setIsLoading(false);
     };
     init();
     // The refresh token was rejected (expired, revoked, logged out elsewhere): sign out.
-    return onSessionExpired(() => setUser(null));
-  }, []);
+    return onSessionExpired(() => {
+      setUser(null);
+      setIsReconnecting(false);
+    });
+  }, [loadProfile]);
 
   useEffect(() => {
     if (user?.id && !USE_MOCK_DATA) {
@@ -213,6 +253,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } finally {
       await authStorage.clearTokens();
       setUser(null);
+      setIsReconnecting(false);
     }
   };
 
@@ -221,6 +262,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         isAuthenticated: !!user,
         isLoading,
+        isReconnecting,
+        reconnect,
         user,
         requestOtp,
         verifyOtp,

@@ -34,6 +34,8 @@ export class ApiError extends Error {
 }
 
 let refreshInFlight: Promise<string | null> | null = null;
+/** Whether the last failed refresh was the server saying no, rather than not being reachable. */
+let wasRefreshRejected = false;
 
 /**
  * Exchanges the refresh token for a new access token and returns it (null on failure).
@@ -44,6 +46,7 @@ export function refreshAccessToken(): Promise<string | null> {
   if (refreshInFlight) return refreshInFlight;
   refreshInFlight = (async () => {
     const refreshToken = await authStorage.getRefreshToken();
+    wasRefreshRejected = !refreshToken;
     if (!refreshToken) return null;
     try {
       const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
@@ -51,7 +54,10 @@ export function refreshAccessToken(): Promise<string | null> {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken }),
       });
-      if (!res.ok) return null;
+      if (!res.ok) {
+        wasRefreshRejected = [400, 401, 403].includes(res.status);
+        return null;
+      }
       const body = await res.json();
       // Login nests the pair under `tokens`; /auth/refresh returns it directly in `data`.
       const tokens = body?.data?.tokens || body?.tokens || body?.data || body;
@@ -109,9 +115,13 @@ export async function apiRequest<T>(
 
     if (!response.ok) {
       // Automatic token refresh retry on 401 Unauthorized
+      let refusal: ApiError | null = null;
       if (response.status === 401 && !endpoint.includes('/auth/')) {
+        // Set when the login itself was refused; anything else must not sign the rider out.
+        let isRefused = false;
         try {
           const newAccessToken = await refreshAccessToken();
+          isRefused = !newAccessToken && wasRefreshRejected;
           if (newAccessToken) {
             const retryHeaders = {
               ...headers,
@@ -126,10 +136,16 @@ export async function apiRequest<T>(
               }
               return retryData as T;
             }
+            if (retryRes.status !== 401 && retryRes.status < 500 && retryRes.status !== 429) {
+              refusal = new ApiError([retryData?.message].flat().join(', ') || `Request failed with status ${retryRes.status}`, retryRes.status);
+            }
+            isRefused = retryRes.status === 401;
           }
         } catch (refreshErr) {
           console.warn('[Auth] Token refresh retry failed:', refreshErr);
         }
+        if (refusal) throw refusal;
+        if (!isRefused) throw new Error('Could not reach Fleet24. Check your internet and try again.');
       }
 
       const errorMsg = Array.isArray(data?.message)

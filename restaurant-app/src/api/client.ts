@@ -180,9 +180,13 @@ export async function apiRequest<T>(
 
       // If this request hasn't been retried yet, attempt refresh token rotation
       if (!isRetry) {
-        const newAccessToken = await attemptTokenRefresh();
-        if (newAccessToken) {
+        const refreshed = await refreshAuthSession();
+        if (refreshed.kind === 'ok') {
           return apiRequest<T>(endpoint, options, true);
+        }
+        // No internet or a server problem says nothing about the login: keep it.
+        if (refreshed.kind === 'network') {
+          throw new Error('Could not reach Fleet24. Check your internet and try again.');
         }
       }
 
