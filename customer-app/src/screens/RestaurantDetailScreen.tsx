@@ -263,7 +263,7 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
   return (
     <View style={styles.container}>
       {/* Top Floating App Bar */}
-      <View style={[styles.navBar, { paddingTop: Math.max(insets.top, 14) }]}>
+      <View style={[styles.navBar, { paddingTop: insets.top + spacing.sm }]}>
         <TouchableOpacity
           onPress={onBack}
           style={styles.navIconButton}

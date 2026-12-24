@@ -542,7 +542,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
   return (
     <View style={styles.container}>
       {/* Top Bar */}
-      <View style={[styles.pageHeader, { paddingTop: Math.max(insets.top, 14) }]}>
+      <View style={[styles.pageHeader, { paddingTop: insets.top + spacing.sm }]}>
         <ScreenHeader title={`${words.cartTitle} (${cart.itemCount})`} subtitle={words.cartHeader} onBack={onBack} action={<TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear cart" onPress={clearCart} style={styles.clearBtn}><Text style={styles.clearHeaderText}>Clear</Text></TouchableOpacity>} />
       </View>
 
