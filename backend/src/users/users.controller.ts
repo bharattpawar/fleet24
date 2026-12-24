@@ -17,6 +17,7 @@ import { UsersService } from './users.service';
 import { UpdateProfileDto } from '../auth/dto/auth.dto';
 import { CreateAddressDto, UpdateAddressDto } from './dto/address.dto';
 import {
+  NotificationSettingsDto,
   RegisterUserDeviceTokenDto,
   UnregisterUserDeviceTokenDto,
 } from './dto/user-device-token.dto';
@@ -51,6 +52,20 @@ export class UsersController {
     @Body() dto: UpdateProfileDto,
   ) {
     return this.authService.updateProfile(user.userId, dto);
+  }
+
+  /** Whether this customer wants offers and news on their phone. Order updates are always sent. */
+  @Get('me/notification-settings')
+  async getNotificationSettings(@CurrentUser() user: AuthenticatedUserPayload) {
+    return this.usersService.getNotificationSettings(user.userId);
+  }
+
+  @Patch('me/notification-settings')
+  async updateNotificationSettings(
+    @CurrentUser() user: AuthenticatedUserPayload,
+    @Body() dto: NotificationSettingsDto,
+  ) {
+    return this.usersService.updateNotificationSettings(user.userId, dto.offers);
   }
 
   /**

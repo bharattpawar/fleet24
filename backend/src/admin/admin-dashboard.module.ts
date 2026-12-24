@@ -8,6 +8,8 @@ import { AdminDashboardController } from './admin-dashboard.controller';
 import { AdminDashboardService } from './admin-dashboard.service';
 import { AdminTeamController } from './admin-team.controller';
 import { AdminTeamService } from './admin-team.service';
+import { AdminNotificationsController } from './admin-notifications.controller';
+import { AdminNotificationsService } from './admin-notifications.service';
 import { AdminManagementController } from './admin-management.controller';
 import { AdminManagementService } from './admin-management.service';
 import { AdminOperationsController } from './admin-operations.controller';
@@ -32,6 +34,7 @@ import { TrackingModule } from '../tracking/tracking.module';
   ],
   controllers: [
     AdminTeamController,
+    AdminNotificationsController,
     AdminTransactionsController,
     AdminDashboardController,
     AdminManagementController,
@@ -41,6 +44,7 @@ import { TrackingModule } from '../tracking/tracking.module';
   ],
   providers: [
     AdminTeamService,
+    AdminNotificationsService,
     AdminTransactionsService,
     AdminDashboardService,
     AdminManagementService,

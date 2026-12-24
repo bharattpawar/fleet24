@@ -1,4 +1,4 @@
-import { IsIn, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { IsBoolean, IsIn, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 export class RegisterUserDeviceTokenDto {
   @IsNotEmpty()
@@ -21,4 +21,9 @@ export class UnregisterUserDeviceTokenDto {
   @IsOptional()
   @IsIn(['customer', 'restaurant_staff'])
   appRole?: 'customer' | 'restaurant_staff';
+}
+
+export class NotificationSettingsDto {
+  @IsBoolean()
+  offers!: boolean;
 }
