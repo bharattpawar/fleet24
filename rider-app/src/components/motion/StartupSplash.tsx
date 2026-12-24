@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Animated, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import metadata from '../../../assets/illustrations/startup/character-cycle.json';
+import { releaseNativeSplash } from '../../utils/nativeSplash';
 import { startupTiming as timing } from '../../utils/startupCycle';
 import { CharacterScene } from './CharacterScene';
 import { startupMotion as motion, useStartupReducedMotion } from './useStartupMotion';
@@ -45,6 +46,8 @@ export function StartupSplash({ ready, isUrgent }: { ready: boolean; isUrgent: b
   }, [leave, reduced, isUrgent, exit, veil]);
   if (gone) return null;
   return <Animated.View style={[StyleSheet.absoluteFill, s.root, { opacity: veil }]} pointerEvents={leave ? 'none' : 'auto'}
+    // The same colour as the phone's splash, so the change cannot be seen.
+    onLayout={() => requestAnimationFrame(releaseNativeSplash)}
     accessibilityRole="progressbar" accessibilityLabel={`${copy.label} is loading`} accessibilityState={{ busy: true }}>
     <View style={[s.glow, { width: width * 1.3, height: width * 1.3, borderRadius: width, top: -width * 0.94 }]} />
     <Animated.View style={[s.content, { opacity: enter, transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [reduced ? 0 : 14, 0] }) }] }]}>
