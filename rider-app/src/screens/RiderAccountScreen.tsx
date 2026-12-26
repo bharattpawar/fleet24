@@ -10,6 +10,7 @@ import { appStyles } from '../theme/appStyles';
 import { borderRadius, colors, spacing } from '../theme/tokens';
 import { NOT_ADDED, orNotAdded } from '../utils/riderDisplay';
 import { VEHICLE_OPTIONS } from '../utils/riderOnboarding';
+import { emailSupport, SUPPORT_EMAIL } from '../utils/support';
 
 export const RiderAccountScreen: React.FC = () => {
   const { profile, activeDelivery, logout } = useRiderAuth();
@@ -55,6 +56,16 @@ export const RiderAccountScreen: React.FC = () => {
             label="Verification"
             value={isApproved ? 'Verified' : 'Fleet24 is checking your details'}
           />
+        </Section>
+        <Section title="Help">
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Email support: ${SUPPORT_EMAIL}`} onPress={() => void emailSupport()} activeOpacity={0.8} style={styles.row}>
+            <Ionicons name="help-buoy-outline" size={24} color={colors.primary} />
+            <View style={styles.rowCopy}>
+              <Text style={styles.rowLabel}>Email support</Text>
+              <Text style={styles.rowValue}>{SUPPORT_EMAIL}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={colors.primary} />
+          </TouchableOpacity>
         </Section>
         <TouchableOpacity accessibilityRole="button" onPress={handleLogout} activeOpacity={0.8} style={styles.logout}>
           <Ionicons name="log-out-outline" size={24} color={colors.error} />

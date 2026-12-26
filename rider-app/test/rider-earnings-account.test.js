@@ -66,7 +66,7 @@ test('a withdrawal that is refused stays open and says why', async () => {
 });
 
 function account({ profile = {}, activeDelivery = null }) {
-  const calls = { loggedOut: 0, asked: [], toasts: [] };
+  const calls = { loggedOut: 0, asked: [], toasts: [], supportOpened: 0 };
   const { RiderAccountScreen } = load('screens/RiderAccountScreen.tsx', {
     ...shared,
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
@@ -74,6 +74,7 @@ function account({ profile = {}, activeDelivery = null }) {
     '../components/ui/ConfirmSheet': { confirm: (ask) => calls.asked.push(ask) },
     '../components/ui/Toast': { showToast: (toast) => calls.toasts.push(toast) },
     '../context/RiderAuthContext': { useRiderAuth: () => ({ profile, activeDelivery, logout: () => { calls.loggedOut += 1; } }) },
+    '../utils/support': { SUPPORT_EMAIL: 'support@fleet24.in', emailSupport: async () => { calls.supportOpened += 1; } },
   });
   const tree = RiderAccountScreen({});
   return { tree, calls, logout: nodes(tree).find((n) => n.props.accessibilityRole === 'button' && /Log out/.test(textOf(n))) };
@@ -84,6 +85,13 @@ test('an empty profile shows "Not added" everywhere and offers to add what can b
   const text = textOf(tree);
   for (const label of ['Name', 'Phone', 'Email', 'Vehicle type', 'Vehicle number', 'Driving licence']) assert.match(text, new RegExp(`${label} \\| Not added`));
   assert.equal(nodes(tree).filter((n) => n.type === 'Button' && / \| Add$/.test(textOf(n))).length, 3);
+});
+
+test('the support email is shown and opens an email', () => {
+  const { tree, calls } = account({});
+  const row = nodes(tree).find((n) => n.props.accessibilityRole === 'button' && /support@fleet24\.in/.test(textOf(n)));
+  row.props.onPress();
+  assert.equal(calls.supportOpened, 1);
 });
 
 test('logging out asks first, and is blocked during a delivery', () => {
