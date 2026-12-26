@@ -7,6 +7,7 @@ import { Button } from '../components/ui/Button';
 import { confirm } from '../components/ui/ConfirmSheet';
 import { appStyles } from '../theme/appStyles';
 import { partnerWording } from '../utils/partnerWording';
+import { emailSupport, SUPPORT_EMAIL } from '../utils/support';
 
 interface RestaurantProfileScreenProps {
   onNavigateToOutlets?: () => void;
@@ -83,6 +84,14 @@ export const RestaurantProfileScreen: React.FC<RestaurantProfileScreenProps> = (
           ))}
         </View>
       )}
+
+      <View style={styles.card}>
+        <Text accessibilityRole="header" style={styles.cardTitle}>Help</Text>
+        <TouchableOpacity style={styles.link} onPress={() => void emailSupport()} accessibilityRole="button" accessibilityLabel={`Email support: ${SUPPORT_EMAIL}`}>
+          <Text style={styles.linkText}>{SUPPORT_EMAIL}</Text>
+          <Ionicons name="chevron-forward" size={20} color={colors.primary} />
+        </TouchableOpacity>
+      </View>
 
       <Button title="Log out" icon="log-out-outline" variant="destructive" onPress={handleLogout} />
       <Text style={styles.version}>{words.version}</Text>

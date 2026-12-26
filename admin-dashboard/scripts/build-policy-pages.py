@@ -4,7 +4,7 @@ import html, pathlib
 
 CONFIG = {
     "name": "Fleet24",
-    "email": "ADD-SUPPORT-EMAIL",     # e.g. support@yourdomain.com
+    "email": "support@fleet24.in",
     "phone": "ADD-SUPPORT-PHONE",
     "address": "ADD-BUSINESS-ADDRESS, Greater Noida, Uttar Pradesh, India",
     "updated": "17 December 2026",

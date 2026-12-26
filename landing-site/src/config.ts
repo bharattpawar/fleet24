@@ -18,7 +18,7 @@ export const SITE = {
   partnerUrl: null as string | null,
 
   /** Shown in the closing section and footer when set, e.g. 'hello@fleet24.in'. */
-  supportEmail: null as string | null,
+  supportEmail: 'support@fleet24.in' as string | null,
 
   /** Footer links. Add a URL to show the link; null hides it. */
   links: {
